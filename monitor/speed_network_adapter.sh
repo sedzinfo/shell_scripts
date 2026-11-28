@@ -55,4 +55,7 @@ else
 		graphs+=(-r "$adapter")
 	done
 fi
-speedometer "${graphs[@]}"
+# speedometer 2.9 is older than the urwid it draws with on Ubuntu 24.04 and Mint 22 (2.6),
+# which warns, twice for each graph, that its graphs are not urwid widgets; they draw
+# correctly, so those warnings are hidden, and only those
+PYTHONWARNINGS='ignore:<__main__.SpeedGraph' speedometer "${graphs[@]}"
