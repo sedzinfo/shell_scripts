@@ -42,7 +42,7 @@ fi
 
 tools=(htop bmon terminator tmux ack git git-lfs gh git-cola meld subversion curl wget unzip jq rclone
   ffmpeg imagemagick graphicsmagick xvfb openssh-server)
-# lm-sensors, alsa-utils, pciutils and fio are for hwrt.sh and disk_speed.sh
+# lm-sensors, alsa-utils, pciutils and fio are for hwrt.sh and speed_disk.sh
 system_tools=(lm-sensors alsa-utils pciutils fio smartmontools nvme-cli intel-gpu-tools mesa-utils
   vulkan-tools vainfo cpu-x stress speedtest-cli)
 programming=(build-essential cmake default-jdk sbcl clisp nodejs npm cargo rustc postgresql mysql-client

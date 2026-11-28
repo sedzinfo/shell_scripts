@@ -3,12 +3,12 @@
 # A drive with a volume (drive letter) with room is tested with a temporary file on it,
 # written, read and deleted. A drive without one is only read, straight from the drive, which
 # needs PowerShell run as administrator; nothing is ever written to a drive itself.
-#   disk_speed.ps1                every drive
-#   disk_speed.ps1 0 1            only these drives (the numbers Get-Disk shows)
-#   disk_speed.ps1 -List          only list the drives and how each would be tested
-#   disk_speed.ps1 -Size 256M     test file size (default 1G); smaller is quicker on SD cards and USB sticks
-#   disk_speed.ps1 -Time 10       seconds per test (default 5)
-#   disk_speed.ps1 -ReadOnly      write nothing, only read the drives themselves
+#   speed_disk.ps1                every drive
+#   speed_disk.ps1 0 1            only these drives (the numbers Get-Disk shows)
+#   speed_disk.ps1 -List          only list the drives and how each would be tested
+#   speed_disk.ps1 -Size 256M     test file size (default 1G); smaller is quicker on SD cards and USB sticks
+#   speed_disk.ps1 -Time 10       seconds per test (default 5)
+#   speed_disk.ps1 -ReadOnly      write nothing, only read the drives themselves
 
 param(
   [Parameter(Position = 0, ValueFromRemainingArguments = $true)]
@@ -148,7 +148,7 @@ function ConvertTo-FioPath([string]$path) { return $path.Replace(':', '\:') }
 # one test with fio; the speed in MB/s, or "failed". windowsaio keeps several requests in
 # flight (the Q8 and Q32 tests), and is the engine that can bypass the cache (direct I/O)
 function Invoke-FioTest([string]$target, [long]$bytes, [string]$rw, [string]$block, [int]$depth, [string[]]$more) {
-  $arguments = @('--name=disk_speed', "--filename=$target", "--size=$bytes", "--rw=$rw", "--bs=$block",
+  $arguments = @('--name=speed_disk', "--filename=$target", "--size=$bytes", "--rw=$rw", "--bs=$block",
     "--iodepth=$depth", '--ioengine=windowsaio', '--direct=1', "--runtime=$Time", '--time_based',
     '--output-format=json') + $more
   $text = (& $fio @arguments 2> $null) -join "`n"
@@ -173,7 +173,7 @@ function Remove-TestFile {
 # would be faster than reading data
 function New-TestFile {
   Remove-Item -LiteralPath $script:test_file -Force -ErrorAction SilentlyContinue
-  & $fio --name=disk_speed "--filename=$(ConvertTo-FioPath $script:test_file)" "--size=$size_bytes" --rw=write --bs=1M `
+  & $fio --name=speed_disk "--filename=$(ConvertTo-FioPath $script:test_file)" "--size=$size_bytes" --rw=write --bs=1M `
     --iodepth=8 --ioengine=windowsaio --direct=1 --fallocate=none --runtime=30 --end_fsync=1 --output-format=json *> $null
   $file = Get-Item -LiteralPath $script:test_file -ErrorAction SilentlyContinue
   return ($LASTEXITCODE -eq 0 -and $file -and $file.Length -gt 0)
@@ -185,13 +185,13 @@ function Test-Drive($disk) {
   $place = if ($ReadOnly) { $null } else { Get-TestPlace $disk }
   if ($place) {
     if ($place.Folder -eq $place.Volume) {
-      $script:made_folder = Join-Path $place.Volume "disk_speed.$PID"
+      $script:made_folder = Join-Path $place.Volume "speed_disk.$PID"
       New-Item -ItemType Directory -Path $script:made_folder -ErrorAction SilentlyContinue | Out-Null
       $folder = $script:made_folder
     } else {
       $folder = $place.Folder
     }
-    $script:test_file = Join-Path $folder ".disk_speed.$PID.tmp"
+    $script:test_file = Join-Path $folder ".speed_disk.$PID.tmp"
     Write-Row '' '' "writing a test file of up to $Size on $($place.Volume) ..."
     if (-not (New-TestFile)) {
       Write-Row '' '' "could not write a test file on $($place.Volume), so it is only read"

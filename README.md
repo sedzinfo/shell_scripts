@@ -2,7 +2,7 @@
 
 Small bash scripts: looking after many git repositories at once, and keeping an eye on the machine and on the websites and their apps.
 The git scripts work on `~/GitHub` by default; if that folder does not exist, they ask for one
-(Tab completes paths, `~` works, an empty answer quits). Each one except `hwrt_pi.sh`,
+(Tab completes paths, `~` works, an empty answer quits). Each one except `hwrt_pi.sh`, `speed_network_adapter.sh`,
 `machine_new.sh`, `tmux_update_plugins.sh` and `history_dedup.sh` also comes as a PowerShell
 script for Windows (`.ps1`); see [Windows](#windows).
 
@@ -10,7 +10,7 @@ The scripts that are run once, to set up a computer or to leave it, are in [`set
 `machine_new.sh`, `machine_leave.sh`, `ssh_setup_keys.sh` and `path_add.sh`. The scripts for
 git repositories (`git_*.sh`) are in [`git/`](git), those for R packages and Shiny apps
 (`r_*.sh`) in [`r/`](r), and those that watch the machine (`hwrt.sh`, `hwrt_pi.sh`,
-`disk_speed.sh`) in [`monitor/`](monitor); the rest stay in this folder. A new script in `git/`
+`speed_disk.sh`, `speed_network_adapter.sh`) in [`monitor/`](monitor); the rest stay in this folder. A new script in `git/`
 starts with `git_` and one in `r/` with `r_`: all these folders are on the PATH together, so
 two scripts with the same name would clash, and the shell would silently run the first one
 it finds. `path_add.sh` puts this folder, `git/`, `r/` and `monitor/` on the PATH, so that
@@ -51,7 +51,8 @@ NVIDIA's are never offered.
 | [`git_lfs_prune_all.sh`](git/git_lfs_prune_all.sh) | Frees the space of the local copies of old Git LFS versions (`git lfs prune`), which GitHub keeps |
 | [`hwrt.sh`](monitor/hwrt.sh) | Live view of RAM, CPU speed, GPU, temperatures and fans; beeps when RAM is low |
 | [`hwrt_pi.sh`](monitor/hwrt_pi.sh) | The same for a Raspberry Pi, plus the power supply (under-voltage, throttling) |
-| [`disk_speed.sh`](monitor/disk_speed.sh) | Read and write speed of every drive, on a PC or a Raspberry Pi |
+| [`speed_disk.sh`](monitor/speed_disk.sh) | Read and write speed of every drive, on a PC or a Raspberry Pi |
+| [`speed_network_adapter.sh`](monitor/speed_network_adapter.sh) | Live graphs of what every network adapter sends and receives, in two columns when there are many |
 | [`r_shiny_update_manifests.sh`](r/r_shiny_update_manifests.sh) | Regenerates `manifest.json` of the Shiny apps for Posit Connect |
 | [`r_manifest_check_all.sh`](r/r_manifest_check_all.sh) | Checks that the `manifest.json` of every Shiny app lists every file the app needs, and only files that are on GitHub |
 | [`r_install_packages.sh`](r/r_install_packages.sh) | Installs the system and R packages a repository needs |
@@ -373,12 +374,12 @@ hwrt_pi.sh  # Ctrl+C to quit
 The Pi lines need `vcgencmd` (on Raspberry Pi OS; the user must be in the
 `video` group). Without it the script still shows RAM, CPU, temperatures and fans.
 
-## disk_speed.sh
+## speed_disk.sh
 
 ```bash
-disk_speed.sh                 # every drive
-disk_speed.sh sda nvme0n1     # only these (the names lsblk shows)
-disk_speed.sh --list          # only show the drives and how each would be tested
+speed_disk.sh                 # every drive
+speed_disk.sh sda nvme0n1     # only these (the names lsblk shows)
+speed_disk.sh --list          # only show the drives and how each would be tested
 ```
 
 How fast each drive reads and writes, in MB/s, with the tests of CrystalDiskMark:
@@ -388,7 +389,7 @@ how fast a system disk feels). Works on a PC and on a Raspberry Pi (SD card, USB
 drives, NVMe on a Pi 5).
 
 - A drive with a mounted filesystem that has room is tested with a temporary file
-  (`.disk_speed.<number>.tmp`) on its filesystem with the most free space, also
+  (`.speed_disk.<number>.tmp`) on its filesystem with the most free space, also
   inside LUKS or LVM: written, read, and deleted at the end, also on Ctrl+C. On a
   slow drive the file is written for at most 30 seconds, so it can be smaller than
   asked for.
@@ -405,6 +406,21 @@ drives, NVMe on a Pi 5).
 It runs itself with sudo (it asks for the password), since reading a drive
 directly and writing on `/` need root. Needs `fio`. A drive takes about half a
 minute (6 tests of 5 seconds), one that is only read about 15 seconds.
+
+## speed_network_adapter.sh
+
+```bash
+speed_network_adapter.sh                # one or two columns, as the terminal fits; Ctrl+C to quit
+speed_network_adapter.sh --columns 2    # always two columns (1: always one)
+```
+
+Live graphs of how fast every network adapter sends and receives, drawn by
+`speedometer`: every adapter in `/sys/class/net`, so also the loopback `lo` and the
+virtual ones of Docker. With many adapters, or in a short terminal, one column leaves
+each graph only a few lines: when it would leave fewer than 8, the script uses two, with
+what the adapters send on the left and what they receive on the right, a row for each
+adapter. When `speedometer` is missing, it offers to install it
+(`sudo apt install speedometer`), as the other scripts do with the programs they need.
 
 ## r_shiny_update_manifests.sh
 
@@ -781,7 +797,7 @@ version.
 - **Tools**: htop, tmux, git, Git LFS, gh, git-cola, meld, rclone, ffmpeg,
   ImageMagick, the SSH server, ...
 - **System and hardware tools**: lm-sensors, fio, smartmontools, nvme-cli,
-  cpu-x, ... (what `hwrt.sh` and `disk_speed.sh` need)
+  cpu-x, ... (what `hwrt.sh` and `speed_disk.sh` need)
 - **Programming**: compilers, Java, Lisp, Node.js, Rust, PostgreSQL, the MySQL
   client, Python (pip, venv, pipx) and the libraries programs compile against
 - **Python 3.12 with pyenv**, in `~/.pyenv` (for virtual environments such as
@@ -1148,7 +1164,7 @@ What is different on Windows:
   Rtools installed; `-Manual` and `r_pdf_all.ps1` need LaTeX, which they offer as MiKTeX.
 - `r_document_all.ps1 -Check` links the big folders of its copy of a package with junctions,
   which need no administrator rights, copies the other files, and deletes the copy with `rd`.
-- `disk_speed.ps1` names the drives by the numbers `Get-Disk` shows (`disk_speed.ps1 0 1`).
+- `speed_disk.ps1` names the drives by the numbers `Get-Disk` shows (`speed_disk.ps1 0 1`).
   fio comes from its [Windows installer](https://github.com/axboe/fio/releases). The test file
   goes in your temporary folder on the Windows drive and in a folder of its own on the others;
   reading a drive itself (a drive without a drive letter, or `-ReadOnly`) needs PowerShell run
@@ -1158,6 +1174,7 @@ What is different on Windows:
 - `tmux_update_plugins.sh` has no Windows version: tmux runs on Linux and macOS (and in WSL).
 - `history_dedup.sh` has no Windows version: it cleans the history of bash, and PowerShell keeps
   its own (PSReadLine's `ConsoleHost_history.txt`).
+- `speed_network_adapter.sh` has no Windows version: `speedometer` is a Linux program.
 - `ssh_setup_keys.ps1` and `ssh_run_all.ps1` use the OpenSSH client of Windows 10 and 11
   (Settings > System > Optional features > OpenSSH Client), and the list in
   `%USERPROFILE%\.ssh\machines.txt` (`notepad $HOME\.ssh\machines.txt`). Windows has no

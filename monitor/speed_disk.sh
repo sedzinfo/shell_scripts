@@ -5,12 +5,12 @@
 # A drive with a mounted filesystem with room is tested with a temporary file on
 # it, written, read and deleted. A drive with nothing mounted is only read,
 # straight from the drive; nothing is ever written to a drive itself.
-#   disk_speed.sh                  every drive
-#   disk_speed.sh sda nvme0n1      only these drives
-#   disk_speed.sh --list           only list the drives and how each would be tested
-#   disk_speed.sh --size 256M      test file size (default 1G); smaller is quicker on SD cards and USB sticks
-#   disk_speed.sh --time 10        seconds per test (default 5)
-#   disk_speed.sh --read-only      write nothing, only read the drives themselves
+#   speed_disk.sh                  every drive
+#   speed_disk.sh sda nvme0n1      only these drives
+#   speed_disk.sh --list           only list the drives and how each would be tested
+#   speed_disk.sh --size 256M      test file size (default 1G); smaller is quicker on SD cards and USB sticks
+#   speed_disk.sh --time 10        seconds per test (default 5)
+#   speed_disk.sh --read-only      write nothing, only read the drives themselves
 
 # the functions that several scripts share
 # shellcheck source-path=SCRIPTDIR
@@ -148,7 +148,7 @@ fio_test() {
 		sync; echo 3 > /proc/sys/vm/drop_caches
 	fi
 	# fio takes a : in a file name as the start of another file, unless escaped
-	fio --name=disk_speed --filename="${target//:/\\:}" --size="$test_bytes" --rw="$rw" --bs="$block" \
+	fio --name=speed_disk --filename="${target//:/\\:}" --size="$test_bytes" --rw="$rw" --bs="$block" \
 		--iodepth="$depth" --ioengine="$engine" --direct="$direct" --runtime="$seconds" --time_based \
 		--output-format=json "$@" 2> /dev/null |
 		awk '/"bw_bytes"/ { gsub(/[^0-9]/, "", $3); if ($3 + 0 > max) max = $3 + 0 }
@@ -160,7 +160,7 @@ fio_test() {
 # written: reading empty space would be faster than reading data.
 write_test_file() {
 	rm -f "$test_file"
-	fio --name=disk_speed --filename="${test_file//:/\\:}" --size="$size_bytes" --rw=write --bs=1M --iodepth=8 \
+	fio --name=speed_disk --filename="${test_file//:/\\:}" --size="$size_bytes" --rw=write --bs=1M --iodepth=8 \
 		--ioengine="$engine" --direct="$direct" --fallocate=none --runtime=30 --end_fsync=1 \
 		--output-format=json > /dev/null 2>&1 && [ -s "$test_file" ]
 }
@@ -173,7 +173,7 @@ test_drive() {
 	direct=1
 	[ "$read_only" -eq 0 ] && folder=$(test_folder "$name")
 	if [ -n "$folder" ]; then
-		test_file="$folder/.disk_speed.$$.tmp"
+		test_file="$folder/.speed_disk.$$.tmp"
 		row "" "" "writing a test file of up to $size on $folder ..."
 		# some filesystems (NTFS and exFAT through FUSE, ZFS) cannot bypass the cache
 		if ! write_test_file; then
