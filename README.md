@@ -3,8 +3,8 @@
 Small bash scripts: looking after many git repositories at once, and keeping an eye on the machine and on the websites and their apps.
 The git scripts work on `~/GitHub` by default; if that folder does not exist, they ask for one
 (Tab completes paths, `~` works, an empty answer quits). Each one except `hwrt_pi.sh`,
-`machine_new.sh` and `tmux_update_plugins.sh` also comes as a PowerShell script for Windows
-(`.ps1`); see [Windows](#windows).
+`machine_new.sh`, `tmux_update_plugins.sh` and `history_dedup.sh` also comes as a PowerShell
+script for Windows (`.ps1`); see [Windows](#windows).
 
 The scripts that are run once, to set up a computer or to leave it, are in [`setup/`](setup):
 `machine_new.sh`, `machine_leave.sh`, `ssh_setup_keys.sh` and `path_add.sh`. The scripts for
@@ -66,6 +66,7 @@ NVIDIA's are never offered.
 | [`setup/machine_new.sh`](setup/machine_new.sh) | Sets up a new computer with Linux Mint with the programs of the old one |
 | [`setup/machine_leave.sh`](setup/machine_leave.sh) | Before handing back a computer: checks that everything is on GitHub, then removes your repositories, GitHub key and logins |
 | [`tmux_update_plugins.sh`](tmux_update_plugins.sh) | Updates the tmux plugins (TPM) and repairs what copying their folder broke |
+| [`history_dedup.sh`](history_dedup.sh) | Removes the duplicate commands from the bash history, keeping the last copy of each |
 | [`setup/ssh_setup_keys.sh`](setup/ssh_setup_keys.sh) | Sets up passwordless SSH logins to every machine of a list |
 | [`ssh_run_all.sh`](ssh_run_all.sh) | Runs a command on every machine of the same list, one after the other or all at once |
 | [`setup/path_add.sh`](setup/path_add.sh) | Adds this folder, `git/`, `r/` and `monitor/` to your PATH, so that their scripts run by name from any folder |
@@ -889,6 +890,61 @@ the plugins of your configuration that are not installed. In a running tmux,
 `tmux source-file ~/.tmux.conf` loads the updated plugins. The exit code is 1 if a
 plugin could not be updated or a script of it cannot run.
 
+## history_dedup.sh
+
+```bash
+history_dedup.sh                  # removes the duplicates from ~/.bash_history, after asking
+history_dedup.sh --dry-run        # only shows how many there are
+history_dedup.sh --yes            # without asking
+history_dedup.sh ~/old_history    # another history file
+history -a; history_dedup.sh; history -c; history -r   # this terminal's commands too
+```
+
+Removes the duplicate commands from the bash history, `~/.bash_history` (or the file in
+`$HISTFILE`, when that is exported). `HISTCONTROL=ignoredups` (part of `ignoreboth`) only
+drops a command typed twice in a row, and with `shopt -s histappend` each terminal adds its
+commands to the file when it closes, so the same `ssh` and `git` commands pile up and
+`history | grep ssh` lists them over and over. Of each command it keeps the last copy, the one
+that Ctrl+R and the up arrow find first, and the other commands stay in their order. Commands
+are compared exactly as typed: `ssh pi` and `ssh pi ` (with a space at the end) are two
+commands. It shows the counts and asks before it changes anything (`--dry-run` stops there):
+
+```text
+History:        /home/dimitrios/.bash_history
+Entries before: 1873
+Entries after:  1461
+Duplicates:     412
+Remove the duplicates? [y/N]: y
+Backup:         /home/dimitrios/.bash_history.2026-11-28_203015.bak
+Done: the duplicates are removed
+Open terminals keep the old list in memory (closing them adds only their new commands).
+To load the clean list into one, run in it:  history -a; history -c; history -r
+```
+
+The file is first copied next to itself, with the date and time in its name. Each run leaves
+such a copy, with everything the history held (a password typed on a command line too), so
+delete the old ones once you no longer need them. The cleaned history goes into a new file
+next to it, which then takes its place (`mv`), so that it is never half written, and it keeps
+the permissions of the old one (600). If a terminal closes and adds its commands while the
+question waits, nothing is changed: run it again. A history file that is a link (into a
+folder of dotfiles, say) stays a link, and the file it points to is cleaned.
+
+The timestamps that bash writes when `HISTTIMEFORMAT` is set (a line such as `#1700000000`
+before each command) stay with their commands: the copy that is kept keeps its own. A last
+line without a newline gets one, as bash would add the next command to the end of it. With
+both `shopt -s lithist` and `HISTTIMEFORMAT`, bash keeps a command of several lines as one
+entry, but this script compares its lines one by one, so a line of it that comes again later
+(such as `done`) is removed from it.
+
+A script cannot change the list of commands that a terminal keeps in memory: each terminal
+reads the file when it opens, and adds only its new commands when it closes. So the terminals
+that are open still show the old list, and what was typed in them is not cleaned yet. In the
+terminal you are in, `history -a; history_dedup.sh; history -c; history -r` does all of it:
+`history -a` saves its commands to the file first, and `history -c; history -r` loads the
+clean list. In another open terminal, `history -a; history -c; history -r` loads the clean
+list there; without `history -a`, `history -c` would drop the commands typed there before
+they reach the file. The exit code is 1 if the file could not be cleaned.
+
 ## ssh_setup_keys.sh
 
 ```bash
@@ -1100,6 +1156,8 @@ What is different on Windows:
 - `hwrt_pi.sh` has no Windows version: it reads what only a Raspberry Pi has.
 - `machine_new.sh` has no Windows version: it sets up Linux Mint.
 - `tmux_update_plugins.sh` has no Windows version: tmux runs on Linux and macOS (and in WSL).
+- `history_dedup.sh` has no Windows version: it cleans the history of bash, and PowerShell keeps
+  its own (PSReadLine's `ConsoleHost_history.txt`).
 - `ssh_setup_keys.ps1` and `ssh_run_all.ps1` use the OpenSSH client of Windows 10 and 11
   (Settings > System > Optional features > OpenSSH Client), and the list in
   `%USERPROFILE%\.ssh\machines.txt` (`notepad $HOME\.ssh\machines.txt`). Windows has no
