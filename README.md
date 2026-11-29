@@ -475,7 +475,9 @@ too. An IP that answers from several MACs gets a line for each, the IP only on
 the first: mostly a machine on cable and Wi-Fi at the same time. With `--watch` the table
 is drawn again after each scan, with `new` by what came after the first scan and `gone`
 by what went, and under it a line with the time for each; a device is gone only after
-two scans without it, since arp-scan misses a reply now and then. It runs itself with
+two scans without it, since arp-scan misses a reply now and then. A name still missing
+is asked for again at each of the next five scans, as an answer can get lost (mostly
+over Wi-Fi); a device that goes and comes back is asked afresh. It runs itself with
 sudo (it asks for the password), as arp-scan needs root, and offers to install
 `arp-scan` and `avahi-utils` when they are missing.
 
