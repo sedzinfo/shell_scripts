@@ -10,7 +10,7 @@ The scripts that are run once, to set up a computer or to leave it, are in [`set
 `machine_new.sh`, `machine_leave.sh`, `ssh_setup_keys.sh` and `path_add.sh`. The scripts for
 git repositories (`git_*.sh`) are in [`git/`](git), those for R packages and Shiny apps
 (`r_*.sh`) in [`r/`](r), and those that watch the machine (`hwrt.sh`, `hwrt_pi.sh`,
-`speed_disk.sh`, `speed_network_adapter.sh`) in [`monitor/`](monitor); the rest stay in this folder. A new script in `git/`
+`speed_disk.sh`, `speed_network_adapter.sh`, `speed_lan.sh`) in [`monitor/`](monitor); the rest stay in this folder. A new script in `git/`
 starts with `git_` and one in `r/` with `r_`: all these folders are on the PATH together, so
 two scripts with the same name would clash, and the shell would silently run the first one
 it finds. `path_add.sh` puts this folder, `git/`, `r/` and `monitor/` on the PATH, so that
@@ -53,6 +53,7 @@ NVIDIA's are never offered.
 | [`hwrt_pi.sh`](monitor/hwrt_pi.sh) | The same for a Raspberry Pi, plus the power supply (under-voltage, throttling) |
 | [`speed_disk.sh`](monitor/speed_disk.sh) | Read and write speed of every drive, on a PC or a Raspberry Pi |
 | [`speed_network_adapter.sh`](monitor/speed_network_adapter.sh) | Live graphs of what every network adapter sends and receives, in two columns when there are many |
+| [`speed_lan.sh`](monitor/speed_lan.sh) | Upload and download speed to another machine on the LAN, with iperf3 |
 | [`r_shiny_update_manifests.sh`](r/r_shiny_update_manifests.sh) | Regenerates `manifest.json` of the Shiny apps for Posit Connect |
 | [`r_manifest_check_all.sh`](r/r_manifest_check_all.sh) | Checks that the `manifest.json` of every Shiny app lists every file the app needs, and only files that are on GitHub |
 | [`r_install_packages.sh`](r/r_install_packages.sh) | Installs the system and R packages a repository needs |
@@ -436,6 +437,22 @@ each graph only a few lines: when it would leave fewer than 8, the script uses t
 what the adapters send on the left and what they receive on the right, a row for each
 adapter. When `speedometer` is missing, it offers to install it
 (`sudo apt install speedometer`), as the other scripts do with the programs they need.
+
+## speed_lan.sh
+
+```bash
+speed_lan.sh user@host                 # 10 seconds each way, one connection
+speed_lan.sh user@host --time 30       # seconds per test (default 10)
+speed_lan.sh user@host --streams 4     # connections at once (default 1)
+speed_lan.sh user@host --port 5202     # port of the iperf3 server (default 5201)
+```
+
+Upload and download speed to another machine, in Mbit/s, measured by `iperf3`: it
+starts the iperf3 server on the other machine over ssh (so `user@host` can be an alias
+in `~/.ssh/config`), runs a test each way and stops the server again. Unlike copying a
+file with scp, only the network is measured: no disk, no ssh encryption. Gigabit
+Ethernet gives about 940 Mbit/s. Needs `iperf3` on both machines (it offers to install
+it here) and the port open on the other one.
 
 ## r_shiny_update_manifests.sh
 
@@ -1190,6 +1207,9 @@ What is different on Windows:
 - `history_dedup.sh` has no Windows version: it cleans the history of bash, and PowerShell keeps
   its own (PSReadLine's `ConsoleHost_history.txt`).
 - `speed_network_adapter.sh` has no Windows version: `speedometer` is a Linux program.
+- `speed_lan.ps1` uses the OpenSSH client of Windows and installs iperf3 with winget
+  (`ar51an.iPerf3`). The other machine has to run Linux: iperf3 on Windows cannot run as a
+  background server.
 - `ssh_setup_keys.ps1` and `ssh_run_all.ps1` use the OpenSSH client of Windows 10 and 11
   (Settings > System > Optional features > OpenSSH Client), and the list in
   `%USERPROFILE%\.ssh\machines.txt` (`notepad $HOME\.ssh\machines.txt`). Windows has no
