@@ -1,9 +1,10 @@
 # The devices on the local network: a line for each IP and MAC address, sorted by IP, with
-# the maker of the network card (from the MAC) and a name. Windows has no arp-scan, so this
-# pings every address of the network at once and then reads the MACs Windows has learned,
-# from its ARP table (Get-NetNeighbor): a device that does not answer pings (a Windows PC
-# behind its firewall) is there too when Windows knows its MAC. The makers come from the
-# list of the IEEE, downloaded once into %LOCALAPPDATA%\lan_devices and again after 30 days.
+# the maker of the network card (from the MAC) and a name, from DNS or else from the device
+# itself over mDNS (name.local) or LLMNR. Windows has no arp-scan, so this pings every
+# address of the network at once and then reads the MACs Windows has learned, from its ARP
+# table (Get-NetNeighbor): a device that does not answer pings (a Windows PC behind its
+# firewall) is there too when Windows knows its MAC. The makers come from the list of the
+# IEEE, downloaded once into %LOCALAPPDATA%\lan_devices and again after 30 days.
 # With -Watch it scans again and again and marks the devices that came after the first scan
 # (new) and those that went (gone: missing from two scans in a row), with a line for each
 # under the table.
@@ -181,21 +182,73 @@ function Get-Scan {
   return $found
 }
 
-# the names of the IPs not looked up yet, all at once, from DNS (and, through Windows, also
-# NetBIOS, LLMNR and mDNS); one that takes more than 3 seconds stays without a name
-function Update-Names([string[]]$ips) {
-  $lookups = @{}
-  foreach ($ip in $ips) {
-    if (-not $names.ContainsKey($ip)) { $lookups[$ip] = [System.Net.Dns]::GetHostEntryAsync($ip) }
+# the name a device gives itself, which Avahi asks for on Linux: over mDNS (name.local) or
+# LLMNR, both asked at once. The first answer that is a name, not one of the services some
+# devices list too (_http._tcp.local). A script block, as it runs on a thread of its own
+$own_name = {
+  param([string]$ip)
+  $parts = $ip.Split('.')
+  [array]::Reverse($parts)
+  try {
+    $answers = Resolve-DnsName -Name (($parts -join '.') + '.in-addr.arpa') -Type PTR -LlmnrOnly -ErrorAction Stop
+    foreach ($answer in $answers) {
+      if ($answer.Type -eq 'PTR' -and $answer.NameHost -notmatch '^_') { return $answer.NameHost }
+    }
+  } catch { }
+}
+
+# the threads for those lookups, made when the first is needed; none, and so names from DNS
+# only, where Resolve-DnsName is not a cmdlet of this PowerShell. A thread has only
+# Resolve-DnsName, without the formats and types of PowerShell: with every command it takes
+# about a second to start, and the formats and types triple its memory (to 3 MB)
+$lookup_pool = $null
+function Get-LookupPool {
+  if ($null -eq $script:lookup_pool) {
+    $type = (Get-Command Resolve-DnsName -ErrorAction SilentlyContinue).ImplementingType
+    if (-not $type) { return }
+    $session = [initialsessionstate]::CreateDefault2()
+    $session.Formats.Clear()
+    $session.Types.Clear()
+    $session.Commands.Add((New-Object System.Management.Automation.Runspaces.SessionStateCmdletEntry `
+      'Resolve-DnsName', $type, $null))
+    $script:lookup_pool = [runspacefactory]::CreateRunspacePool(1, 64, $session, $Host)
+    $script:lookup_pool.Open()
   }
-  if ($lookups.Count -eq 0) { return }
-  $tasks = [System.Threading.Tasks.Task[]]@($lookups.Values)
-  try { [void][System.Threading.Tasks.Task]::WaitAll($tasks, 3000) } catch { }
-  foreach ($ip in $lookups.Keys) {
-    $task = $lookups[$ip]
+  return $script:lookup_pool
+}
+
+# the names of the IPs not looked up yet, all at once: from DNS for at most a second, then
+# from the devices themselves (above) for at most two seconds more. A DNS answer that is
+# only the IP again, as some routers give, is no name. NetBIOS is not asked, as it takes
+# five seconds and more
+function Update-Names([string[]]$ips) {
+  $dns = @{}
+  foreach ($ip in $ips) {
+    if (-not $names.ContainsKey($ip)) { $dns[$ip] = [System.Net.Dns]::GetHostEntryAsync($ip) }
+  }
+  if ($dns.Count -eq 0) { return }
+  $tasks = [System.Threading.Tasks.Task[]]@($dns.Values)
+  try { [void][System.Threading.Tasks.Task]::WaitAll($tasks, 1000) } catch { }
+  $asked = @{}
+  foreach ($ip in $dns.Keys) {
+    $task = $dns[$ip]
     $names[$ip] = ''
     if ($task.Status -eq 'RanToCompletion' -and $task.Result.HostName -ne $ip) {
       $names[$ip] = $task.Result.HostName
+    } elseif (Get-LookupPool) {
+      $shell = [powershell]::Create()
+      $shell.RunspacePool = $script:lookup_pool
+      [void]$shell.AddScript($own_name).AddArgument($ip)
+      $asked[$ip] = @{ Shell = $shell; Handle = $shell.BeginInvoke() }
+    }
+  }
+  $deadline = (Get-Date).AddSeconds(2)
+  foreach ($ip in $asked.Keys) {
+    $left = [math]::Max(0, [int](($deadline - (Get-Date)).TotalMilliseconds))
+    # one still busy then is left to end by itself, as stopping it would wait for it too
+    if ($asked[$ip].Handle.AsyncWaitHandle.WaitOne($left)) {
+      $names[$ip] = [string](@($asked[$ip].Shell.EndInvoke($asked[$ip].Handle)) | Select-Object -First 1)
+      $asked[$ip].Shell.Dispose()
     }
   }
 }

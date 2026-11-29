@@ -468,9 +468,10 @@ lan_devices.sh --file scan.txt       # show what arp-scan wrote to a file (no sc
 ```
 
 The devices on the local network, found by `arp-scan`: a line for each IP and MAC,
-sorted by IP, with the maker of the network card and a name from DNS or Avahi
-(`name.local`), looked up all at once and for at most two seconds; this machine is in
-the list too. An IP that answers from several MACs gets a line for each, the IP only on
+sorted by IP, with the maker of the network card and a name from DNS or else Avahi
+(`name.local`), looked up all at once and for at most three seconds (a DNS answer that
+is only the IP again, as some routers give, is no name); this machine is in the list
+too. An IP that answers from several MACs gets a line for each, the IP only on
 the first: mostly a machine on cable and Wi-Fi at the same time. With `--watch` the table
 is drawn again after each scan, with `new` by what came after the first scan and `gone`
 by what went, and under it a line with the time for each; a device is gone only after
@@ -1237,8 +1238,10 @@ What is different on Windows:
 - `lan_devices.ps1` has no arp-scan: it pings every address of the network at once and then
   reads the MACs from the ARP table of Windows (`Get-NetNeighbor`), so a device that does not
   answer pings is there too when Windows knows its MAC. The makers come from the list of the
-  IEEE, downloaded once into `%LOCALAPPDATA%\lan_devices` and again after 30 days. It needs
-  no administrator; the options are `-Watch 60`, `-Log FILE` and `-Interface Wi-Fi`.
+  IEEE, downloaded once into `%LOCALAPPDATA%\lan_devices` and again after 30 days. Names
+  that DNS does not have it asks the devices for itself, over mDNS (`name.local`) and LLMNR,
+  as Windows has no Avahi. It needs no administrator; the options are `-Watch 60`,
+  `-Log FILE` and `-Interface Wi-Fi`.
 - `ssh_setup_keys.ps1` and `ssh_run_all.ps1` use the OpenSSH client of Windows 10 and 11
   (Settings > System > Optional features > OpenSSH Client), and the list in
   `%USERPROFILE%\.ssh\machines.txt` (`notepad $HOME\.ssh\machines.txt`). Windows has no

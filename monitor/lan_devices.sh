@@ -146,10 +146,12 @@ update() {
 }
 
 # the name of an IP, from DNS or else from Avahi, into a file of $tmp/names; each lookup
-# gives up after a second or two, so that a device that does not answer holds nothing up
+# gives up after a second or two, so that a device that does not answer holds nothing up.
+# A DNS answer that is only the IP again, as some routers give, is no name
 look_up() {
 	local name
 	name=$(timeout 1 getent hosts "$1" | awk '{ print $2; exit }')
+	[ "$name" = "$1" ] && name=''
 	if [ -z "$name" ] && [ "$has_avahi" -eq 1 ]; then
 		name=$(timeout 2 avahi-resolve -a "$1" 2> /dev/null | awk '{ print $2; exit }')
 	fi
