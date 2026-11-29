@@ -3,19 +3,128 @@
 # shellcheck source-path=SCRIPTDIR
 . "$(dirname "${BASH_SOURCE[0]}")/../lib/helpers.sh" || exit 1
 
-# the temperature or fan lines of sensors in three aligned columns:
-# name, reading, limits (the limits' own continuation lines go under the limits)
+# the temperature or fan lines of sensors in three aligned columns: name, reading, limits
+# (a reading's second line of limits joins its first). Each reading is named by its chip
+# (CPU, NVMe, Wi-Fi, ACPI, ...), numbered when there are several of a kind, instead of the
+# names sensors gives, which repeat (temp1, Composite). The cores of a CPU, which share the
+# limits of its package line, are packed a few to a line as core:degrees, as many as the
+# terminal is wide, so that a CPU with many cores does not push the screen off the terminal
 sensors_table() {
-	awk -v unit="$1" '
-		$0 !~ unit { next }
-		/^[ \t]/ { extra = $0; gsub(/^[ \t(]+|[)]$/, "", extra); printf "%-15s %10s   %s\n", "", "", extra; next }
-		{
-			label = $0; sub(/:.*/, "", label)
-			rest = $0; sub(/^[^:]*:[ \t]*/, "", rest)
+	awk -v unit="$1" -v width="$2" -v colours="$3" '
+		# the kind of a chip from its name in sensors (nvme-pci-0300 is NVMe), "" when not known
+		function kind_of(chip,   type) {
+			type = chip; sub(/-.*/, "", type); sub(/_[0-9]+$/, "", type)
+			if (type ~ /^(coretemp|k10temp|zenpower)$/) return "CPU"
+			if (type == "nvme") return "NVMe"
+			if (type == "drivetemp") return "Disk"
+			if (type == "acpitz") return "ACPI"
+			if (type ~ /^(iwlwifi|ath1[01]k|mt7921|rtw89)/) return "Wi-Fi"
+			if (type == "amdgpu") return "AMD GPU"
+			if (type == "nouveau") return "NVIDIA GPU"
+			if (type ~ /^pch_/) return "Chipset"
+			if (type ~ /^(spd5118|jc42)$/) return "RAM"
+			return ""
+		}
+		# the name of a reading: its chip for the main reading of the chip, the chip and the
+		# reading for the others; on a chip of no known kind, the name sensors gives (temp1 with
+		# the chip)
+		function name_of(label) {
+			if (!chip_known) return label ~ /^temp[0-9]+$/ ? chip_name " " label : label
+			if (label ~ /^(temp1|Composite|Tctl|edge)$/ || label ~ /^Package id [0-9]+$/) return chip_name
+			return chip_name " " label
+		}
+		# a temperature in colour by how far it is below the high limit of its chip: blue when
+		# cool, none in the middle, orange then red as it nears and passes the limit
+		function paint(text, degrees, limit,   gap, code) {
+			if (colours < 8 || degrees == "") return text
+			gap = limit - degrees
+			if (gap <= 0) code = colours >= 256 ? "1;38;5;196" : "1;31"
+			else if (gap <= 10) code = colours >= 256 ? "38;5;202" : "31"
+			else if (gap <= 20) code = colours >= 256 ? "38;5;214" : "33"
+			else if (gap <= 30) return text
+			else if (gap <= 40) code = colours >= 256 ? "38;5;81" : "96"
+			else code = colours >= 256 ? "38;5;33" : "94"
+			return "\033[" code "m" text "\033[0m"
+		}
+		# the high limit in the limits of a reading (high = +80.0°C), 80 when it has none
+		function limit_of(extra,   found) {
+			if (!match(extra, /high = [+-]?[0-9.]+/)) return 80
+			found = substr(extra, RSTART, RLENGTH); sub(/high = /, "", found)
+			return found + 0
+		}
+		# the number in a reading such as +48.9°C, "" when there is none
+		function number_of(text) {
+			gsub(/[^0-9.-]/, "", text)
+			return text == "" ? "" : text + 0
+		}
+		# a line of the table: the reading in colour, and the limits cut to the width of the
+		# terminal (the grid of the cores, in colour, is already made to fit)
+		function row(label, value, extra, degrees, limit) {
+			if (index(extra, "\033") == 0) extra = substr(extra, 1, width - 29)
+			printf "%-15s %s   %s\n", label, paint(sprintf("%10s", value), degrees, limit), extra
+		}
+		function flush_reading() {
+			if (label_held != "") row(label_held, value_held, extra_held, degrees_held, limit_of(extra_held))
+			label_held = ""
+		}
+		function flush_cores(   i, cell, per_line, rows, line) {
+			if (cores == 0) return
+			# as many to a line as fit, then spread evenly over the lines, in columns
+			cell = 0; for (i = 1; i <= cores; i++) if (length(core[i]) + 1 > cell) cell = length(core[i]) + 1
+			per_line = int((width - 30) / cell); if (per_line < 1) per_line = 1
+			rows = int((cores + per_line - 1) / per_line); per_line = int((cores + rows - 1) / rows)
+			line = ""
+			for (i = 1; i <= cores; i++) {
+				line = line paint(core[i], heat[i], limit[i]) sprintf("%" (cell - length(core[i])) "s", "")
+				if (i % per_line == 0 || i == cores) {
+					row(i <= per_line ? "Cores (" cores ")" : "", i <= per_line ? low "-" high "°C" : "", line)
+					line = ""
+				}
+			}
+			cores = 0
+		}
+		# one line of sensors: a chip, a reading, or the second line of the limits of a reading
+		function take(line,   label, rest, value, extra, degrees) {
+			if (line ~ /^[^ \t:]+$/) { chip++; chip_name = names[chip]; chip_known = known[chip]; return }
+			if (line !~ unit) return
+			if (line ~ /^[ \t]/) {
+				extra = line; gsub(/^[ \t(]+|[)]$/, "", extra); gsub(/  +/, " ", extra)
+				extra_held = extra_held ", " extra
+				return
+			}
+			label = line; sub(/:.*/, "", label)
+			rest = line; sub(/^[^:]*:[ \t]*/, "", rest)
 			value = rest; sub(/[ \t]*\(.*/, "", value); sub(/[ \t]+$/, "", value)
 			extra = ""; if (match(rest, /\(.*\)/)) extra = substr(rest, RSTART + 1, RLENGTH - 2)
 			gsub(/  +/, " ", extra)
-			printf "%-15s %10s   %s\n", label, value, extra
+			if (label ~ /^Core [0-9]+$/) {
+				flush_reading()
+				degrees = value; gsub(/[^0-9.-]/, "", degrees); degrees = int(degrees + 0.5)
+				cores++; core[cores] = substr(label, 6) ":" degrees; heat[cores] = degrees; limit[cores] = limit_of(extra)
+				if (cores == 1 || degrees < low) low = degrees
+				if (cores == 1 || degrees > high) high = degrees
+				return
+			}
+			flush_cores(); flush_reading()
+			label_held = name_of(label); value_held = value; extra_held = extra
+			degrees_held = unit == "°C" ? number_of(value) : ""
+		}
+		{ input[NR] = $0 }
+		END {
+			# the chips, each named by its kind, with a number when there are several of that kind
+			for (i = 1; i <= NR; i++) {
+				if (input[i] !~ /^[^ \t:]+$/) continue
+				chips++; kind[chips] = kind_of(input[i]); total[kind[chips]]++
+				own[chips] = input[i]; sub(/-.*/, "", own[chips])
+			}
+			for (i = 1; i <= chips; i++) {
+				known[i] = kind[i] != ""
+				if (!known[i]) names[i] = own[i]
+				else if (total[kind[i]] > 1) names[i] = kind[i] " " (++numbered[kind[i]])
+				else names[i] = kind[i]
+			}
+			for (i = 1; i <= NR; i++) take(input[i])
+			flush_cores(); flush_reading()
 		}'
 }
 
@@ -50,6 +159,11 @@ check_packages 'sensors:lm-sensors:temperatures and fans' \
 
 # the screen is cleared only once; after that each refresh is written over the
 # previous one, so it does not flash
+# how many colours the terminal shows, for the temperatures (none when the output is not a
+# terminal)
+colours=0
+[ -t 1 ] && colours=$(tput colors 2> /dev/null)
+[[ "$colours" =~ ^[0-9]+$ ]] || colours=0
 tput civis                                  # hide the cursor
 trap 'tput cnorm; echo; exit' INT TERM      # and bring it back on Ctrl+C
 # the most a core can do, in MHz (0 when the kernel does not say)
@@ -87,8 +201,13 @@ do
 	fi
 	# in UTF-8, as in another locale sensors writes C instead of °C
 	sensors_output=$(LC_ALL=C.UTF-8 sensors 2> /dev/null)
-	cpu_temperature=$(sensors_table '°C' <<< "$sensors_output")
-	cpu_fan=$(sensors_table 'RPM' <<< "$sensors_output")
+	# the size of the terminal, read here, where the input is still the terminal
+	columns=$(tput cols 2> /dev/null)
+	[[ "$columns" =~ ^[0-9]+$ ]] || columns=80
+	rows=$(tput lines 2> /dev/null)
+	[[ "$rows" =~ ^[0-9]+$ ]] && [ "$rows" -ge 3 ] || rows=24
+	cpu_temperature=$(sensors_table '°C' "$columns" "$colours" <<< "$sensors_output")
+	cpu_fan=$(sensors_table 'RPM' "$columns" <<< "$sensors_output")
 	[ -n "$intel_gpu" ] && intel_busy
 
 	# the whole screen is collected first and printed at once
@@ -114,9 +233,18 @@ do
 	separator
 	})
 
-	# back to the top, each line cleared to its end, then anything left below
+	# back to the top, each line cleared to its end, then anything left below. Each line
+	# is cut to the width of the terminal, and a screen taller than the terminal is cut,
+	# with a note on its last line: printed whole, it would scroll its top out of view
+	mapfile -t lines <<< "$screen"
+	for i in "${!lines[@]}"; do [[ ${lines[i]} == *$'\e'* ]] || lines[i]=${lines[i]:0:columns}; done
 	tput cup 0 0
-	while IFS= read -r line; do printf '%s\e[K\n' "$line"; done <<< "$screen"
+	if [ ${#lines[@]} -lt "$rows" ]; then
+		printf '%s\e[K\n' "${lines[@]}"
+	else
+		printf '%s\e[K\n' "${lines[@]:0:rows-2}"
+		printf '%s... %d more lines: the terminal is too short for them%s\e[K' "$yellow" $(( ${#lines[@]} - rows + 2 )) "$reset"
+	fi
 	tput ed
 
 	if [[ "$available" -lt 3000 ]]
