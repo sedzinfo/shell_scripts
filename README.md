@@ -10,7 +10,7 @@ The scripts that are run once, to set up a computer or to leave it, are in [`set
 `machine_new.sh`, `machine_leave.sh`, `ssh_setup_keys.sh` and `path_add.sh`. The scripts for
 git repositories (`git_*.sh`) are in [`git/`](git), those for R packages and Shiny apps
 (`r_*.sh`) in [`r/`](r), and those that watch the machine (`hwrt.sh`, `hwrt_pi.sh`,
-`speed_disk.sh`, `speed_network_adapter.sh`, `speed_lan.sh`) in [`monitor/`](monitor); the rest stay in this folder. A new script in `git/`
+`speed_disk.sh`, `speed_network_adapter.sh`, `speed_lan.sh`, `lan_devices.sh`) in [`monitor/`](monitor); the rest stay in this folder. A new script in `git/`
 starts with `git_` and one in `r/` with `r_`: all these folders are on the PATH together, so
 two scripts with the same name would clash, and the shell would silently run the first one
 it finds. `path_add.sh` puts this folder, `git/`, `r/` and `monitor/` on the PATH, so that
@@ -54,6 +54,7 @@ NVIDIA's are never offered.
 | [`speed_disk.sh`](monitor/speed_disk.sh) | Read and write speed of every drive, on a PC or a Raspberry Pi |
 | [`speed_network_adapter.sh`](monitor/speed_network_adapter.sh) | Live graphs of what every network adapter sends and receives, in two columns when there are many |
 | [`speed_lan.sh`](monitor/speed_lan.sh) | Upload and download speed to another machine on the LAN, with iperf3 |
+| [`lan_devices.sh`](monitor/lan_devices.sh) | The devices on the LAN (IP, MAC, maker, name), and with `--watch` those that come and go |
 | [`r_shiny_update_manifests.sh`](r/r_shiny_update_manifests.sh) | Regenerates `manifest.json` of the Shiny apps for Posit Connect |
 | [`r_manifest_check_all.sh`](r/r_manifest_check_all.sh) | Checks that the `manifest.json` of every Shiny app lists every file the app needs, and only files that are on GitHub |
 | [`r_install_packages.sh`](r/r_install_packages.sh) | Installs the system and R packages a repository needs |
@@ -453,6 +454,29 @@ in `~/.ssh/config`), runs a test each way and stops the server again. Unlike cop
 file with scp, only the network is measured: no disk, no ssh encryption. Gigabit
 Ethernet gives about 940 Mbit/s. Needs `iperf3` on both machines (it offers to install
 it here) and the port open on the other one.
+
+## lan_devices.sh
+
+```bash
+lan_devices.sh                       # one scan of the network of the default route
+lan_devices.sh 192.168.2.0/24        # this network instead (or several, or a range a-b)
+lan_devices.sh --interface wlan0     # the network of this adapter
+lan_devices.sh --watch               # a scan every 30 seconds; Ctrl+C to stop
+lan_devices.sh --watch 60            # a scan every 60 seconds
+lan_devices.sh --watch --log FILE    # also add the lines of what came and went to FILE
+lan_devices.sh --file scan.txt       # show what arp-scan wrote to a file (no scan, no sudo)
+```
+
+The devices on the local network, found by `arp-scan`: a line for each IP and MAC,
+sorted by IP, with the maker of the network card and a name from DNS or Avahi
+(`name.local`), looked up all at once and for at most two seconds; this machine is in
+the list too. An IP that answers from several MACs gets a line for each, the IP only on
+the first: mostly a machine on cable and Wi-Fi at the same time. With `--watch` the table
+is drawn again after each scan, with `new` by what came after the first scan and `gone`
+by what went, and under it a line with the time for each; a device is gone only after
+two scans without it, since arp-scan misses a reply now and then. It runs itself with
+sudo (it asks for the password), as arp-scan needs root, and offers to install
+`arp-scan` and `avahi-utils` when they are missing.
 
 ## r_shiny_update_manifests.sh
 
@@ -1210,6 +1234,11 @@ What is different on Windows:
 - `speed_lan.ps1` uses the OpenSSH client of Windows and installs iperf3 with winget
   (`ar51an.iPerf3`). The other machine has to run Linux: iperf3 on Windows cannot run as a
   background server.
+- `lan_devices.ps1` has no arp-scan: it pings every address of the network at once and then
+  reads the MACs from the ARP table of Windows (`Get-NetNeighbor`), so a device that does not
+  answer pings is there too when Windows knows its MAC. The makers come from the list of the
+  IEEE, downloaded once into `%LOCALAPPDATA%\lan_devices` and again after 30 days. It needs
+  no administrator; the options are `-Watch 60`, `-Log FILE` and `-Interface Wi-Fi`.
 - `ssh_setup_keys.ps1` and `ssh_run_all.ps1` use the OpenSSH client of Windows 10 and 11
   (Settings > System > Optional features > OpenSSH Client), and the list in
   `%USERPROFILE%\.ssh\machines.txt` (`notepad $HOME\.ssh\machines.txt`). Windows has no
