@@ -133,7 +133,9 @@ update() {
 			state[$key]=back; changed[$key]=$now; pending+=("back"$'\t'"$key")
 		fi
 		# a device that came can be another one than before at the same IP: its name again
-		[ "${changed[$key]:-}" = "$now" ] && [ "$ip" != "$self_ip" ] && rm -f "$tmp/names/$ip"
+		if [ "${changed[$key]:-}" = "$now" ] && [ "$ip" != "$self_ip" ]; then
+			rm -f "$tmp/names/$ip"; unset "name_tries[$ip]"
+		fi
 		last[$key]=$now; missed[$key]=0
 	done < "$tmp/now"
 	for key in "${!last[@]}"; do
@@ -158,11 +160,26 @@ look_up() {
 	echo "$name" > "$tmp/names/$1"
 }
 
-# the names of the IPs of this scan not looked up yet, all at the same time
+# the names of the IPs of this scan not looked up yet, all at the same time. With --watch, a
+# name still missing is asked for again at each of the next 5 scans, as an answer can get
+# lost (mostly over Wi-Fi); then no more, until the device comes again. name_tries: how many
+# times each IP has been asked
+declare -A name_tries=()
 look_up_new() {
 	local ip
+	local -A asked=()
 	while IFS=$'\t' read -r ip _; do
-		[ -e "$tmp/names/$ip" ] || look_up "$ip" &
+		# once for an IP that answers from several MACs
+		[ -n "${asked[$ip]:-}" ] && continue
+		# asked already: again only for a missing name, with --watch, 5 times at most
+		if [ -e "$tmp/names/$ip" ]; then
+			if [ -z "$watch" ] || [ -n "$(name_of "$ip")" ] || [ "${name_tries[$ip]:-0}" -gt 5 ]; then
+				continue
+			fi
+		fi
+		asked[$ip]=1
+		name_tries[$ip]=$(( ${name_tries[$ip]:-0} + 1 ))
+		look_up "$ip" &
 	done < "$tmp/now"
 	wait
 }

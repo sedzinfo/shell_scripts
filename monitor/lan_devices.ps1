@@ -220,11 +220,19 @@ function Get-LookupPool {
 # the names of the IPs not looked up yet, all at once: from DNS for at most a second, then
 # from the devices themselves (above) for at most two seconds more. A DNS answer that is
 # only the IP again, as some routers give, is no name. NetBIOS is not asked, as it takes
-# five seconds and more
+# five seconds and more. With -Watch, a name still missing is asked for again at each of the
+# next 5 scans, as an answer can get lost (mostly over Wi-Fi); then no more, until the
+# device comes again. $name_tries: how many times each IP has been asked
+$name_tries = @{}
 function Update-Names([string[]]$ips) {
   $dns = @{}
   foreach ($ip in $ips) {
-    if (-not $names.ContainsKey($ip)) { $dns[$ip] = [System.Net.Dns]::GetHostEntryAsync($ip) }
+    # once for an IP that answers from several MACs
+    if ($dns.ContainsKey($ip)) { continue }
+    # asked already: again only for a missing name, with -Watch, 5 times at most
+    if ($names.ContainsKey($ip) -and ($names[$ip] -or -not $Watch -or $name_tries[$ip] -gt 5)) { continue }
+    $name_tries[$ip]++
+    $dns[$ip] = [System.Net.Dns]::GetHostEntryAsync($ip)
   }
   if ($dns.Count -eq 0) { return }
   $tasks = [System.Threading.Tasks.Task[]]@($dns.Values)
@@ -277,7 +285,9 @@ function Update-State($found, [datetime]$now) {
       $state[$key] = 'back'; $changed[$key] = $now; $pending.Add("back $key")
     }
     # a device that came can be another one than before at the same IP: its name again
-    if ($changed[$key] -eq $now -and $device.IP -ne $self_ip) { $names.Remove($device.IP) }
+    if ($changed[$key] -eq $now -and $device.IP -ne $self_ip) {
+      $names.Remove($device.IP); $name_tries.Remove($device.IP)
+    }
     $last[$key] = $now; $missed[$key] = 0
   }
   foreach ($key in @($last.Keys)) {
