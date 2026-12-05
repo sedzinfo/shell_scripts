@@ -3,7 +3,7 @@
 # file (it is not run by itself, and it is not on the PATH, like setup/), so a
 # change here changes every script that uses the function.
 
-# colours on a terminal, not in a file or the mail of cron
+# colors on a terminal, not in a file or the mail of cron
 # shellcheck disable=SC2034 # used by the scripts that load this file
 if [ -t 1 ]; then
   red=$'\e[31m'; yellow=$'\e[33m'; green=$'\e[32m'; grey=$'\e[90m'; bold=$'\e[1m'; reset=$'\e[0m'

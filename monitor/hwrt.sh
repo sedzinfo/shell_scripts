@@ -33,7 +33,7 @@ sensors_table() {
 			if (label ~ /^(temp1|Composite|Tctl|edge)$/ || label ~ /^Package id [0-9]+$/) return chip_name
 			return chip_name " " label
 		}
-		# a temperature in colour by how far it is below the high limit of its chip: blue when
+		# a temperature in color by how far it is below the high limit of its chip: blue when
 		# cool, none in the middle, orange then red as it nears and passes the limit
 		function paint(text, degrees, limit,   gap, code) {
 			if (colours < 8 || degrees == "") return text
@@ -57,8 +57,8 @@ sensors_table() {
 			gsub(/[^0-9.-]/, "", text)
 			return text == "" ? "" : text + 0
 		}
-		# a line of the table: the reading in colour, and the limits cut to the width of the
-		# terminal (the grid of the cores, in colour, is already made to fit)
+		# a line of the table: the reading in color, and the limits cut to the width of the
+		# terminal (the grid of the cores, in color, is already made to fit)
 		function row(label, value, extra, degrees, limit) {
 			if (index(extra, "\033") == 0) extra = substr(extra, 1, width - 29)
 			printf "%-15s %s   %s\n", label, paint(sprintf("%10s", value), degrees, limit), extra
@@ -159,7 +159,7 @@ check_packages 'sensors:lm-sensors:temperatures and fans' \
 
 # the screen is cleared only once; after that each refresh is written over the
 # previous one, so it does not flash
-# how many colours the terminal shows, for the temperatures (none when the output is not a
+# how many colors the terminal shows, for the temperatures (none when the output is not a
 # terminal)
 colours=0
 [ -t 1 ] && colours=$(tput colors 2> /dev/null)

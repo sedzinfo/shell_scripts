@@ -17,7 +17,7 @@
 # The token is GITHUB_TOKEN, else the GitHub CLI's when it is logged in (gh auth login).
 # Without one only public repositories are seen, and GitHub allows 60 requests an hour,
 # about 3 per package. Nothing is changed. The exit code is 1 when a latest run failed or
-# was cancelled, a workflow has no runs on main, or GitHub could not be asked. Needs curl
+# was canceled, a workflow has no runs on main, or GitHub could not be asked. Needs curl
 # and jq.
 
 # the functions that several scripts share

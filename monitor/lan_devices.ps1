@@ -360,7 +360,7 @@ function Get-Table {
   if ($Watch) { 'new, back: since then; gone: last seen then (missing from 2 scans in a row)' }
 }
 
-# lines of the table in colour: what came in green, what went in grey
+# lines of the table in color: what came in green, what went in gray
 function Get-Colour([string]$line) {
   if ($line -match '^(new|back) \d') { return 'Green' }
   if ($line -match '^gone \d') { return 'DarkGray' }

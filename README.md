@@ -28,7 +28,7 @@ of all of it: one copied on its own stops, saying that `lib/helpers.sh` (or
 Every script asks before it deletes, overwrites, pushes or installs anything, after
 showing what that is. Where a script has `--yes` (`-Yes` on Windows), that answers
 the question in advance; without a terminal to ask in (cron), such a script does
-nothing unless given `--yes`. Colours are used only on a terminal: in a file or the
+nothing unless given `--yes`. Colors are used only on a terminal: in a file or the
 mail of cron the text is plain. A script that takes a folder and names (of
 repositories or packages) takes the folder as a path, such as `~/GitHub`, `.` or
 `../work`: a plain word is a name, even when a folder of that name is where it runs.
@@ -152,7 +152,7 @@ Needs `curl` and `jq`.
 git_actions_all.sh [owner ...] [--problems]
 ```
 
-Asks GitHub for the repositories of each `owner`, a user or an organisation
+Asks GitHub for the repositories of each `owner`, a user or an organization
 (default `sedzinfo`; archived ones are left out), and, 8 repositories at a time,
 for their runs. It shows the latest run of
 each of their workflows, one line each, with its result, branch, date and link:
@@ -167,7 +167,7 @@ run from cron. `--problems` leaves out the lines that passed. Only the latest
 run of a workflow counts: a failure that a later run fixed is not shown.
 
 ```bash
-git_actions_all.sh sedzinfo evalioncode   # your repositories and an organisation's
+git_actions_all.sh sedzinfo evalioncode   # your repositories and an organization's
 git_actions_all.sh --problems             # only what failed or is still running
 ```
 
@@ -175,7 +175,7 @@ Without a token only public repositories are listed, and GitHub allows 60
 requests an hour, one per repository. With the GitHub CLI logged in
 (`gh auth login`) its token is used by itself; otherwise pass one for that run
 (classic, `repo` scope, from <https://github.com/settings/tokens>; for the
-private repositories of an organisation, the token of a member):
+private repositories of an organization, the token of a member):
 
 ```bash
 GITHUB_TOKEN=ghp_... git_actions_all.sh sedzinfo evalioncode
@@ -201,7 +201,7 @@ Checks that the websites and the Shiny apps are up and working, one line each:
   `_pkgdown.yml`), and any app address given. They are opened all at once in
   headless Chrome, which waits until Shiny has connected and drawn the first tab:
   **ok**, **ERRORS** (an output that failed, or an error notification),
-  **CRASHED** (the grey screen), or **STILL BUSY** / **NOT STARTED** after 4
+  **CRASHED** (the gray screen), or **STILL BUSY** / **NOT STARTED** after 4
   minutes. An app asleep on Posit Connect Cloud is woken up, which takes a minute
   or two; an awake one is ready in seconds. The messages of `validate()`, such as
   *Pick a file first*, are shown but are not problems. Only the first tab is
@@ -363,10 +363,10 @@ It fits the screen to the terminal, also a small tmux pane:
 - each temperature is named by its chip (`CPU`, `NVMe 1`, `NVMe 2`, `Wi-Fi`, `ACPI`, ...)
   instead of the names `sensors` gives, which repeat (`temp1`, `Composite`); a chip of a
   kind the script does not know keeps those names;
-- the temperatures are in colour, by how far they are below the high limit of their chip
+- the temperatures are in color, by how far they are below the high limit of their chip
   (the `high` that `sensors` gives, or 80°C): for a CPU whose limit is 80°C, blue below
-  40°C, light blue in the 40s, no colour in the 50s, orange in the 60s, dark orange in the
-  70s and bold red from 80°C (in a terminal of 8 colours: blue, cyan, yellow, red, bold red);
+  40°C, light blue in the 40s, no color in the 50s, orange in the 60s, dark orange in the
+  70s and bold red from 80°C (in a terminal of 8 colors: blue, cyan, yellow, red, bold red);
 - a line wider than the terminal is cut, and when the screen is taller than the terminal
   it shows what fits and how many lines are left out, so that the top never scrolls away.
 
@@ -656,7 +656,7 @@ snp            success     19/11 20:24   no runs on main
 - **no runs on main** (red): the workflow never ran there; when its `on:` names other
   branches only (`master`, after the default branch was renamed), it says so
 - **not on GitHub** (red): the workflow is in the folder but not pushed yet
-- **no workflow** (grey): the repository has none that builds, or checks
+- **no workflow** (gray): the repository has none that builds, or checks
 
 The build workflows run only when the package itself changes (their `paths:`), so the latest
 build can be days older than the latest check. At the end it lists the packages still
@@ -881,7 +881,7 @@ version.
   chkrootkit bring the postfix mail server for their reports, set to deliver
   on this computer only)
 
-RealVNC Viewer (no download link a script can use) and Mplus (licence) are left
+RealVNC Viewer (no download link a script can use) and Mplus (license) are left
 to do by hand. Afterwards restart (for the NVIDIA driver), or log out and in
 (for the `docker`, `vboxusers` and `wireshark` groups). Then `git_clone_all.sh`
 downloads your repositories and `r_install_packages.sh` the R packages each one

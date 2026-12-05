@@ -166,7 +166,7 @@ if (with_apps && length(apps)) {
 }
 if (with_apps && length(apps)) {
   # the state of the app, found in the page or in a frame of the same site (shinyapps.io puts
-  # the app in a frame): starting, busy, ready, or disconnected (the grey screen of a crash);
+  # the app in a frame): starting, busy, ready, or disconnected (the gray screen of a crash);
   # the errors of its outputs, the error notifications, and the messages of validate()
   state_js <- "(function() {
     function find(w) {

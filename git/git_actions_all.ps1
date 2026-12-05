@@ -1,11 +1,11 @@
-# GitHub Actions of every repository of one or more GitHub users or organisations:
-# the latest run of each workflow, problems first (failed, cancelled, timed out),
+# GitHub Actions of every repository of one or more GitHub users or organizations:
+# the latest run of each workflow, problems first (failed, canceled, timed out),
 # then the ones still running, then the ones that passed, and at the end the list
 # of repositories with a problem. Archived repositories are left out.
 #   git_actions_all.ps1                       the repositories of sedzinfo
-#   git_actions_all.ps1 sedzinfo evalioncode  these users and organisations
+#   git_actions_all.ps1 sedzinfo evalioncode  these users and organizations
 #   git_actions_all.ps1 -Problems             only the problems and the runs still running
-# Private repositories (and an organisation's) are included only with a token:
+# Private repositories (and an organization's) are included only with a token:
 #   $env:GITHUB_TOKEN = 'ghp_...'; .\git_actions_all.ps1; Remove-Item Env:GITHUB_TOKEN
 # Without GITHUB_TOKEN, the token of the GitHub CLI (gh auth token) is used when
 # it is logged in. Without any token GitHub allows 60 requests an hour, one per
@@ -87,7 +87,7 @@ function Get-Day($value) {
 }
 
 # the repositories of each owner: with a token, the private ones too (the owner's own
-# token, or a member's for an organisation)
+# token, or a member's for an organization)
 $repos = @()
 foreach ($owner in $names) {
   try {

@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# GitHub Actions of every repository of one or more GitHub users or organisations:
-# the latest run of each workflow, problems first (failed, cancelled, timed out),
+# GitHub Actions of every repository of one or more GitHub users or organizations:
+# the latest run of each workflow, problems first (failed, canceled, timed out),
 # then the ones still running, then the ones that passed, and at the end the list
 # of repositories with a problem. Archived repositories are left out.
 #   git_actions_all.sh                      the repositories of sedzinfo
-#   git_actions_all.sh sedzinfo evalioncode  these users and organisations
+#   git_actions_all.sh sedzinfo evalioncode  these users and organizations
 #   git_actions_all.sh --problems           only the problems and the runs still running
-# Private repositories (and an organisation's) are included only with a token:
+# Private repositories (and an organization's) are included only with a token:
 #   GITHUB_TOKEN=ghp_... git_actions_all.sh
 # Without GITHUB_TOKEN, the token of the GitHub CLI (gh auth token) is used when
 # it is logged in. Without any token GitHub allows 60 requests an hour, one per
@@ -66,7 +66,7 @@ get_all() {
 }
 
 # the repositories of each owner: with a token, the private ones too (the owner's
-# own token, or a member's for an organisation)
+# own token, or a member's for an organization)
 repos=()
 for owner in "${owners[@]}"; do
   kind=$(github_api "https://api.github.com/users/$owner" | jq -r .type) ||
