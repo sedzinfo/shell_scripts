@@ -1233,7 +1233,7 @@ What is different on Windows:
   Rtools installed; `-Manual` and `r_pdf_all.ps1` need LaTeX, which they offer as MiKTeX.
 - `r_document_all.ps1 -Check` links the big folders of its copy of a package with junctions,
   which need no administrator rights, copies the other files, and deletes the copy with `rd`.
-- `r_install_all.ps1` too installs a package with C/C++ code only with Rtools installed. While
+- `r_install_all.ps1` installs a package with C/C++ code only with Rtools installed. While
   an R session (RStudio too) has loaded such a package, Windows does not let its DLL be
   replaced: close that session and run it again.
 - `r_install_dependencies.ps1` has no system packages to install, as R packages for Windows come
