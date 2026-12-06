@@ -722,6 +722,39 @@ installed (`r_install_packages.sh`). Nothing is committed or pushed; the logs
 are in `~/.cache/r_document_all`. The exit code is 1 if any failed, or with
 `--check` if any is out of date. Needs R and roxygen2 (it offers to install it).
 
+## r_install_all.sh
+
+```bash
+r_install_all.sh                       # every R package in ~/GitHub
+r_install_all.sh rwf golemirt          # only these (package or folder names)
+r_install_all.sh --yes                 # without asking first
+```
+
+Installs the R package of each repository from its folder with `R CMD INSTALL`,
+which is what `devtools::install()` does for one package. A package that is
+already installed is installed again, so after a change in its code,
+`library(rwf)` loads the package as it is now, with the changes not yet
+committed. It lists the packages and asks first (`--yes` does not ask):
+
+```text
+2 package(s) in /home/dimitrios/GitHub, to install into /home/dimitrios/R/x86_64-pc-linux-gnu-library/4.5:
+  golemindices rghcard
+  golemindices (golemmarkets)          installed 0.1.0 (0m04s)
+  rghcard                              installed 0.5.0 (0m03s)
+```
+
+It installs into the first library R uses, where `library()` looks first, or
+into your own library when that one is a system library you cannot write to. A
+package found in two folders (a copy of a repository) is installed once, from
+the first by name. The packages each one needs must be installed already: when
+one is missing, it says to run `r_install_packages.sh` on that repository.
+
+An R session that has loaded a package keeps the old version until R is
+restarted (in RStudio: Session > Restart R). A new function that the package
+exports also needs its `NAMESPACE` written by roxygen first:
+`r_build_all.sh --only document,install` does both. The logs are in
+`~/.cache/r_install_all`; the exit code is 1 if any failed. Needs R.
+
 ## r_install_packages.sh
 
 ```bash
@@ -1178,6 +1211,9 @@ What is different on Windows:
 - `r_install_packages.ps1` has no system packages to install, as R packages for Windows come
   ready built; only a package with C/C++ code needs
   [Rtools](https://cran.r-project.org/bin/windows/Rtools/) to be installed from source.
+- `r_install_all.ps1` too installs a package with C/C++ code only with Rtools installed. While
+  an R session (RStudio too) has loaded such a package, Windows does not let its DLL be
+  replaced: close that session and run it again.
 - `machine_leave.ps1` also deletes, after asking, the GitHub logins in the Windows Credential
   Manager (git's and GitHub Desktop's, which signs GitHub Desktop out), and looks for tokens
   in the PowerShell profiles and history, in R's files in `Documents` (R's `~` on Windows),

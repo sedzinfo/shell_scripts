@@ -61,9 +61,8 @@ fi
 
 # the library: the first one R uses, as library() looks there first; when that one is
 # not yours to write (a system library), your own, made after the question when missing
-lib=$(Rscript -e 'lib<-.libPaths()[1]
-                  if(file.access(lib,2)!=0) lib<-Sys.getenv("R_LIBS_USER")
-                  cat(lib)') || exit 1
+lib=$(Rscript -e 'lib<-.libPaths()[1]; if(file.access(lib,2)!=0) lib<-Sys.getenv("R_LIBS_USER"); cat(lib)')
+[ -n "$lib" ] || { echo "R could not tell its library"; exit 1; }
 
 echo "${#dirs[@]} package(s) in $root, to install into $lib:"
 echo "  $(for dir in "${dirs[@]}"; do printf '%s ' "$(field "$dir" Package)"; done)"
