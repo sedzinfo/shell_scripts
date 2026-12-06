@@ -738,8 +738,8 @@ committed. It lists the packages and asks first (`--yes` does not ask):
 
 ```text
 2 package(s) in /home/dimitrios/GitHub, to install into /home/dimitrios/R/x86_64-pc-linux-gnu-library/4.5:
-  golemindices rghcard
-  golemindices (golemmarkets)          installed 0.1.0 (0m04s)
+  golemmarkets rghcard
+  golemmarkets                         installed 0.1.0 (0m04s)
   rghcard                              installed 0.5.0 (0m03s)
 ```
 
