@@ -663,7 +663,7 @@ For each package it shows the result and the checks that were not OK; an error
 with its last lines, where R's error message is:
 
 ```text
-generaterpm 0.1.0  (raven_like_progressive_matrix)
+rrlpm 0.1.0  (rrlpm)
   1 ERROR, 1 WARNING, 1 NOTE
     NOTE: dependencies in R code
     WARNING: Rd \usage sections
@@ -807,7 +807,7 @@ r_pdf_all.sh --yes                 # without asking first
 Makes the PDF reference manual of each R package, the one CRAN shows, with
 `R CMD Rd2pdf`: every help page, with an index. By default it writes
 `<package>.pdf` at the top of the repository (`rwf/rwf.pdf`,
-`raven_like_progressive_matrix/generaterpm.pdf`), where the build-tarball
+`rrlpm/rrlpm.pdf`), where the build-tarball
 workflows put it; they rebuild it on every push anyway, so this is for seeing
 LaTeX errors before pushing. With `--to` all the manuals go in one folder,
 one per package (of mirror repositories with the same package, the first by
@@ -847,8 +847,8 @@ says to build again before committing, as the help pages then show no examples:
 
 ```text
 Examples with errors (the help page shows the error):
-  raven_like_progressive_matrix: compute_operation_sequence fill_rectangle_nn ...
-Changed sites, to commit and push for GitHub Pages: raven_like_progressive_matrix rsnp
+  rrlpm: compute_operation_sequence fill_rectangle_nn ...
+Changed sites, to commit and push for GitHub Pages: rrlpm rsnp
 ```
 
 Nothing is committed or pushed. Mirror repositories (`crypto` and
