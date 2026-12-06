@@ -206,7 +206,7 @@ was pulled and what was not; the exit code is 1 if anything was not pulled.
 
 ```bash
 git_push_checked.sh                    # every repository in ~/GitHub
-git_push_checked.sh worldbank snp      # only these repositories
+git_push_checked.sh worldbank rsnp     # only these repositories
 git_push_checked.sh --dry-run          # checks, but pushes nothing
 git_push_checked.sh --strict           # notes also stop a push
 git_push_checked.sh --yes              # pushes without asking first
@@ -541,7 +541,7 @@ golemcat       success     19/11 20:13   success     20/11 11:09
 golemcrypto    failure     12/11 14:32   in_progress 20/11 11:12
     build failure: https://github.com/sedzinfo/golemcrypto/actions/runs/43218886139
       build: Build PDF manual
-snp            success     19/11 20:24   no runs on main
+rsnp           success     19/11 20:24   no runs on main
     check: R-CMD-check.yaml runs only on the branches [master], not on main
 ```
 
@@ -848,7 +848,7 @@ says to build again before committing, as the help pages then show no examples:
 ```text
 Examples with errors (the help page shows the error):
   raven_like_progressive_matrix: compute_operation_sequence fill_rectangle_nn ...
-Changed sites, to commit and push for GitHub Pages: raven_like_progressive_matrix snp
+Changed sites, to commit and push for GitHub Pages: raven_like_progressive_matrix rsnp
 ```
 
 Nothing is committed or pushed. Mirror repositories (`crypto` and
