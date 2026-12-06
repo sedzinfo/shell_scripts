@@ -39,41 +39,6 @@ When a program a script needs is missing (`lm-sensors`, `alsa-utils`, `pciutils`
 stops, since it cannot work without `curl` and `jq`). Graphics drivers such as
 NVIDIA's are never offered.
 
-| Script | What it does |
-|---|---|
-| [`git_status_all.sh`](git/git_status_all.sh) | One line per repository: clean, or what is not yet on GitHub |
-| [`git_pull_all.sh`](git/git_pull_all.sh) | Pulls every repository |
-| [`git_clone_all.sh`](git/git_clone_all.sh) | Clones every repository of a GitHub user that is not downloaded yet |
-| [`git_push_checked.sh`](git/git_push_checked.sh) | Pushes what is not on GitHub yet, once R CMD check passes for each R package it changes |
-| [`git_actions_all.sh`](git/git_actions_all.sh) | The latest GitHub Actions run of every workflow of every repository, problems first, and which repositories have a problem |
-| [`sites_check.sh`](sites_check.sh) | Checks that the websites, every page of their sitemaps, and the Shiny apps they link to are up, and that each app starts without errors |
-| [`git_large_files_all.sh`](git/git_large_files_all.sh) | Finds files that GitHub would refuse (over 100 MB) or warn about (over 50 MB), files that should be in Git LFS, and LFS files never downloaded |
-| [`git_lfs_prune_all.sh`](git/git_lfs_prune_all.sh) | Frees the space of the local copies of old Git LFS versions (`git lfs prune`), which GitHub keeps |
-| [`hwrt.sh`](monitor/hwrt.sh) | Live view of RAM, CPU speed, GPU, temperatures and fans; beeps when RAM is low |
-| [`hwrt_pi.sh`](monitor/hwrt_pi.sh) | The same for a Raspberry Pi, plus the power supply (under-voltage, throttling) |
-| [`speed_disk.sh`](monitor/speed_disk.sh) | Read and write speed of every drive, on a PC or a Raspberry Pi |
-| [`speed_network_adapter.sh`](monitor/speed_network_adapter.sh) | Live graphs of what every network adapter sends and receives, in two columns when there are many |
-| [`speed_lan.sh`](monitor/speed_lan.sh) | Upload and download speed to another machine on the LAN, with iperf3 |
-| [`lan_devices.sh`](monitor/lan_devices.sh) | The devices on the LAN (IP, MAC, maker, name), and with `--watch` those that come and go |
-| [`r_shiny_update_manifests.sh`](r/r_shiny_update_manifests.sh) | Regenerates `manifest.json` of the Shiny apps for Posit Connect |
-| [`r_manifest_check_all.sh`](r/r_manifest_check_all.sh) | Checks that the `manifest.json` of every Shiny app lists every file the app needs, and only files that are on GitHub |
-| [`r_install_packages.sh`](r/r_install_packages.sh) | Installs the system and R packages a repository needs |
-| [`r_document_all.sh`](r/r_document_all.sh) | Updates the help pages and `NAMESPACE` of every R package from its roxygen comments; `--check` lists the ones out of date |
-| [`r_cmd_check.sh`](r/r_cmd_check.sh) | Runs R CMD check on every R package and reports which have errors, warnings or notes |
-| [`r_actions_all.sh`](r/r_actions_all.sh) | Whether the latest build and check of every R package on GitHub Actions went fine, and where a failed one failed |
-| [`r_pkgdown_all.sh`](r/r_pkgdown_all.sh) | Builds the pkgdown website of every R package and reports failed builds and failing examples |
-| [`r_pkgdown_stale_all.sh`](r/r_pkgdown_stale_all.sh) | Finds the pkgdown websites that are older than what they show (code, help pages, README), or built but not pushed |
-| [`r_pdf_all.sh`](r/r_pdf_all.sh) | Makes the PDF reference manual of every R package |
-| [`r_article_caches.sh`](r/r_article_caches.sh) | Finds the knitr caches of pkgdown articles that are older than the package functions they use |
-| [`r_build_all.sh`](r/r_build_all.sh) | Everything that makes an R package ready to push, step by step: help pages, install, R CMD check, website, manifests, PDF manual, tarball |
-| [`setup/machine_new.sh`](setup/machine_new.sh) | Sets up a new computer with Linux Mint with the programs of the old one |
-| [`setup/machine_leave.sh`](setup/machine_leave.sh) | Before handing back a computer: checks that everything is on GitHub, then removes your repositories, GitHub key and logins |
-| [`tmux_update_plugins.sh`](tmux_update_plugins.sh) | Updates the tmux plugins (TPM) and repairs what copying their folder broke |
-| [`history_dedup.sh`](history_dedup.sh) | Removes the duplicate commands from the bash history, keeping the last copy of each |
-| [`setup/ssh_setup_keys.sh`](setup/ssh_setup_keys.sh) | Sets up passwordless SSH logins to every machine of a list |
-| [`ssh_run_all.sh`](ssh_run_all.sh) | Runs a command on every machine of the same list, one after the other or all at once |
-| [`setup/path_add.sh`](setup/path_add.sh) | Adds this folder, `git/`, `r/` and `monitor/` to your PATH, so that their scripts run by name from any folder |
-
 ## git_status_all.sh
 
 ```bash
