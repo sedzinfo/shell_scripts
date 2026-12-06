@@ -225,7 +225,7 @@ try {
     $target = $dir
     if ($Check) { $copy = New-Copy $dir; $target = $copy }
     # roxygen loads the package (pkgload::load_all) to read its objects, so the packages it
-    # uses must be installed (r_install_packages.ps1 installs them). R's messages are read
+    # uses must be installed (r_install_dependencies.ps1 installs them). R's messages are read
     # as UTF-8, for roxygen's warning signs to come through
     $encoding = [Console]::OutputEncoding
     try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }

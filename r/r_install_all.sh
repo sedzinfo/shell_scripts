@@ -8,9 +8,9 @@
 # The folder is given as a path (~/GitHub, ., ../work): a plain word is a package.
 # A package is a folder with a DESCRIPTION: a repository, or a folder in one (rwf/rwf).
 # A package in two folders (a copy of a repository) is installed once, from the first by
-# name. The packages that each one needs must be installed already (r_install_packages.sh
-# installs them). An R session that has loaded a package keeps the old version until R is
-# restarted. The exit code is 1 if any failed.
+# name. The packages that each one needs must be installed already
+# (r_install_dependencies.sh installs them). An R session that has loaded a package keeps
+# the old version until R is restarted. The exit code is 1 if any failed.
 
 # the functions that several scripts share
 # shellcheck source-path=SCRIPTDIR
@@ -106,7 +106,7 @@ echo
 if [ ${#failed[@]} -gt 0 ]; then
   echo "${red}Failed in ${#failed[@]}:${reset} ${failed[*]}"
   for top in "${needs[@]}"; do
-    echo "  r_install_packages.sh $top installs the packages it needs"
+    echo "  r_install_dependencies.sh $top installs the packages it needs"
   done
 fi
 echo "Installed $((${#dirs[@]} - ${#failed[@]})) of ${#dirs[@]} into $lib; logs in $out"

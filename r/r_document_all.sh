@@ -168,7 +168,7 @@ for dir in "${dirs[@]}"; do
     copy=$(copy_of "$dir"); target=$copy
   fi
   # roxygen loads the package (pkgload::load_all) to read its objects, so the
-  # packages it uses must be installed (r_install_packages.sh installs them)
+  # packages it uses must be installed (r_install_dependencies.sh installs them)
   if Rscript -e 'roxygen2::roxygenise(commandArgs(TRUE)[1])' "$target" > "$log" 2>&1; then
     changed=$(changed_files "$before" "$(snapshot "$target")")
     # roxygen writes the version that ran into DESCRIPTION; say so when that is all

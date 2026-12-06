@@ -494,7 +494,7 @@ version.
 RealVNC Viewer (no download link a script can use) and Mplus (license) are left
 to do by hand. Afterwards restart (for the NVIDIA driver), or log out and in
 (for the `docker`, `vboxusers` and `wireshark` groups). Then `git_clone_all.sh`
-downloads your repositories and `r_install_packages.sh` the R packages each one
+downloads your repositories and `r_install_dependencies.sh` the R packages each one
 needs.
 
 ## path_add.sh
@@ -643,7 +643,7 @@ manifest is made with `r_shiny_update_manifests.sh <app>`). A step that fails do
 the others. At the end, a summary of the steps and the repositories with changes to commit;
 the exit code is 1 if any step failed. The logs of install and tarball are in
 `~/.cache/r_build_all`. Not done here: the packages a repository needs
-(`r_install_packages.sh`), stale article caches (`r_article_caches.sh --clean`, before
+(`r_install_dependencies.sh`), stale article caches (`r_article_caches.sh --clean`, before
 `pkgdown`), committing and pushing (`git_push_checked.sh` pushes once R CMD check passes).
 
 ## r_cmd_check.sh
@@ -682,7 +682,7 @@ The repositories are not changed: everything is built and checked in
 The same package in two folders (`crypto` and `golemcrypto`) is checked once.
 Unlike CRAN, a suggested package that is not installed does not stop a check,
 and the tests marked `skip_on_cran()` run (as with `devtools::check()`);
-`--as-cran` keeps CRAN's rules. `r_install_packages.sh` installs what a package
+`--as-cran` keeps CRAN's rules. `r_install_dependencies.sh` installs what a package
 needs.
 
 ## r_document_all.sh
@@ -718,7 +718,7 @@ line, and when a package was last documented with another major or minor
 roxygen2 version (covid with 7.3.2), it says that some differences may only be
 layout. Mirror repositories are each documented, and packages without roxygen
 comments are skipped. Roxygen loads each package, so what it uses must be
-installed (`r_install_packages.sh`). Nothing is committed or pushed; the logs
+installed (`r_install_dependencies.sh`). Nothing is committed or pushed; the logs
 are in `~/.cache/r_document_all`. The exit code is 1 if any failed, or with
 `--check` if any is out of date. Needs R and roxygen2 (it offers to install it).
 
@@ -747,7 +747,7 @@ It installs into the first library R uses, where `library()` looks first, or
 into your own library when that one is a system library you cannot write to. A
 package found in two folders (a copy of a repository) is installed once, from
 the first by name. The packages each one needs must be installed already: when
-one is missing, it says to run `r_install_packages.sh` on that repository.
+one is missing, it says to run `r_install_dependencies.sh` on that repository.
 
 An R session that has loaded a package keeps the old version until R is
 restarted (in RStudio: Session > Restart R). A new function that the package
@@ -755,14 +755,14 @@ exports also needs its `NAMESPACE` written by roxygen first:
 `r_build_all.sh --only document,install` does both. The logs are in
 `~/.cache/r_install_all`; the exit code is 1 if any failed. Needs R.
 
-## r_install_packages.sh
+## r_install_dependencies.sh
 
 ```bash
-r_install_packages.sh ~/GitHub/rwf     # or with no folder: the current one
+r_install_dependencies.sh ~/GitHub/rwf     # or with no folder: the current one
 ```
 
-Installs what the R code of a repository needs, in three steps, each one
-listed first and asked (`y`) before anything is installed:
+Installs what the R code of a repository needs, its dependencies, in two steps,
+each one listed first and asked (`y`) before anything is installed:
 
 1. **System packages** (apt) that the R packages need to compile, such as
    `libcurl4-openssl-dev`, `libxml2-dev` or `default-jdk` (for rJava).
@@ -773,10 +773,11 @@ listed first and asked (`y`) before anything is installed:
      its Depends, Imports, LinkingTo and Suggests
    - otherwise (analyses, Quarto sites such as `vignettes`): the packages the
      `.R`, `.Rmd` and `.qmd` files load
-3. **The repository's own package** (for example rwf itself).
 
 Packages already installed are not touched or upgraded. If R, the compilers or
-`pak` are missing, it offers to install them first.
+`pak` are missing, it offers to install them first. The repository's own
+package (for example rwf itself) is not installed here: at the end it says to
+run `r_install_all.sh rwf`, which installs it, and again after each change.
 
 ## r_manifest_check_all.sh
 
@@ -1208,7 +1209,7 @@ What is different on Windows:
   in Microsoft Edge when Chrome is not installed.
 - `r_actions_all.ps1` needs neither curl nor jq, as PowerShell asks GitHub itself. A token for
   one run: `$env:GITHUB_TOKEN = 'ghp_...'; .\r\r_actions_all.ps1; Remove-Item Env:GITHUB_TOKEN`.
-- `r_install_packages.ps1` has no system packages to install, as R packages for Windows come
+- `r_install_dependencies.ps1` has no system packages to install, as R packages for Windows come
   ready built; only a package with C/C++ code needs
   [Rtools](https://cran.r-project.org/bin/windows/Rtools/) to be installed from source.
 - `r_install_all.ps1` too installs a package with C/C++ code only with Rtools installed. While

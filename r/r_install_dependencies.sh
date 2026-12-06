@@ -5,8 +5,9 @@
 # LinkingTo and Suggests; for other repositories (analyses, Quarto sites) the
 # packages that the .R/.Rmd/.qmd files load. It shows what is missing and asks
 # before installing anything; what is already installed is left as it is.
-#   r_install_packages.sh ~/GitHub/rwf
-#   r_install_packages.sh                    the repository of the current folder
+# The repository's own package is not installed: r_install_all.sh installs it.
+#   r_install_dependencies.sh ~/GitHub/rwf
+#   r_install_dependencies.sh                the repository of the current folder
 
 # the functions that several scripts share
 # shellcheck source-path=SCRIPTDIR
@@ -152,10 +153,11 @@ else
   fi
 fi
 
-# 3. the repository's own package
+# the repository's own package is for r_install_all.sh, which installs it again after
+# each change; with the folder when the repository is not in ~/GitHub
 if [ -n "$description" ]; then
-  own=$(awk -F': *' '$1 == "Package" {print $2}' "$description")
-  if yes_no "Install $own itself from $(dirname "$description")?"; then
-    Rscript -e 'options(pkg.sysreqs = FALSE); pak::local_install(commandArgs(TRUE)[1], dependencies = FALSE, ask = FALSE, lib = Sys.getenv("R_LIBS_USER"))' "$(dirname "$description")"
-  fi
+  own=$(package_name "$description")
+  folder=""
+  [ "$(dirname "$repo")" = "$HOME/GitHub" ] || folder="$(dirname "$repo") "
+  echo "Next: r_install_all.sh $folder$own installs $own itself"
 fi

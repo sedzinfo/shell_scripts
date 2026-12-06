@@ -7,7 +7,7 @@
 #   r_cmd_check.ps1 -Manual                  also the PDF manual (needs LaTeX, e.g. MiKTeX)
 # A package is a folder with a DESCRIPTION: a repository, or a folder in one (rwf\rwf).
 # Suggested packages that are not installed do not stop a check, and the tests skipped on
-# CRAN run, unless -AsCran (r_install_packages.ps1 installs what a package needs). A package
+# CRAN run, unless -AsCran (r_install_dependencies.ps1 installs what a package needs). A package
 # with C/C++ code needs Rtools to build. The exit code is 1 if any package has errors.
 
 param(

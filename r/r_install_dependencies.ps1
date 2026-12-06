@@ -3,9 +3,10 @@
 # (analyses, Quarto sites) the packages that the .R/.Rmd/.qmd files load. It shows what is
 # missing and asks before installing anything; what is already installed is left as it is.
 # R packages for Windows come ready built from CRAN, so unlike on Linux there are no system
-# packages to install first.
-#   r_install_packages.ps1 ~\Documents\GitHub\rwf
-#   r_install_packages.ps1                         the repository of the current folder
+# packages to install first. The repository's own package is not installed:
+# r_install_all.ps1 installs it.
+#   r_install_dependencies.ps1 ~\Documents\GitHub\rwf
+#   r_install_dependencies.ps1                     the repository of the current folder
 
 param(
   [string]$Repo = '.'
@@ -60,8 +61,8 @@ if (-not (Test-Path -LiteralPath $description -PathType Leaf)) {
 
 Write-Host "=== Working out what $(Split-Path $Repo -Leaf) needs (this takes a minute)"
 # the R code in a file, and the list it writes: one R package that is not installed per line
-$code = Join-Path ([IO.Path]::GetTempPath()) "r_install_packages_$PID.R"
-$list = Join-Path ([IO.Path]::GetTempPath()) "r_install_packages_$PID.txt"
+$code = Join-Path ([IO.Path]::GetTempPath()) "r_install_dependencies_$PID.R"
+$list = Join-Path ([IO.Path]::GetTempPath()) "r_install_dependencies_$PID.txt"
 try {
   [IO.File]::WriteAllText($code, @'
 repo <- normalizePath(Sys.getenv("REPO"), winslash = "/")
@@ -88,7 +89,7 @@ own <- if (nzchar(description)) read.dcf(description, fields = "Package")[1] els
 wanted <- setdiff(unique(wanted[nzchar(wanted)]), c("R", base, own))
 missing <- wanted[!vapply(wanted, function(p) nzchar(system.file(package = p)), logical(1))]
 cat(length(wanted), "R packages needed,", length(missing), "not installed\n")
-writeLines(missing, Sys.getenv("OUT"))
+writeLines(as.character(missing), Sys.getenv("OUT"))
 '@)
   # put back afterwards, as a script shares its environment with the PowerShell window
   $saved = @{}
@@ -121,14 +122,13 @@ if ($missing_r.Count -eq 0) {
   }
 }
 
-# 2. the repository's own package
+# the repository's own package is for r_install_all.ps1, which installs it again after each
+# change; with the folder when the repository is not in the folder it looks in by default
 if ($description) {
-  $own = (Select-String -LiteralPath $description -Pattern '^Package:\s*(\S+)' | Select-Object -First 1).Matches[0].Groups[1].Value
-  $package_dir = Split-Path $description
-  if (Test-Path -LiteralPath (Join-Path $package_dir 'src')) {
-    Write-Host "$own has C/C++ code: building it needs Rtools, from https://cran.r-project.org/bin/windows/Rtools/"
-  }
-  if (Test-Yes "Install $own itself from ${package_dir}?") {
-    & $rscript -e "pak::local_install(commandArgs(TRUE)[1], dependencies = FALSE, ask = FALSE, lib = Sys.getenv('R_LIBS_USER'))" $package_dir
-  }
+  $own = Get-Field $description 'Package'
+  $default = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'GitHub'
+  if (-not (Test-Path -LiteralPath $default -PathType Container)) { $default = Join-Path $HOME 'GitHub' }
+  $parent = Split-Path -Parent $Repo
+  $folder = if ($parent -eq $default) { '' } else { "`"$parent`" " }
+  Write-Host "Next: r_install_all.ps1 $folder$own installs $own itself"
 }

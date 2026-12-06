@@ -7,10 +7,10 @@
 # The folder is given as a path (~\GitHub, ., ..\work, C:\work): a plain word is a package.
 # A package is a folder with a DESCRIPTION: a repository, or a folder in one (rwf\rwf).
 # A package in two folders (a copy of a repository) is installed once, from the first by
-# name. The packages that each one needs must be installed already (r_install_packages.ps1
-# installs them). An R session that has loaded a package keeps the old version until R is
-# restarted, and while it has loaded the DLL of a package with C/C++ code, Windows does not
-# let it be replaced. The exit code is 1 if any failed.
+# name. The packages that each one needs must be installed already
+# (r_install_dependencies.ps1 installs them). An R session that has loaded a package keeps
+# the old version until R is restarted, and while it has loaded the DLL of a package with
+# C/C++ code, Windows does not let it be replaced. The exit code is 1 if any failed.
 
 param(
   [Parameter(Position = 0, ValueFromRemainingArguments = $true)]
@@ -148,7 +148,7 @@ Write-Host ''
 if ($failed.Count -gt 0) {
   Write-Host "Failed in $($failed.Count):" -ForegroundColor Red -NoNewline
   Write-Host " $($failed -join ' ')"
-  foreach ($top in $needs) { Write-Host "  r_install_packages.ps1 $top installs the packages it needs" }
+  foreach ($top in $needs) { Write-Host "  r_install_dependencies.ps1 $top installs the packages it needs" }
   if ($locked) { Write-Host '  Close the R sessions (RStudio too) that loaded the package, and run it again' }
 }
 Write-Host "Installed $($dirs.Count - $failed.Count) of $($dirs.Count) into $lib; logs in $out"

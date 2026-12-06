@@ -9,7 +9,7 @@
 # The folder is given as a path (~/GitHub, ., ../work): a plain word is a package.
 # A package is a folder with a DESCRIPTION: a repository, or a folder in one
 # (rwf/rwf). Suggested packages that are not installed do not stop a check, and
-# the tests skipped on CRAN run, unless --as-cran (r_install_packages.sh
+# the tests skipped on CRAN run, unless --as-cran (r_install_dependencies.sh
 # installs what a package needs). The exit code is 1 if any package has errors.
 
 # the functions that several scripts share

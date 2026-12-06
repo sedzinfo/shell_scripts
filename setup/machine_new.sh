@@ -423,5 +423,5 @@ elif [ $relogin -eq 1 ]; then
   echo "${yellow}Log out and in again, for the docker, vboxusers and wireshark groups.${reset}"
 fi
 echo "By hand: RealVNC Viewer from realvnc.com (it has no download link for scripts), and Mplus with your licence."
-echo "Next: git_clone_all.sh downloads your repositories, r_install_packages.sh the R packages each one needs."
+echo "Next: git_clone_all.sh downloads your repositories, r_install_dependencies.sh the R packages each one needs."
 [ ${#failed[@]} -eq 0 ]
