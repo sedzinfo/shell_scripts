@@ -39,55 +39,42 @@ When a program a script needs is missing (`lm-sensors`, `alsa-utils`, `pciutils`
 stops, since it cannot work without `curl` and `jq`). Graphics drivers such as
 NVIDIA's are never offered.
 
-## git_status_all.sh
+## git_actions_all.sh
 
 ```bash
-git_status_all.sh [folder] [--no-fetch]
+git_actions_all.sh [owner ...] [--problems]
 ```
 
-Shows, for each repository, its branch and one of:
+Asks GitHub for the repositories of each `owner`, a user or an organization
+(default `sedzinfo`; archived ones are left out), and, 8 repositories at a time,
+for their runs. It shows the latest run of
+each of their workflows, one line each, with its result, branch, date and link:
 
-- **clean** (green): everything is committed and on GitHub
-- **N uncommitted** (red): changed or new files not yet committed
-- **N to push** (red): commits that are not on GitHub yet
-- **N to pull** (yellow): commits on GitHub that are not here yet
-- **N other branches not on GitHub** (red): local branches with commits that are on no
-  branch of GitHub
-- **N stashed** (red): changes put aside with `git stash`
-- **no upstream branch** / **detached HEAD** / **not fetched** (yellow); not fetched:
-  GitHub could not be reached, so the counts may be out of date
+- **failure**, **cancelled**, **timed_out**, ...: first, these are the problems
+- **in_progress**, **queued**: still running
+- **success** (or skipped): last
 
-It fetches from GitHub first so the counts are current; `--no-fetch` skips that
-(faster, or when offline). It fetches 8 repositories at a time, asking nothing; one
-that needs a password, a passphrase or a new host key is then fetched again on its
-own, where it can be typed. It never changes any files. Handy before leaving
-work, to see what was forgotten.
-
-## git_pull_all.sh
+At the end it lists the repositories with a problem, and how many have no
+Actions at all; the exit code is 1 if any repository has a problem, so it can
+run from cron. `--problems` leaves out the lines that passed. Only the latest
+run of a workflow counts: a failure that a later run fixed is not shown.
 
 ```bash
-git_pull_all.sh [folder]
+git_actions_all.sh sedzinfo myorg         # your repositories and an organization's
+git_actions_all.sh --problems             # only what failed or is still running
 ```
 
-Fetches every repository and moves it forward to match GitHub (`git merge --ff-only`,
-as `git pull --ff-only` does), so a repository is never merged or rebased. The
-fetching comes first, 8 repositories at a time, as in `git_status_all.sh`.
+Without a token only public repositories are listed, and GitHub allows 60
+requests an hour, one per repository. With the GitHub CLI logged in
+(`gh auth login`) its token is used by itself; otherwise pass one for that run
+(classic, `repo` scope, from <https://github.com/settings/tokens>; for the
+private repositories of an organization, the token of a member):
 
-When that fails (local commits that are not on GitHub, or uncommitted changes
-that clash with the incoming ones), it lists what would be lost and asks:
-
+```bash
+GITHUB_TOKEN=ghp_... git_actions_all.sh sedzinfo myorg
 ```
-git reset --hard origin/main? This DELETES the above [y/N]:
-```
 
-- **y / yes**: the repository becomes exactly the GitHub version; the listed
-  local commits and changes are lost. Files git does not track are kept, except
-  those that the GitHub version also has, which it lists separately and replaces
-- anything else, or Enter: the repository is left as it is
-
-Repositories on a detached HEAD or without an upstream branch are skipped, and a
-reset is never offered when GitHub could not be reached. At the end it lists what
-was pulled and what was not; the exit code is 1 if anything was not pulled.
+It never changes anything. Needs `curl` and `jq`.
 
 ## git_clone_all.sh
 
@@ -110,125 +97,6 @@ GITHUB_TOKEN=ghp_... git_clone_all.sh
 ```
 
 Needs `curl` and `jq`.
-
-## git_actions_all.sh
-
-```bash
-git_actions_all.sh [owner ...] [--problems]
-```
-
-Asks GitHub for the repositories of each `owner`, a user or an organization
-(default `sedzinfo`; archived ones are left out), and, 8 repositories at a time,
-for their runs. It shows the latest run of
-each of their workflows, one line each, with its result, branch, date and link:
-
-- **failure**, **cancelled**, **timed_out**, ...: first, these are the problems
-- **in_progress**, **queued**: still running
-- **success** (or skipped): last
-
-At the end it lists the repositories with a problem, and how many have no
-Actions at all; the exit code is 1 if any repository has a problem, so it can
-run from cron. `--problems` leaves out the lines that passed. Only the latest
-run of a workflow counts: a failure that a later run fixed is not shown.
-
-```bash
-git_actions_all.sh sedzinfo evalioncode   # your repositories and an organization's
-git_actions_all.sh --problems             # only what failed or is still running
-```
-
-Without a token only public repositories are listed, and GitHub allows 60
-requests an hour, one per repository. With the GitHub CLI logged in
-(`gh auth login`) its token is used by itself; otherwise pass one for that run
-(classic, `repo` scope, from <https://github.com/settings/tokens>; for the
-private repositories of an organization, the token of a member):
-
-```bash
-GITHUB_TOKEN=ghp_... git_actions_all.sh sedzinfo evalioncode
-```
-
-It never changes anything. Needs `curl` and `jq`.
-
-## sites_check.sh
-
-```bash
-sites_check.sh [app address ...] [--no-apps]
-```
-
-Checks that the websites and the Shiny apps are up and working, one line each:
-
-- **Websites**: `https://sedzinfo.github.io/` and each site whose sitemap its
-  `robots.txt` lists, so a new site is checked once its sitemap is added there (as
-  it should be for Google anyway). Every page of each sitemap must answer; a page
-  that fails is tried again 5 seconds later, and if it fails again the site is
-  **BROKEN** and the page is listed with its HTTP status.
-- **Apps**: the app each site links to with the *live app* button of its
-  navigation bar (the `app` component with `aria-label: Open the live app` in its
-  `_pkgdown.yml`), and any app address given. They are opened all at once in
-  headless Chrome, which waits until Shiny has connected and drawn the first tab:
-  **ok**, **ERRORS** (an output that failed, or an error notification),
-  **CRASHED** (the gray screen), or **STILL BUSY** / **NOT STARTED** after 4
-  minutes. An app asleep on Posit Connect Cloud is woken up, which takes a minute
-  or two; an awake one is ready in seconds. The messages of `validate()`, such as
-  *Pick a file first*, are shown but are not problems. Only the first tab is
-  checked, as Shiny draws the others only when they are opened.
-
-At the end it lists the problems; the exit code is 1 if there are any, so it can
-run from cron. Opening an app wakes it, which counts towards its hours on Posit
-Connect Cloud and shinyapps.io, so from cron once a day is plenty.
-
-```bash
-sites_check.sh --no-apps                                      # only the websites: seconds, no Chrome needed
-sites_check.sh https://sedzinfo.shinyapps.io/golemworldbank/  # also an app no site links to
-SITE=https://user.github.io/ sites_check.sh                   # someone else's sites
-```
-
-It never changes anything. Needs R with its `curl` and `chromote` packages, and
-for the apps Chrome or Chromium (offered as `chromium` when missing).
-
-## git_push_checked.sh
-
-```bash
-git_push_checked.sh                    # every repository in ~/GitHub
-git_push_checked.sh worldbank snp      # only these repositories
-git_push_checked.sh --dry-run          # checks, but pushes nothing
-git_push_checked.sh --strict           # notes also stop a push
-git_push_checked.sh --yes              # pushes without asking first
-```
-
-Pushes the commits that are not on GitHub yet, as `git push` in each
-repository would, but first runs `R CMD check` (with `r_cmd_check.sh`) on each
-R package those commits change, and pushes a repository only when its packages
-pass: no errors or warnings, and with `--strict` no notes either. Half-finished
-work then stays on this computer instead of reaching GitHub and starting the
-build-tarball workflow. It first lists the repositories with commits to push and
-asks before it checks and pushes them (`--yes` does not ask, and without a
-terminal to ask in, it pushes nothing unless given `--yes`):
-
-```text
-worldbank  (main, 1 commit to push)
-  bf3ff77 fix
-  checking worldbank on a clean copy of the last commit
-  worldbank 0.0.0.9000  (worldbank)
-    1 WARNING
-      WARNING: data for ASCII and uncompressed saves
-  not pushed: worldbank 1 WARNING
-```
-
-The check runs on a clean copy of the last commit (a git worktree in
-`~/.cache/git_push_checked`), exactly what is pushed, so uncommitted or
-untracked files neither help nor spoil it; they stay as they are and are not
-pushed. Only the commit that was listed is checked and pushed, to the branch's
-upstream: commits made while the checks run, or a switch to another branch,
-wait for the next run. Commits that change nothing that goes into a package (its site in
-`docs/`, or other files left out by `.Rbuildignore`) are pushed without a
-check, as are repositories without R packages.
-
-A repository that is behind GitHub is not pushed (pull first, with
-`git_pull_all.sh`), and one without an upstream branch is skipped. A name that
-matches no repository stops it before anything is checked. At the end, a table
-of the repositories with commits to push and what happened to each. Nothing is
-committed; the exit code is 1 if any repository with commits to push was not
-pushed. Needs R and `r_cmd_check.sh` next to it.
 
 ## git_large_files_all.sh
 
@@ -308,6 +176,156 @@ without an `origin` keeps everything, and one with its own LFS storage
 (`lfs.storage`), which others may share, is skipped. The exit code is 1 if a
 repository could not be pruned.
 
+## git_pull_all.sh
+
+```bash
+git_pull_all.sh [folder]
+```
+
+Fetches every repository and moves it forward to match GitHub (`git merge --ff-only`,
+as `git pull --ff-only` does), so a repository is never merged or rebased. The
+fetching comes first, 8 repositories at a time, as in `git_status_all.sh`.
+
+When that fails (local commits that are not on GitHub, or uncommitted changes
+that clash with the incoming ones), it lists what would be lost and asks:
+
+```
+git reset --hard origin/main? This DELETES the above [y/N]:
+```
+
+- **y / yes**: the repository becomes exactly the GitHub version; the listed
+  local commits and changes are lost. Files git does not track are kept, except
+  those that the GitHub version also has, which it lists separately and replaces
+- anything else, or Enter: the repository is left as it is
+
+Repositories on a detached HEAD or without an upstream branch are skipped, and a
+reset is never offered when GitHub could not be reached. At the end it lists what
+was pulled and what was not; the exit code is 1 if anything was not pulled.
+
+## git_push_checked.sh
+
+```bash
+git_push_checked.sh                    # every repository in ~/GitHub
+git_push_checked.sh worldbank snp      # only these repositories
+git_push_checked.sh --dry-run          # checks, but pushes nothing
+git_push_checked.sh --strict           # notes also stop a push
+git_push_checked.sh --yes              # pushes without asking first
+```
+
+Pushes the commits that are not on GitHub yet, as `git push` in each
+repository would, but first runs `R CMD check` (with `r_cmd_check.sh`) on each
+R package those commits change, and pushes a repository only when its packages
+pass: no errors or warnings, and with `--strict` no notes either. Half-finished
+work then stays on this computer instead of reaching GitHub and starting the
+build-tarball workflow. It first lists the repositories with commits to push and
+asks before it checks and pushes them (`--yes` does not ask, and without a
+terminal to ask in, it pushes nothing unless given `--yes`):
+
+```text
+worldbank  (main, 1 commit to push)
+  bf3ff77 fix
+  checking worldbank on a clean copy of the last commit
+  worldbank 0.0.0.9000  (worldbank)
+    1 WARNING
+      WARNING: data for ASCII and uncompressed saves
+  not pushed: worldbank 1 WARNING
+```
+
+The check runs on a clean copy of the last commit (a git worktree in
+`~/.cache/git_push_checked`), exactly what is pushed, so uncommitted or
+untracked files neither help nor spoil it; they stay as they are and are not
+pushed. Only the commit that was listed is checked and pushed, to the branch's
+upstream: commits made while the checks run, or a switch to another branch,
+wait for the next run. Commits that change nothing that goes into a package (its site in
+`docs/`, or other files left out by `.Rbuildignore`) are pushed without a
+check, as are repositories without R packages.
+
+A repository that is behind GitHub is not pushed (pull first, with
+`git_pull_all.sh`), and one without an upstream branch is skipped. A name that
+matches no repository stops it before anything is checked. At the end, a table
+of the repositories with commits to push and what happened to each. Nothing is
+committed; the exit code is 1 if any repository with commits to push was not
+pushed. Needs R and `r_cmd_check.sh` next to it.
+
+## git_status_all.sh
+
+```bash
+git_status_all.sh [folder] [--no-fetch]
+```
+
+Shows, for each repository, its branch and one of:
+
+- **clean** (green): everything is committed and on GitHub
+- **N uncommitted** (red): changed or new files not yet committed
+- **N to push** (red): commits that are not on GitHub yet
+- **N to pull** (yellow): commits on GitHub that are not here yet
+- **N other branches not on GitHub** (red): local branches with commits that are on no
+  branch of GitHub
+- **N stashed** (red): changes put aside with `git stash`
+- **no upstream branch** / **detached HEAD** / **not fetched** (yellow); not fetched:
+  GitHub could not be reached, so the counts may be out of date
+
+It fetches from GitHub first so the counts are current; `--no-fetch` skips that
+(faster, or when offline). It fetches 8 repositories at a time, asking nothing; one
+that needs a password, a passphrase or a new host key is then fetched again on its
+own, where it can be typed. It never changes any files. Handy before leaving
+work, to see what was forgotten.
+
+## history_dedup.sh
+
+```bash
+history_dedup.sh                  # removes the duplicates from ~/.bash_history, after asking
+history_dedup.sh --dry-run        # only shows how many there are
+history_dedup.sh --yes            # without asking
+history_dedup.sh ~/old_history    # another history file
+history -a; history_dedup.sh; history -c; history -r   # this terminal's commands too
+```
+
+Removes the duplicate commands from the bash history, `~/.bash_history` (or the file in
+`$HISTFILE`, when that is exported). `HISTCONTROL=ignoredups` (part of `ignoreboth`) only
+drops a command typed twice in a row, and with `shopt -s histappend` each terminal adds its
+commands to the file when it closes, so the same `ssh` and `git` commands pile up and
+`history | grep ssh` lists them over and over. Of each command it keeps the last copy, the one
+that Ctrl+R and the up arrow find first, and the other commands stay in their order. Commands
+are compared exactly as typed: `ssh pi` and `ssh pi ` (with a space at the end) are two
+commands. It shows the counts and asks before it changes anything (`--dry-run` stops there):
+
+```text
+History:        /home/dimitrios/.bash_history
+Entries before: 1873
+Entries after:  1461
+Duplicates:     412
+Remove the duplicates? [y/N]: y
+Backup:         /home/dimitrios/.bash_history.2026-11-28_203015.bak
+Done: the duplicates are removed
+Open terminals keep the old list in memory (closing them adds only their new commands).
+To load the clean list into one, run in it:  history -a; history -c; history -r
+```
+
+The file is first copied next to itself, with the date and time in its name. Each run leaves
+such a copy, with everything the history held (a password typed on a command line too), so
+delete the old ones once you no longer need them. The cleaned history goes into a new file
+next to it, which then takes its place (`mv`), so that it is never half written, and it keeps
+the permissions of the old one (600). If a terminal closes and adds its commands while the
+question waits, nothing is changed: run it again. A history file that is a link (into a
+folder of dotfiles, say) stays a link, and the file it points to is cleaned.
+
+The timestamps that bash writes when `HISTTIMEFORMAT` is set (a line such as `#1700000000`
+before each command) stay with their commands: the copy that is kept keeps its own. A last
+line without a newline gets one, as bash would add the next command to the end of it. With
+both `shopt -s lithist` and `HISTTIMEFORMAT`, bash keeps a command of several lines as one
+entry, but this script compares its lines one by one, so a line of it that comes again later
+(such as `done`) is removed from it.
+
+A script cannot change the list of commands that a terminal keeps in memory: each terminal
+reads the file when it opens, and adds only its new commands when it closes. So the terminals
+that are open still show the old list, and what was typed in them is not cleaned yet. In the
+terminal you are in, `history -a; history_dedup.sh; history -c; history -r` does all of it:
+`history -a` saves its commands to the file first, and `history -c; history -r` loads the
+clean list. In another open terminal, `history -a; history -c; history -r` loads the clean
+list there; without `history -a`, `history -c` would drop the commands typed there before
+they reach the file. The exit code is 1 if the file could not be cleaned.
+
 ## hwrt.sh
 
 ```bash
@@ -356,70 +374,6 @@ hwrt_pi.sh  # Ctrl+C to quit
 The Pi lines need `vcgencmd` (on Raspberry Pi OS; the user must be in the
 `video` group). Without it the script still shows RAM, CPU, temperatures and fans.
 
-## speed_disk.sh
-
-```bash
-speed_disk.sh                 # every drive
-speed_disk.sh sda nvme0n1     # only these (the names lsblk shows)
-speed_disk.sh --list          # only show the drives and how each would be tested
-```
-
-How fast each drive reads and writes, in MB/s, with the tests of CrystalDiskMark:
-**SEQ1M Q8** (large files), **RND4K Q32** (many small reads and writes at once)
-and **RND4K Q1** (one small read or write at a time: the slowest, and closest to
-how fast a system disk feels). Works on a PC and on a Raspberry Pi (SD card, USB
-drives, NVMe on a Pi 5).
-
-- A drive with a mounted filesystem that has room is tested with a temporary file
-  (`.speed_disk.<number>.tmp`) on its filesystem with the most free space, also
-  inside LUKS or LVM: written, read, and deleted at the end, also on Ctrl+C. On a
-  slow drive the file is written for at most 30 seconds, so it can be smaller than
-  asked for.
-- A drive with nothing mounted (another system's disk, BitLocker, a closed LUKS
-  drive) is only read, straight from the drive, and its write column shows `-`.
-  Nothing is ever written to a drive itself: fio runs there with `--readonly`.
-- `--read-only` tests every drive that way, writing nothing at all.
-- `--size 256M` makes the test file smaller (default `1G`), quicker on SD cards and
-  USB sticks; `--time 10` runs each test longer (default 5 seconds).
-- On a filesystem that cannot bypass the cache (some NTFS and exFAT drives, ZFS)
-  the file is tested through the cache, emptied before each read; it says so, and
-  the numbers are rougher.
-
-It runs itself with sudo (it asks for the password), since reading a drive
-directly and writing on `/` need root. Needs `fio`. A drive takes about half a
-minute (6 tests of 5 seconds), one that is only read about 15 seconds.
-
-## speed_network_adapter.sh
-
-```bash
-speed_network_adapter.sh                # one or two columns, as the terminal fits; Ctrl+C to quit
-speed_network_adapter.sh --columns 2    # always two columns (1: always one)
-```
-
-Live graphs of how fast every network adapter sends and receives, drawn by
-`speedometer`: every adapter in `/sys/class/net`, so also the loopback `lo` and the
-virtual ones of Docker. With many adapters, or in a short terminal, one column leaves
-each graph only a few lines: when it would leave fewer than 8, the script uses two, with
-what the adapters send on the left and what they receive on the right, a row for each
-adapter. When `speedometer` is missing, it offers to install it
-(`sudo apt install speedometer`), as the other scripts do with the programs they need.
-
-## speed_lan.sh
-
-```bash
-speed_lan.sh user@host                 # 10 seconds each way, one connection
-speed_lan.sh user@host --time 30       # seconds per test (default 10)
-speed_lan.sh user@host --streams 4     # connections at once (default 1)
-speed_lan.sh user@host --port 5202     # port of the iperf3 server (default 5201)
-```
-
-Upload and download speed to another machine, in Mbit/s, measured by `iperf3`: it
-starts the iperf3 server on the other machine over ssh (so `user@host` can be an alias
-in `~/.ssh/config`), runs a test each way and stops the server again. Unlike copying a
-file with scp, only the network is measured: no disk, no ssh encryption. Gigabit
-Ethernet gives about 940 Mbit/s. Needs `iperf3` on both machines (it offers to install
-it here) and the port open on the other one.
-
 ## lan_devices.sh
 
 ```bash
@@ -446,144 +400,122 @@ over Wi-Fi); a device that goes and comes back is asked afresh. It runs itself w
 sudo (it asks for the password), as arp-scan needs root, and offers to install
 `arp-scan` and `avahi-utils` when they are missing.
 
-## r_shiny_update_manifests.sh
+## machine_leave.sh
 
 ```bash
-r_shiny_update_manifests.sh              # every app in ~/GitHub that has a manifest.json
-r_shiny_update_manifests.sh golemirt     # only the apps named (also makes a first manifest)
-r_shiny_update_manifests.sh --yes        # without asking first
-ROOT=~/Projects r_shiny_update_manifests.sh
+setup/machine_leave.sh --check            # only the report, nothing is removed
+setup/machine_leave.sh [folder] [user]    # default ~/GitHub and sedzinfo
 ```
 
-Posit Connect (Cloud) installs an app from its `manifest.json`: the list of R
-packages, with their versions, that the app uses. After updating packages in R,
-the manifest is out of date. It lists the apps and asks first; then for each app
-(a folder with `app.R`) it runs `rsconnect::writeManifest()` on the app's files,
-without the ones git ignores (such as `.Renviron`, which would otherwise be
-deployed with its secrets), and says whether the manifest was **updated** or
-**unchanged**. It fails for an app that uses a package not installed here, as
-`writeManifest()` would quietly leave the package out; the message says which
-(install it in R and run again). Apps with an `app.R` but no `manifest.json` are
-listed but not touched. Nothing is committed: commit and push the updated
-`manifest.json` files for Posit Connect to use them.
+For the day you hand back a computer. First it shows, for each of your
+repositories (the ones whose origin is github.com/`user`), whether it is
+**completely on GitHub**: nothing uncommitted, nothing to push on any branch,
+tag or detached HEAD, nothing stashed. It fetches all of them at once first.
+Files that git ignores are listed (up to 10, then how many more), since they go
+with the folder. Only what R, Python and the builds make again is left out of
+the list and does not keep a repository: `.Rproj.user`, `.Rhistory`, `renv/library`,
+`node_modules`, `__pycache__`, `_site`, `_freeze`, `*.Rcheck` and the like, and a
+`report_files/` or `report_cache/` folder only next to its `report.Rmd` or `.qmd`.
+A saved workspace (`.RData`) counts as your data. A repository folder that is a
+link to one elsewhere is left alone.
 
-The versions written are the ones installed on the computer it runs on, so run
-it where the apps work.
+Then, one step at a time and only after a `y`:
 
-## r_manifest_check_all.sh
+1. Deletes the repositories that are completely on GitHub. The others are kept,
+   and so are other people's repositories (your employer's) and ones without a remote.
+2. Deletes the SSH keys of this computer that are on your GitHub account
+   (GitHub lists them at `github.com/USER.keys`). Other keys, such as the ones
+   for work servers, are left alone.
+3. Makes git forget the GitHub passwords and tokens it saved, and logs the
+   GitHub CLI out.
+4. Deletes lines with tokens or keys (`GITHUB_PAT`, `COINMARKETCAP_APIKEY`, ...)
+   from `~/.Renviron`, `~/.bashrc` and similar files and from the shell and R
+   history, after showing them with the values hidden.
+5. Removes the shinyapps.io / Posit Connect logins that `rsconnect` saved.
+
+At the end it lists what only you can do on the websites: delete the key from
+your GitHub account (it shows the fingerprint), sign out the other sessions,
+revoke tokens, and the token of shinyapps.io. Run it before deleting the key on
+GitHub, as it needs GitHub to check the repositories. Running `--check` a few
+days before shows what still needs a commit or a push; the exit code is 1
+while any repository is not completely on GitHub, including one without a remote.
+
+## machine_new.sh
 
 ```bash
-r_manifest_check_all.sh                   # every app in ~/GitHub with a manifest.json
-r_manifest_check_all.sh golemirt golemcat # only these
+setup/machine_new.sh          # asks before each step
+setup/machine_new.sh --yes    # every step, without asking
+setup/machine_new.sh --list   # only shows the steps and what they install
 ```
 
-Posit Connect Cloud deploys an app from GitHub with the files its `manifest.json` lists, so a
-file the manifest leaves out is missing from the live app, which then fails at start or misses
-a tab, and a file it lists but git does not track cannot be found. For each app it reports:
-**missing**, files git tracks in `R/` and `inst/` (and `app.R`, `DESCRIPTION`, `NAMESPACE`)
-that the manifest does not list, unless `.rscignore` leaves them out; **not on GitHub**, files
-the manifest lists that git does not track; **deleted**, files the manifest lists that no
-longer exist. `r_shiny_update_manifests.sh <app>` writes the manifest anew. Needs `jq` (it
-offers to install it). The exit code is 1 if any app has a problem.
+Sets up a new computer with the latest Linux Mint (22 and later; Ubuntu 24.04
+and later too) with the programs used on the old one, from apt repositories
+and from the .deb files of their makers, never from Flatpak (on Ubuntu itself,
+not Mint, apt installs Firefox and Thunderbird as snaps). One step at a
+time, it shows what the step installs and asks before installing it; a step
+that fails does not stop the others, and at the end it lists what was
+installed, skipped and failed. Apps from their makers are always their newest
+version.
 
-## r_install_packages.sh
+- **System updates** (`apt full-upgrade`)
+- **NVIDIA driver**, only on a computer with an NVIDIA card: the driver Mint's
+  Driver Manager recommends, `nvidia-settings`, and fan control in it
+  (Coolbits 4, written to `/etc/X11/xorg.conf`). On a computer that also has
+  another GPU it asks about fan control again, as that `xorg.conf` leaves the
+  screen of a laptop with PRIME blank; `--yes` leaves it out there
+- **Tools**: htop, tmux, git, Git LFS, gh, git-cola, meld, rclone, ffmpeg,
+  ImageMagick, the SSH server, ...
+- **System and hardware tools**: lm-sensors, fio, smartmontools, nvme-cli,
+  cpu-x, ... (what `hwrt.sh` and `speed_disk.sh` need)
+- **Programming**: compilers, Java, Lisp, Node.js, Rust, PostgreSQL, the MySQL
+  client, Python (pip, venv, pipx) and the libraries programs compile against
+- **Python 3.12 with pyenv**, in `~/.pyenv` (for virtual environments such as
+  pwf's); `~/.bashrc` is not changed, so the system Python stays the default
+- **R** from CRAN (the newest R, not the older one of Ubuntu), the libraries
+  that the R packages of your repositories need, and shiny, rmarkdown, rJava,
+  SparseM and rgl for all users
+- **RStudio**; **Shiny Server** and **RStudio Server**
+  (<http://localhost:3838>, <http://localhost:8787>)
+- **LaTeX** (TeX Live with Greek, TeXmaker); **Docker**
+- **Apps**: calibre, VLC, GIMP, Inkscape, Audacity, LyX, pdfarranger,
+  VirtualBox with its Extension Pack (free only for personal and educational
+  use), the Microsoft fonts, ...; **Games**: Steam, Hedgewars, Neverball,
+  Solitaire
+- From their makers: **VS Code** with your extensions, **Sublime Text**,
+  **Chrome**, **Edge**, **Slack**, **Discord**, **Zoom**, **Viber**,
+  **Dropbox**, **Insync**, **Surfshark**, **TeamViewer**, **PowerShell**,
+  **AWS CLI**, **Agent DVR**, **AfterShot Pro 3**
+- **Network tools**: nmap, arp-scan, Wireshark (captures as your user),
+  aircrack-ng, wifite, macchanger
+- **Security checks**: ClamAV, rkhunter, chkrootkit, debsums (rkhunter and
+  chkrootkit bring the postfix mail server for their reports, set to deliver
+  on this computer only)
 
-```bash
-r_install_packages.sh ~/GitHub/rwf     # or with no folder: the current one
-```
-
-Installs what the R code of a repository needs, in three steps, each one
-listed first and asked (`y`) before anything is installed:
-
-1. **System packages** (apt) that the R packages need to compile, such as
-   `libcurl4-openssl-dev`, `libxml2-dev` or `default-jdk` (for rJava).
-   Worked out by the R package `pak`; on Linux Mint it uses the Ubuntu version
-   Mint is built on. A Java or pandoc that is already there counts as installed.
-2. **R packages** not installed yet, into your own R library (no sudo):
-   - for an R package (a `DESCRIPTION`, also one folder down as in `rwf/rwf`):
-     its Depends, Imports, LinkingTo and Suggests
-   - otherwise (analyses, Quarto sites such as `vignettes`): the packages the
-     `.R`, `.Rmd` and `.qmd` files load
-3. **The repository's own package** (for example rwf itself).
-
-Packages already installed are not touched or upgraded. If R, the compilers or
-`pak` are missing, it offers to install them first.
-
-## r_document_all.sh
-
-```bash
-r_document_all.sh                      # every R package in ~/GitHub
-r_document_all.sh rwf mleirt           # only these (package or folder names)
-r_document_all.sh --check              # only list the ones out of date
-r_document_all.sh --yes                # without asking first
-```
-
-Updates the help pages (`man/*.Rd`) and `NAMESPACE` of each R package from its
-roxygen comments with `roxygen2::roxygenise()`, which is what
-`devtools::document()` does for one package. `r_cmd_check.sh`,
-`r_pkgdown_all.sh` and `r_pdf_all.sh` use `man/` as it is, so run this first;
-otherwise a help page whose comments changed since it was last written is
-checked and published as it was.
-
-It lists the packages and asks before it writes anything (`--yes` does not
-ask). For each package it lists the files that changed and roxygen's warnings
-(such as a topic skipped for having no title); at the end, the repositories with
-changes, to commit and push. With `--check` roxygen runs on a copy of each
-package, so nothing changes, and it lists the packages whose help pages or
-`NAMESPACE` no longer match their comments:
-
-```text
-Out of date in 2: covid mleirt
-  r_document_all.sh covid mleirt updates them; git diff then shows what changed
-```
-
-Roxygen also writes its own version into `DESCRIPTION`; `--check` ignores that
-line, and when a package was last documented with another major or minor
-roxygen2 version (covid with 7.3.2), it says that some differences may only be
-layout. Mirror repositories are each documented, and packages without roxygen
-comments are skipped. Roxygen loads each package, so what it uses must be
-installed (`r_install_packages.sh`). Nothing is committed or pushed; the logs
-are in `~/.cache/r_document_all`. The exit code is 1 if any failed, or with
-`--check` if any is out of date. Needs R and roxygen2 (it offers to install it).
-
-## r_cmd_check.sh
-
-```bash
-r_cmd_check.sh                     # every R package in ~/GitHub
-r_cmd_check.sh rwf mleirt          # only these (package or folder names)
-r_cmd_check.sh ~/Projects          # another folder
-r_cmd_check.sh --as-cran           # as CRAN checks a submission
-r_cmd_check.sh --manual            # also the PDF manual (needs LaTeX)
-```
-
-Runs `R CMD check` on each R package (a folder with a `DESCRIPTION`, also one
-folder down as in `rwf/rwf`), one after the other: first `R CMD build`, as for
-CRAN (`.Rbuildignore` applied, vignettes built), then the check of the tarball.
-For each package it shows the result and the checks that were not OK; an error
-with its last lines, where R's error message is:
-
-```text
-generaterpm 0.1.0  (raven_like_progressive_matrix)
-  1 ERROR, 1 WARNING, 1 NOTE
-    NOTE: dependencies in R code
-    WARNING: Rd \usage sections
-        Undocumented arguments in Rd file 'fill_rectangle_nn.Rd'
-    ERROR: examples
-        Error in fill_rectangle_nn(items, labels = seq_along(items), ncol = 3,  :
-          unused argument (labels = seq_along(items))
-```
-
-At the end, a table of all packages (version, time, result) and the lists of
-the ones with errors and with warnings. The exit code is 1 if any package has
-errors.
-
-The repositories are not changed: everything is built and checked in
-`~/.cache/r_cmd_check_all/<package>`, where the full logs stay until the next run.
-The same package in two folders (`crypto` and `golemcrypto`) is checked once.
-Unlike CRAN, a suggested package that is not installed does not stop a check,
-and the tests marked `skip_on_cran()` run (as with `devtools::check()`);
-`--as-cran` keeps CRAN's rules. `r_install_packages.sh` installs what a package
+RealVNC Viewer (no download link a script can use) and Mplus (license) are left
+to do by hand. Afterwards restart (for the NVIDIA driver), or log out and in
+(for the `docker`, `vboxusers` and `wireshark` groups). Then `git_clone_all.sh`
+downloads your repositories and `r_install_packages.sh` the R packages each one
 needs.
+
+## path_add.sh
+
+```bash
+~/GitHub/shell_scripts/setup/path_add.sh
+```
+
+Adds the shell_scripts folder and its `git/`, `r/` and `monitor/` folders to your PATH, so that
+their scripts run by name from any folder: `git_status_all.sh` instead of
+`~/GitHub/shell_scripts/git/git_status_all.sh`, and `hwrt.sh` instead of `~/GitHub/shell_scripts/monitor/hwrt.sh`. It adds one line to
+`~/.bashrc`, which every new terminal reads (and to `~/.zshrc`, if there is one):
+
+```bash
+export PATH="$HOME/GitHub/shell_scripts:$HOME/GitHub/shell_scripts/git:$HOME/GitHub/shell_scripts/r:$HOME/GitHub/shell_scripts/monitor:$PATH"
+```
+
+It adds the folder above `setup/`, wherever that is, and running it again changes nothing;
+after an older run that added only some of these folders (before `git/` and `r/` existed, for
+instance), it adds a line with the missing ones alone. A script cannot change the terminal it was started from: open a new one, or run
+`source ~/.bashrc` in it. To undo it, delete the lines it added from `~/.bashrc`.
 
 ## r_actions_all.sh
 
@@ -633,87 +565,6 @@ With the GitHub CLI logged in (`gh auth login`) its token is used by itself, or
 and GitHub allows 60 requests an hour, about 3 per package. It takes about 20 seconds for a
 dozen packages, as it asks GitHub one question at a time. It never changes anything. Needs
 `curl` and `jq`.
-
-## r_pkgdown_all.sh
-
-```bash
-r_pkgdown_all.sh                   # the site of every R package in ~/GitHub
-r_pkgdown_all.sh rwf mleirt        # only these (package or folder names)
-r_pkgdown_all.sh --no-examples     # without running the examples (quicker)
-r_pkgdown_all.sh --yes             # without asking first
-```
-
-Builds the pkgdown website of each R package that has a `_pkgdown.yml`, with
-`pkgdown::build_site()`, into the folder GitHub Pages publishes it from:
-`docs/`, or the `destination` in `_pkgdown.yml` (`../docs` for rwf). It lists the
-sites and asks first (`--yes` does not ask). For each
-package it says whether the build worked, how many files of the site changed,
-pkgdown's warnings (such as missing alt-text), and the help pages whose
-examples fail: pkgdown still builds those pages, with the error in them, so
-they are easy to miss (also on the pages of the development version, in
-`docs/dev/reference`). At the end it lists the failed builds, the examples
-with errors, and the repositories whose site changed; after `--no-examples` it
-says to build again before committing, as the help pages then show no examples:
-
-```text
-Examples with errors (the help page shows the error):
-  raven_like_progressive_matrix: compute_operation_sequence fill_rectangle_nn ...
-Changed sites, to commit and push for GitHub Pages: raven_like_progressive_matrix snp
-```
-
-Nothing is committed or pushed. Mirror repositories (`crypto` and
-`golemcrypto`) each get their own site, as each publishes its own. Packages
-without a `_pkgdown.yml` are listed and skipped (`pkgdown::use_pkgdown()` sets
-one up). The logs are in `~/.cache/r_pkgdown_all`; the exit code is 1 if any
-build failed. Needs R, pkgdown (it offers to install it) and pandoc.
-
-## r_pkgdown_stale_all.sh
-
-```bash
-r_pkgdown_stale_all.sh                 # every package in ~/GitHub with a _pkgdown.yml
-r_pkgdown_stale_all.sh golemcat rwf    # only these
-```
-
-Finds the websites that no longer show what the package is. For each package with a
-`_pkgdown.yml` it compares the site (`last_built` in `docs/pkgdown.yml`, or the last commit of `docs/` when later, since a
-lazy build does not rewrite `last_built`) with what it shows: `R/`, `man/`, `README.md`, `DESCRIPTION`, `NEWS.md`, `_pkgdown.yml`,
-`pkgdown/` and `vignettes/`. Changes are dated by their commits, not by the dates of the
-files, which a pull or a clone rewrites: when the built site is committed, what was committed
-after the commit that brought it counts (what was committed with it is in it); when it is built
-but not committed, what was committed after it was built. Uncommitted files count by their
-date. Each site is **up to date**, **stale** (with the files changed since), **never built**,
-or **not pushed** (built, but `docs/` not committed, so GitHub shows the old one).
-`r_pkgdown_all.sh <package>` or `r_build_all.sh <package> --only pkgdown` builds it again.
-The exit code is 1 if any site needs attention.
-
-## r_pdf_all.sh
-
-```bash
-r_pdf_all.sh                       # the manual of every R package in ~/GitHub
-r_pdf_all.sh rwf mleirt            # only these (package or folder names)
-r_pdf_all.sh --to ~/manuals        # all of them in one folder instead
-r_pdf_all.sh --yes                 # without asking first
-```
-
-Makes the PDF reference manual of each R package, the one CRAN shows, with
-`R CMD Rd2pdf`: every help page, with an index. By default it writes
-`<package>.pdf` at the top of the repository (`rwf/rwf.pdf`,
-`raven_like_progressive_matrix/generaterpm.pdf`), where the build-tarball
-workflows put it; they rebuild it on every push anyway, so this is for seeing
-LaTeX errors before pushing. With `--to` all the manuals go in one folder,
-one per package (of mirror repositories with the same package, the first by
-name is made, `crypto`, and `golemcrypto` is skipped there), and the
-repositories are not touched. It lists the manuals and asks first (`--yes` does
-not ask). A PDF that could not be replaced (one open in a viewer that locks it)
-counts as failed, not as written.
-
-For each package it shows the pages and size of the PDF, or, when LaTeX
-fails, LaTeX's first error with the line it is on (usually a `\eqn{}` or
-special character in a help file). At the end, the list of failed manuals;
-the exit code is 1 if any failed. The logs are in `~/.cache/r_pdf_all`.
-Needs R and LaTeX with the inconsolata font: TinyTeX
-(`tinytex::install_tinytex()`), or TeX Live with `texlive-fonts-extra`
-(the LaTeX step of `machine_new.sh`); it offers what is missing.
 
 ## r_article_caches.sh
 
@@ -795,195 +646,369 @@ the exit code is 1 if any step failed. The logs of install and tarball are in
 (`r_install_packages.sh`), stale article caches (`r_article_caches.sh --clean`, before
 `pkgdown`), committing and pushing (`git_push_checked.sh` pushes once R CMD check passes).
 
-## machine_new.sh
+## r_cmd_check.sh
 
 ```bash
-setup/machine_new.sh          # asks before each step
-setup/machine_new.sh --yes    # every step, without asking
-setup/machine_new.sh --list   # only shows the steps and what they install
+r_cmd_check.sh                     # every R package in ~/GitHub
+r_cmd_check.sh rwf mleirt          # only these (package or folder names)
+r_cmd_check.sh ~/Projects          # another folder
+r_cmd_check.sh --as-cran           # as CRAN checks a submission
+r_cmd_check.sh --manual            # also the PDF manual (needs LaTeX)
 ```
 
-Sets up a new computer with the latest Linux Mint (22 and later; Ubuntu 24.04
-and later too) with the programs used on the old one, from apt repositories
-and from the .deb files of their makers, never from Flatpak (on Ubuntu itself,
-not Mint, apt installs Firefox and Thunderbird as snaps). One step at a
-time, it shows what the step installs and asks before installing it; a step
-that fails does not stop the others, and at the end it lists what was
-installed, skipped and failed. Apps from their makers are always their newest
-version.
+Runs `R CMD check` on each R package (a folder with a `DESCRIPTION`, also one
+folder down as in `rwf/rwf`), one after the other: first `R CMD build`, as for
+CRAN (`.Rbuildignore` applied, vignettes built), then the check of the tarball.
+For each package it shows the result and the checks that were not OK; an error
+with its last lines, where R's error message is:
 
-- **System updates** (`apt full-upgrade`)
-- **NVIDIA driver**, only on a computer with an NVIDIA card: the driver Mint's
-  Driver Manager recommends, `nvidia-settings`, and fan control in it
-  (Coolbits 4, written to `/etc/X11/xorg.conf`). On a computer that also has
-  another GPU it asks about fan control again, as that `xorg.conf` leaves the
-  screen of a laptop with PRIME blank; `--yes` leaves it out there
-- **Tools**: htop, tmux, git, Git LFS, gh, git-cola, meld, rclone, ffmpeg,
-  ImageMagick, the SSH server, ...
-- **System and hardware tools**: lm-sensors, fio, smartmontools, nvme-cli,
-  cpu-x, ... (what `hwrt.sh` and `speed_disk.sh` need)
-- **Programming**: compilers, Java, Lisp, Node.js, Rust, PostgreSQL, the MySQL
-  client, Python (pip, venv, pipx) and the libraries programs compile against
-- **Python 3.12 with pyenv**, in `~/.pyenv` (for virtual environments such as
-  pwf's); `~/.bashrc` is not changed, so the system Python stays the default
-- **R** from CRAN (the newest R, not the older one of Ubuntu), the libraries
-  that the R packages of your repositories need, and shiny, rmarkdown, rJava,
-  SparseM and rgl for all users
-- **RStudio**; **Shiny Server** and **RStudio Server**
-  (<http://localhost:3838>, <http://localhost:8787>)
-- **LaTeX** (TeX Live with Greek, TeXmaker); **Docker**
-- **Apps**: calibre, VLC, GIMP, Inkscape, Audacity, LyX, pdfarranger,
-  VirtualBox with its Extension Pack (free only for personal and educational
-  use), the Microsoft fonts, ...; **Games**: Steam, Hedgewars, Neverball,
-  Solitaire
-- From their makers: **VS Code** with your extensions, **Sublime Text**,
-  **Chrome**, **Edge**, **Slack**, **Discord**, **Zoom**, **Viber**,
-  **Dropbox**, **Insync**, **Surfshark**, **TeamViewer**, **PowerShell**,
-  **AWS CLI**, **Agent DVR**, **AfterShot Pro 3**
-- **Network tools**: nmap, arp-scan, Wireshark (captures as your user),
-  aircrack-ng, wifite, macchanger
-- **Security checks**: ClamAV, rkhunter, chkrootkit, debsums (rkhunter and
-  chkrootkit bring the postfix mail server for their reports, set to deliver
-  on this computer only)
+```text
+generaterpm 0.1.0  (raven_like_progressive_matrix)
+  1 ERROR, 1 WARNING, 1 NOTE
+    NOTE: dependencies in R code
+    WARNING: Rd \usage sections
+        Undocumented arguments in Rd file 'fill_rectangle_nn.Rd'
+    ERROR: examples
+        Error in fill_rectangle_nn(items, labels = seq_along(items), ncol = 3,  :
+          unused argument (labels = seq_along(items))
+```
 
-RealVNC Viewer (no download link a script can use) and Mplus (license) are left
-to do by hand. Afterwards restart (for the NVIDIA driver), or log out and in
-(for the `docker`, `vboxusers` and `wireshark` groups). Then `git_clone_all.sh`
-downloads your repositories and `r_install_packages.sh` the R packages each one
+At the end, a table of all packages (version, time, result) and the lists of
+the ones with errors and with warnings. The exit code is 1 if any package has
+errors.
+
+The repositories are not changed: everything is built and checked in
+`~/.cache/r_cmd_check_all/<package>`, where the full logs stay until the next run.
+The same package in two folders (`crypto` and `golemcrypto`) is checked once.
+Unlike CRAN, a suggested package that is not installed does not stop a check,
+and the tests marked `skip_on_cran()` run (as with `devtools::check()`);
+`--as-cran` keeps CRAN's rules. `r_install_packages.sh` installs what a package
 needs.
 
-## machine_leave.sh
+## r_document_all.sh
 
 ```bash
-setup/machine_leave.sh --check            # only the report, nothing is removed
-setup/machine_leave.sh [folder] [user]    # default ~/GitHub and sedzinfo
+r_document_all.sh                      # every R package in ~/GitHub
+r_document_all.sh rwf mleirt           # only these (package or folder names)
+r_document_all.sh --check              # only list the ones out of date
+r_document_all.sh --yes                # without asking first
 ```
 
-For the day you hand back a computer. First it shows, for each of your
-repositories (the ones whose origin is github.com/`user`), whether it is
-**completely on GitHub**: nothing uncommitted, nothing to push on any branch,
-tag or detached HEAD, nothing stashed. It fetches all of them at once first.
-Files that git ignores are listed (up to 10, then how many more), since they go
-with the folder. Only what R, Python and the builds make again is left out of
-the list and does not keep a repository: `.Rproj.user`, `.Rhistory`, `renv/library`,
-`node_modules`, `__pycache__`, `_site`, `_freeze`, `*.Rcheck` and the like, and a
-`report_files/` or `report_cache/` folder only next to its `report.Rmd` or `.qmd`.
-A saved workspace (`.RData`) counts as your data. A repository folder that is a
-link to one elsewhere is left alone.
+Updates the help pages (`man/*.Rd`) and `NAMESPACE` of each R package from its
+roxygen comments with `roxygen2::roxygenise()`, which is what
+`devtools::document()` does for one package. `r_cmd_check.sh`,
+`r_pkgdown_all.sh` and `r_pdf_all.sh` use `man/` as it is, so run this first;
+otherwise a help page whose comments changed since it was last written is
+checked and published as it was.
 
-Then, one step at a time and only after a `y`:
-
-1. Deletes the repositories that are completely on GitHub. The others are kept,
-   and so are other people's repositories (your employer's) and ones without a remote.
-2. Deletes the SSH keys of this computer that are on your GitHub account
-   (GitHub lists them at `github.com/USER.keys`). Other keys, such as the ones
-   for work servers, are left alone.
-3. Makes git forget the GitHub passwords and tokens it saved, and logs the
-   GitHub CLI out.
-4. Deletes lines with tokens or keys (`GITHUB_PAT`, `COINMARKETCAP_APIKEY`, ...)
-   from `~/.Renviron`, `~/.bashrc` and similar files and from the shell and R
-   history, after showing them with the values hidden.
-5. Removes the shinyapps.io / Posit Connect logins that `rsconnect` saved.
-
-At the end it lists what only you can do on the websites: delete the key from
-your GitHub account (it shows the fingerprint), sign out the other sessions,
-revoke tokens, and the token of shinyapps.io. Run it before deleting the key on
-GitHub, as it needs GitHub to check the repositories. Running `--check` a few
-days before shows what still needs a commit or a push; the exit code is 1
-while any repository is not completely on GitHub, including one without a remote.
-
-## tmux_update_plugins.sh
-
-```bash
-tmux_update_plugins.sh             # repairs and updates every plugin, after asking
-tmux_update_plugins.sh --yes       # without asking
-tmux_update_plugins.sh --dry-run   # only shows what it would do
-```
-
-Updates the plugins that [TPM](https://github.com/tmux-plugins/tpm) installed in
-`~/.tmux/plugins` (or, as TPM has it, in `~/.config/tmux/plugins` when there is a
-`~/.config/tmux/tmux.conf`), without touching your configuration (`~/.tmux.conf`) or the
-sessions tmux-resurrect saved; at the end it checks that the configuration files
-are unchanged, byte for byte. First it repairs what copying the plugin folder
-(from a backup, a USB stick or another computer) breaks: files that lost their
-executable bit, so that tmux cannot run the plugin (`run '~/.tmux/plugins/tpm/tpm'`
-then fails with "Permission denied" and no plugin loads), symlinks turned into
-copies of what they pointed to, missing submodules, and files and folders anyone
-could write to (also the plugins folder and `~/.tmux`: whoever can write there can
-swap a plugin for their own). It tells these apart from edits of your own: a plugin
-you changed, or with commits of yours in a submodule, is not updated, and a plugin
-folder that is a link to one elsewhere is left alone. It first shows what it would
-repair and update, and asks (`--yes` does not ask; `--dry-run` stops there, though
-git still fetches what is new). Then it updates each plugin from GitHub, only forward, so commits of your own
-are never lost, and checks that every script of the plugin can run: the files git
-marks executable, also in its submodules, and the `*.tmux` files TPM runs:
+It lists the packages and asks before it writes anything (`--yes` does not
+ask). For each package it lists the files that changed and roxygen's warnings
+(such as a topic skipped for having no title); at the end, the repositories with
+changes, to commit and push. With `--check` roxygen runs on a copy of each
+package, so nothing changes, and it lists the packages whose help pages or
+`NAMESPACE` no longer match their comments:
 
 ```text
-tmux-resurrect  (git@github.com:tmux-plugins/tmux-resurrect.git)
-  repaired: 26 file permissions, 168 files and folders anyone could write to
-  updated a2ddfb9 -> cff343c, 6 new commits
-  can run: all 25 scripts
+Out of date in 2: covid mleirt
+  r_document_all.sh covid mleirt updates them; git diff then shows what changed
 ```
 
-It also says when apt has a newer tmux and asks before installing it, and lists
-the plugins of your configuration that are not installed. In a running tmux,
-`tmux source-file ~/.tmux.conf` loads the updated plugins. The exit code is 1 if a
-plugin could not be updated or a script of it cannot run.
+Roxygen also writes its own version into `DESCRIPTION`; `--check` ignores that
+line, and when a package was last documented with another major or minor
+roxygen2 version (covid with 7.3.2), it says that some differences may only be
+layout. Mirror repositories are each documented, and packages without roxygen
+comments are skipped. Roxygen loads each package, so what it uses must be
+installed (`r_install_packages.sh`). Nothing is committed or pushed; the logs
+are in `~/.cache/r_document_all`. The exit code is 1 if any failed, or with
+`--check` if any is out of date. Needs R and roxygen2 (it offers to install it).
 
-## history_dedup.sh
+## r_install_packages.sh
 
 ```bash
-history_dedup.sh                  # removes the duplicates from ~/.bash_history, after asking
-history_dedup.sh --dry-run        # only shows how many there are
-history_dedup.sh --yes            # without asking
-history_dedup.sh ~/old_history    # another history file
-history -a; history_dedup.sh; history -c; history -r   # this terminal's commands too
+r_install_packages.sh ~/GitHub/rwf     # or with no folder: the current one
 ```
 
-Removes the duplicate commands from the bash history, `~/.bash_history` (or the file in
-`$HISTFILE`, when that is exported). `HISTCONTROL=ignoredups` (part of `ignoreboth`) only
-drops a command typed twice in a row, and with `shopt -s histappend` each terminal adds its
-commands to the file when it closes, so the same `ssh` and `git` commands pile up and
-`history | grep ssh` lists them over and over. Of each command it keeps the last copy, the one
-that Ctrl+R and the up arrow find first, and the other commands stay in their order. Commands
-are compared exactly as typed: `ssh pi` and `ssh pi ` (with a space at the end) are two
-commands. It shows the counts and asks before it changes anything (`--dry-run` stops there):
+Installs what the R code of a repository needs, in three steps, each one
+listed first and asked (`y`) before anything is installed:
+
+1. **System packages** (apt) that the R packages need to compile, such as
+   `libcurl4-openssl-dev`, `libxml2-dev` or `default-jdk` (for rJava).
+   Worked out by the R package `pak`; on Linux Mint it uses the Ubuntu version
+   Mint is built on. A Java or pandoc that is already there counts as installed.
+2. **R packages** not installed yet, into your own R library (no sudo):
+   - for an R package (a `DESCRIPTION`, also one folder down as in `rwf/rwf`):
+     its Depends, Imports, LinkingTo and Suggests
+   - otherwise (analyses, Quarto sites such as `vignettes`): the packages the
+     `.R`, `.Rmd` and `.qmd` files load
+3. **The repository's own package** (for example rwf itself).
+
+Packages already installed are not touched or upgraded. If R, the compilers or
+`pak` are missing, it offers to install them first.
+
+## r_manifest_check_all.sh
+
+```bash
+r_manifest_check_all.sh                   # every app in ~/GitHub with a manifest.json
+r_manifest_check_all.sh golemirt golemcat # only these
+```
+
+Posit Connect Cloud deploys an app from GitHub with the files its `manifest.json` lists, so a
+file the manifest leaves out is missing from the live app, which then fails at start or misses
+a tab, and a file it lists but git does not track cannot be found. For each app it reports:
+**missing**, files git tracks in `R/` and `inst/` (and `app.R`, `DESCRIPTION`, `NAMESPACE`)
+that the manifest does not list, unless `.rscignore` leaves them out; **not on GitHub**, files
+the manifest lists that git does not track; **deleted**, files the manifest lists that no
+longer exist. `r_shiny_update_manifests.sh <app>` writes the manifest anew. Needs `jq` (it
+offers to install it). The exit code is 1 if any app has a problem.
+
+## r_pdf_all.sh
+
+```bash
+r_pdf_all.sh                       # the manual of every R package in ~/GitHub
+r_pdf_all.sh rwf mleirt            # only these (package or folder names)
+r_pdf_all.sh --to ~/manuals        # all of them in one folder instead
+r_pdf_all.sh --yes                 # without asking first
+```
+
+Makes the PDF reference manual of each R package, the one CRAN shows, with
+`R CMD Rd2pdf`: every help page, with an index. By default it writes
+`<package>.pdf` at the top of the repository (`rwf/rwf.pdf`,
+`raven_like_progressive_matrix/generaterpm.pdf`), where the build-tarball
+workflows put it; they rebuild it on every push anyway, so this is for seeing
+LaTeX errors before pushing. With `--to` all the manuals go in one folder,
+one per package (of mirror repositories with the same package, the first by
+name is made, `crypto`, and `golemcrypto` is skipped there), and the
+repositories are not touched. It lists the manuals and asks first (`--yes` does
+not ask). A PDF that could not be replaced (one open in a viewer that locks it)
+counts as failed, not as written.
+
+For each package it shows the pages and size of the PDF, or, when LaTeX
+fails, LaTeX's first error with the line it is on (usually a `\eqn{}` or
+special character in a help file). At the end, the list of failed manuals;
+the exit code is 1 if any failed. The logs are in `~/.cache/r_pdf_all`.
+Needs R and LaTeX with the inconsolata font: TinyTeX
+(`tinytex::install_tinytex()`), or TeX Live with `texlive-fonts-extra`
+(the LaTeX step of `machine_new.sh`); it offers what is missing.
+
+## r_pkgdown_all.sh
+
+```bash
+r_pkgdown_all.sh                   # the site of every R package in ~/GitHub
+r_pkgdown_all.sh rwf mleirt        # only these (package or folder names)
+r_pkgdown_all.sh --no-examples     # without running the examples (quicker)
+r_pkgdown_all.sh --yes             # without asking first
+```
+
+Builds the pkgdown website of each R package that has a `_pkgdown.yml`, with
+`pkgdown::build_site()`, into the folder GitHub Pages publishes it from:
+`docs/`, or the `destination` in `_pkgdown.yml` (`../docs` for rwf). It lists the
+sites and asks first (`--yes` does not ask). For each
+package it says whether the build worked, how many files of the site changed,
+pkgdown's warnings (such as missing alt-text), and the help pages whose
+examples fail: pkgdown still builds those pages, with the error in them, so
+they are easy to miss (also on the pages of the development version, in
+`docs/dev/reference`). At the end it lists the failed builds, the examples
+with errors, and the repositories whose site changed; after `--no-examples` it
+says to build again before committing, as the help pages then show no examples:
 
 ```text
-History:        /home/dimitrios/.bash_history
-Entries before: 1873
-Entries after:  1461
-Duplicates:     412
-Remove the duplicates? [y/N]: y
-Backup:         /home/dimitrios/.bash_history.2026-11-28_203015.bak
-Done: the duplicates are removed
-Open terminals keep the old list in memory (closing them adds only their new commands).
-To load the clean list into one, run in it:  history -a; history -c; history -r
+Examples with errors (the help page shows the error):
+  raven_like_progressive_matrix: compute_operation_sequence fill_rectangle_nn ...
+Changed sites, to commit and push for GitHub Pages: raven_like_progressive_matrix snp
 ```
 
-The file is first copied next to itself, with the date and time in its name. Each run leaves
-such a copy, with everything the history held (a password typed on a command line too), so
-delete the old ones once you no longer need them. The cleaned history goes into a new file
-next to it, which then takes its place (`mv`), so that it is never half written, and it keeps
-the permissions of the old one (600). If a terminal closes and adds its commands while the
-question waits, nothing is changed: run it again. A history file that is a link (into a
-folder of dotfiles, say) stays a link, and the file it points to is cleaned.
+Nothing is committed or pushed. Mirror repositories (`crypto` and
+`golemcrypto`) each get their own site, as each publishes its own. Packages
+without a `_pkgdown.yml` are listed and skipped (`pkgdown::use_pkgdown()` sets
+one up). The logs are in `~/.cache/r_pkgdown_all`; the exit code is 1 if any
+build failed. Needs R, pkgdown (it offers to install it) and pandoc.
 
-The timestamps that bash writes when `HISTTIMEFORMAT` is set (a line such as `#1700000000`
-before each command) stay with their commands: the copy that is kept keeps its own. A last
-line without a newline gets one, as bash would add the next command to the end of it. With
-both `shopt -s lithist` and `HISTTIMEFORMAT`, bash keeps a command of several lines as one
-entry, but this script compares its lines one by one, so a line of it that comes again later
-(such as `done`) is removed from it.
+## r_pkgdown_stale_all.sh
 
-A script cannot change the list of commands that a terminal keeps in memory: each terminal
-reads the file when it opens, and adds only its new commands when it closes. So the terminals
-that are open still show the old list, and what was typed in them is not cleaned yet. In the
-terminal you are in, `history -a; history_dedup.sh; history -c; history -r` does all of it:
-`history -a` saves its commands to the file first, and `history -c; history -r` loads the
-clean list. In another open terminal, `history -a; history -c; history -r` loads the clean
-list there; without `history -a`, `history -c` would drop the commands typed there before
-they reach the file. The exit code is 1 if the file could not be cleaned.
+```bash
+r_pkgdown_stale_all.sh                 # every package in ~/GitHub with a _pkgdown.yml
+r_pkgdown_stale_all.sh golemcat rwf    # only these
+```
+
+Finds the websites that no longer show what the package is. For each package with a
+`_pkgdown.yml` it compares the site (`last_built` in `docs/pkgdown.yml`, or the last commit of `docs/` when later, since a
+lazy build does not rewrite `last_built`) with what it shows: `R/`, `man/`, `README.md`, `DESCRIPTION`, `NEWS.md`, `_pkgdown.yml`,
+`pkgdown/` and `vignettes/`. Changes are dated by their commits, not by the dates of the
+files, which a pull or a clone rewrites: when the built site is committed, what was committed
+after the commit that brought it counts (what was committed with it is in it); when it is built
+but not committed, what was committed after it was built. Uncommitted files count by their
+date. Each site is **up to date**, **stale** (with the files changed since), **never built**,
+or **not pushed** (built, but `docs/` not committed, so GitHub shows the old one).
+`r_pkgdown_all.sh <package>` or `r_build_all.sh <package> --only pkgdown` builds it again.
+The exit code is 1 if any site needs attention.
+
+## r_shiny_update_manifests.sh
+
+```bash
+r_shiny_update_manifests.sh              # every app in ~/GitHub that has a manifest.json
+r_shiny_update_manifests.sh golemirt     # only the apps named (also makes a first manifest)
+r_shiny_update_manifests.sh --yes        # without asking first
+ROOT=~/Projects r_shiny_update_manifests.sh
+```
+
+Posit Connect (Cloud) installs an app from its `manifest.json`: the list of R
+packages, with their versions, that the app uses. After updating packages in R,
+the manifest is out of date. It lists the apps and asks first; then for each app
+(a folder with `app.R`) it runs `rsconnect::writeManifest()` on the app's files,
+without the ones git ignores (such as `.Renviron`, which would otherwise be
+deployed with its secrets), and says whether the manifest was **updated** or
+**unchanged**. It fails for an app that uses a package not installed here, as
+`writeManifest()` would quietly leave the package out; the message says which
+(install it in R and run again). Apps with an `app.R` but no `manifest.json` are
+listed but not touched. Nothing is committed: commit and push the updated
+`manifest.json` files for Posit Connect to use them.
+
+The versions written are the ones installed on the computer it runs on, so run
+it where the apps work.
+
+## sites_check.sh
+
+```bash
+sites_check.sh [app address ...] [--no-apps]
+```
+
+Checks that the websites and the Shiny apps are up and working, one line each:
+
+- **Websites**: `https://sedzinfo.github.io/` and each site whose sitemap its
+  `robots.txt` lists, so a new site is checked once its sitemap is added there (as
+  it should be for Google anyway). Every page of each sitemap must answer; a page
+  that fails is tried again 5 seconds later, and if it fails again the site is
+  **BROKEN** and the page is listed with its HTTP status.
+- **Apps**: the app each site links to with the *live app* button of its
+  navigation bar (the `app` component with `aria-label: Open the live app` in its
+  `_pkgdown.yml`), and any app address given. They are opened all at once in
+  headless Chrome, which waits until Shiny has connected and drawn the first tab:
+  **ok**, **ERRORS** (an output that failed, or an error notification),
+  **CRASHED** (the gray screen), or **STILL BUSY** / **NOT STARTED** after 4
+  minutes. An app asleep on Posit Connect Cloud is woken up, which takes a minute
+  or two; an awake one is ready in seconds. The messages of `validate()`, such as
+  *Pick a file first*, are shown but are not problems. Only the first tab is
+  checked, as Shiny draws the others only when they are opened.
+
+At the end it lists the problems; the exit code is 1 if there are any, so it can
+run from cron. Opening an app wakes it, which counts towards its hours on Posit
+Connect Cloud and shinyapps.io, so from cron once a day is plenty.
+
+```bash
+sites_check.sh --no-apps                                      # only the websites: seconds, no Chrome needed
+sites_check.sh https://sedzinfo.shinyapps.io/golemworldbank/  # also an app no site links to
+SITE=https://user.github.io/ sites_check.sh                   # someone else's sites
+```
+
+It never changes anything. Needs R with its `curl` and `chromote` packages, and
+for the apps Chrome or Chromium (offered as `chromium` when missing).
+
+## speed_disk.sh
+
+```bash
+speed_disk.sh                 # every drive
+speed_disk.sh sda nvme0n1     # only these (the names lsblk shows)
+speed_disk.sh --list          # only show the drives and how each would be tested
+```
+
+How fast each drive reads and writes, in MB/s, with the tests of CrystalDiskMark:
+**SEQ1M Q8** (large files), **RND4K Q32** (many small reads and writes at once)
+and **RND4K Q1** (one small read or write at a time: the slowest, and closest to
+how fast a system disk feels). Works on a PC and on a Raspberry Pi (SD card, USB
+drives, NVMe on a Pi 5).
+
+- A drive with a mounted filesystem that has room is tested with a temporary file
+  (`.speed_disk.<number>.tmp`) on its filesystem with the most free space, also
+  inside LUKS or LVM: written, read, and deleted at the end, also on Ctrl+C. On a
+  slow drive the file is written for at most 30 seconds, so it can be smaller than
+  asked for.
+- A drive with nothing mounted (another system's disk, BitLocker, a closed LUKS
+  drive) is only read, straight from the drive, and its write column shows `-`.
+  Nothing is ever written to a drive itself: fio runs there with `--readonly`.
+- `--read-only` tests every drive that way, writing nothing at all.
+- `--size 256M` makes the test file smaller (default `1G`), quicker on SD cards and
+  USB sticks; `--time 10` runs each test longer (default 5 seconds).
+- On a filesystem that cannot bypass the cache (some NTFS and exFAT drives, ZFS)
+  the file is tested through the cache, emptied before each read; it says so, and
+  the numbers are rougher.
+
+It runs itself with sudo (it asks for the password), since reading a drive
+directly and writing on `/` need root. Needs `fio`. A drive takes about half a
+minute (6 tests of 5 seconds), one that is only read about 15 seconds.
+
+## speed_lan.sh
+
+```bash
+speed_lan.sh user@host                 # 10 seconds each way, one connection
+speed_lan.sh user@host --time 30       # seconds per test (default 10)
+speed_lan.sh user@host --streams 4     # connections at once (default 1)
+speed_lan.sh user@host --port 5202     # port of the iperf3 server (default 5201)
+```
+
+Upload and download speed to another machine, in Mbit/s, measured by `iperf3`: it
+starts the iperf3 server on the other machine over ssh (so `user@host` can be an alias
+in `~/.ssh/config`), runs a test each way and stops the server again. Unlike copying a
+file with scp, only the network is measured: no disk, no ssh encryption. Gigabit
+Ethernet gives about 940 Mbit/s. Needs `iperf3` on both machines (it offers to install
+it here) and the port open on the other one.
+
+## speed_network_adapter.sh
+
+```bash
+speed_network_adapter.sh                # one or two columns, as the terminal fits; Ctrl+C to quit
+speed_network_adapter.sh --columns 2    # always two columns (1: always one)
+```
+
+Live graphs of how fast every network adapter sends and receives, drawn by
+`speedometer`: every adapter in `/sys/class/net`, so also the loopback `lo` and the
+virtual ones of Docker. With many adapters, or in a short terminal, one column leaves
+each graph only a few lines: when it would leave fewer than 8, the script uses two, with
+what the adapters send on the left and what they receive on the right, a row for each
+adapter. When `speedometer` is missing, it offers to install it
+(`sudo apt install speedometer`), as the other scripts do with the programs they need.
+
+## ssh_run_all.sh
+
+```bash
+ssh_run_all.sh 'sudo apt update && sudo apt full-upgrade -y'   # update every machine
+ssh_run_all.sh 'df -h /'                                       # free space everywhere
+ssh_run_all.sh --parallel uptime                               # all at the same time
+ssh_run_all.sh --list ~/servers.txt --yes 'sudo reboot'        # another list, without asking
+```
+
+Runs a command on every machine of `~/.ssh/machines.txt`, the list of
+[`ssh_setup_keys.sh`](#ssh_setup_keyssh) (the same format; a machine listed twice
+runs once; the same address behind two jump hosts is two machines). The options
+come before the command. Put the command in single quotes whenever it has more than
+plain words: without them, this computer's shell would handle `&&`, `;`, `|`, `$`,
+`~`, `*`, `<`, `>` and quotes itself, before the machines get it (`ls ~/backups`
+would send this computer's home folder, and `ls /var/log/*` its file names). It shows the command and the machines and asks
+before running it, as a mistyped command would reach every machine at once
+(`--yes` runs without asking, also where there is no terminal, such as cron).
+
+By default the machines run one after the other, each in a terminal of its own, so
+the command can ask you things: the password of `sudo`, or apt asking about a
+changed configuration file. With `--parallel` all machines run at the same time,
+which is quicker for long updates, but nothing can be asked: a `sudo` that needs a
+password fails with "a terminal is required", instead of waiting forever. What each
+machine printed is shown under its name, followed by the result:
+
+```text
+demo@192.168.1.10:22
+hello from pi4
+  done in 0s
+pwonly@192.168.1.11:22
+pwonly@192.168.1.11: Permission denied (publickey,password).
+  asks for a password: skipped (setup/ssh_setup_keys.sh sets up the key)
+```
+
+The logins must not ask for a password (that is what `ssh_setup_keys.sh` sets up); a
+machine that asks is skipped. When ssh ends with its code for a failed login (255),
+a second login without the command tells whether the machine could not be reached,
+asks for a password, or the command itself ended with 255. What each machine printed
+stays in `~/.cache/ssh_run_all/<user@host:port>.log` until the next run. The exit code
+is 1 if the command failed on a machine, or a machine could not be reached or asked
+for a password.
 
 ## ssh_setup_keys.sh
 
@@ -1070,68 +1095,43 @@ with `-i ~/.ssh/pi_key` on the machines' lines or an `IdentityFile` line in
 `~/.ssh/config`. The exit code is 1 if a machine still asks for a password or cannot
 be reached.
 
-## ssh_run_all.sh
+## tmux_update_plugins.sh
 
 ```bash
-ssh_run_all.sh 'sudo apt update && sudo apt full-upgrade -y'   # update every machine
-ssh_run_all.sh 'df -h /'                                       # free space everywhere
-ssh_run_all.sh --parallel uptime                               # all at the same time
-ssh_run_all.sh --list ~/servers.txt --yes 'sudo reboot'        # another list, without asking
+tmux_update_plugins.sh             # repairs and updates every plugin, after asking
+tmux_update_plugins.sh --yes       # without asking
+tmux_update_plugins.sh --dry-run   # only shows what it would do
 ```
 
-Runs a command on every machine of `~/.ssh/machines.txt`, the list of
-[`ssh_setup_keys.sh`](#ssh_setup_keyssh) (the same format; a machine listed twice
-runs once; the same address behind two jump hosts is two machines). The options
-come before the command. Put the command in single quotes whenever it has more than
-plain words: without them, this computer's shell would handle `&&`, `;`, `|`, `$`,
-`~`, `*`, `<`, `>` and quotes itself, before the machines get it (`ls ~/backups`
-would send this computer's home folder, and `ls /var/log/*` its file names). It shows the command and the machines and asks
-before running it, as a mistyped command would reach every machine at once
-(`--yes` runs without asking, also where there is no terminal, such as cron).
-
-By default the machines run one after the other, each in a terminal of its own, so
-the command can ask you things: the password of `sudo`, or apt asking about a
-changed configuration file. With `--parallel` all machines run at the same time,
-which is quicker for long updates, but nothing can be asked: a `sudo` that needs a
-password fails with "a terminal is required", instead of waiting forever. What each
-machine printed is shown under its name, followed by the result:
+Updates the plugins that [TPM](https://github.com/tmux-plugins/tpm) installed in
+`~/.tmux/plugins` (or, as TPM has it, in `~/.config/tmux/plugins` when there is a
+`~/.config/tmux/tmux.conf`), without touching your configuration (`~/.tmux.conf`) or the
+sessions tmux-resurrect saved; at the end it checks that the configuration files
+are unchanged, byte for byte. First it repairs what copying the plugin folder
+(from a backup, a USB stick or another computer) breaks: files that lost their
+executable bit, so that tmux cannot run the plugin (`run '~/.tmux/plugins/tpm/tpm'`
+then fails with "Permission denied" and no plugin loads), symlinks turned into
+copies of what they pointed to, missing submodules, and files and folders anyone
+could write to (also the plugins folder and `~/.tmux`: whoever can write there can
+swap a plugin for their own). It tells these apart from edits of your own: a plugin
+you changed, or with commits of yours in a submodule, is not updated, and a plugin
+folder that is a link to one elsewhere is left alone. It first shows what it would
+repair and update, and asks (`--yes` does not ask; `--dry-run` stops there, though
+git still fetches what is new). Then it updates each plugin from GitHub, only forward, so commits of your own
+are never lost, and checks that every script of the plugin can run: the files git
+marks executable, also in its submodules, and the `*.tmux` files TPM runs:
 
 ```text
-demo@192.168.1.10:22
-hello from pi4
-  done in 0s
-pwonly@192.168.1.11:22
-pwonly@192.168.1.11: Permission denied (publickey,password).
-  asks for a password: skipped (setup/ssh_setup_keys.sh sets up the key)
+tmux-resurrect  (git@github.com:tmux-plugins/tmux-resurrect.git)
+  repaired: 26 file permissions, 168 files and folders anyone could write to
+  updated a2ddfb9 -> cff343c, 6 new commits
+  can run: all 25 scripts
 ```
 
-The logins must not ask for a password (that is what `ssh_setup_keys.sh` sets up); a
-machine that asks is skipped. When ssh ends with its code for a failed login (255),
-a second login without the command tells whether the machine could not be reached,
-asks for a password, or the command itself ended with 255. What each machine printed
-stays in `~/.cache/ssh_run_all/<user@host:port>.log` until the next run. The exit code
-is 1 if the command failed on a machine, or a machine could not be reached or asked
-for a password.
-
-## path_add.sh
-
-```bash
-~/GitHub/shell_scripts/setup/path_add.sh
-```
-
-Adds the shell_scripts folder and its `git/`, `r/` and `monitor/` folders to your PATH, so that
-their scripts run by name from any folder: `git_status_all.sh` instead of
-`~/GitHub/shell_scripts/git/git_status_all.sh`, and `hwrt.sh` instead of `~/GitHub/shell_scripts/monitor/hwrt.sh`. It adds one line to
-`~/.bashrc`, which every new terminal reads (and to `~/.zshrc`, if there is one):
-
-```bash
-export PATH="$HOME/GitHub/shell_scripts:$HOME/GitHub/shell_scripts/git:$HOME/GitHub/shell_scripts/r:$HOME/GitHub/shell_scripts/monitor:$PATH"
-```
-
-It adds the folder above `setup/`, wherever that is, and running it again changes nothing;
-after an older run that added only some of these folders (before `git/` and `r/` existed, for
-instance), it adds a line with the missing ones alone. A script cannot change the terminal it was started from: open a new one, or run
-`source ~/.bashrc` in it. To undo it, delete the lines it added from `~/.bashrc`.
+It also says when apt has a newer tmux and asks before installing it, and lists
+the plugins of your configuration that are not installed. In a running tmux,
+`tmux source-file ~/.tmux.conf` loads the updated plugins. The exit code is 1 if a
+plugin could not be updated or a script of it cannot run.
 
 ## Windows
 

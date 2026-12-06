@@ -4,7 +4,7 @@
 # then the ones still running, then the ones that passed, and at the end the list
 # of repositories with a problem. Archived repositories are left out.
 #   git_actions_all.sh                      the repositories of sedzinfo
-#   git_actions_all.sh sedzinfo evalioncode  these users and organizations
+#   git_actions_all.sh sedzinfo myorg       these users and organizations
 #   git_actions_all.sh --problems           only the problems and the runs still running
 # Private repositories (and an organization's) are included only with a token:
 #   GITHUB_TOKEN=ghp_... git_actions_all.sh

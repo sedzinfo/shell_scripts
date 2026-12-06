@@ -3,7 +3,7 @@
 # then the ones still running, then the ones that passed, and at the end the list
 # of repositories with a problem. Archived repositories are left out.
 #   git_actions_all.ps1                       the repositories of sedzinfo
-#   git_actions_all.ps1 sedzinfo evalioncode  these users and organizations
+#   git_actions_all.ps1 sedzinfo myorg        these users and organizations
 #   git_actions_all.ps1 -Problems             only the problems and the runs still running
 # Private repositories (and an organization's) are included only with a token:
 #   $env:GITHUB_TOKEN = 'ghp_...'; .\git_actions_all.ps1; Remove-Item Env:GITHUB_TOKEN
