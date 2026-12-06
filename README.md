@@ -667,9 +667,9 @@ rrlpm 0.1.0  (rrlpm)
   1 ERROR, 1 WARNING, 1 NOTE
     NOTE: dependencies in R code
     WARNING: Rd \usage sections
-        Undocumented arguments in Rd file 'fill_rectangle_nn.Rd'
+        Undocumented arguments in Rd file 'plot_item.Rd'
     ERROR: examples
-        Error in fill_rectangle_nn(items, labels = seq_along(items), ncol = 3,  :
+        Error in plot_item(items, labels = seq_along(items), ncol = 3,  :
           unused argument (labels = seq_along(items))
 ```
 
@@ -847,7 +847,7 @@ says to build again before committing, as the help pages then show no examples:
 
 ```text
 Examples with errors (the help page shows the error):
-  rrlpm: compute_operation_sequence fill_rectangle_nn ...
+  rrlpm: compute_operation_sequence plot_item ...
 Changed sites, to commit and push for GitHub Pages: rrlpm rsnp
 ```
 
