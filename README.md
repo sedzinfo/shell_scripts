@@ -1199,46 +1199,15 @@ What is different on Windows:
 - `git_clone_all.ps1` needs only git, and clones over HTTPS, which git logs in to through the
   Git Credential Manager as GitHub Desktop does; `-Ssh` clones over SSH. For private
   repositories: `$env:GITHUB_TOKEN = 'ghp_...'; .\git\git_clone_all.ps1; Remove-Item Env:GITHUB_TOKEN`.
+- `history_dedup.sh` has no Windows version: it cleans the history of bash, and PowerShell keeps
+  its own (PSReadLine's `ConsoleHost_history.txt`).
 - `hwrt.ps1` shows the RAM, the CPU speed (above the base speed when it boosts) and load, and
   how busy each GPU is, by name, with the temperature, speed and memory of NVIDIA cards
   (`nvidia-smi`). Windows itself reports only the temperatures of its ACPI thermal zones and no
   fan speeds; while [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor)
   runs (as administrator), it shows all of its temperatures and fans instead, as `lm-sensors`
   does on Linux. Below 3000 MB of available RAM it beeps.
-- `sites_check.ps1` installs the R packages it needs into your R library, and opens the apps
-  in Microsoft Edge when Chrome is not installed.
-- `r_actions_all.ps1` needs neither curl nor jq, as PowerShell asks GitHub itself. A token for
-  one run: `$env:GITHUB_TOKEN = 'ghp_...'; .\r\r_actions_all.ps1; Remove-Item Env:GITHUB_TOKEN`.
-- `r_install_dependencies.ps1` has no system packages to install, as R packages for Windows come
-  ready built; only a package with C/C++ code needs
-  [Rtools](https://cran.r-project.org/bin/windows/Rtools/) to be installed from source.
-- `r_install_all.ps1` too installs a package with C/C++ code only with Rtools installed. While
-  an R session (RStudio too) has loaded such a package, Windows does not let its DLL be
-  replaced: close that session and run it again.
-- `machine_leave.ps1` also deletes, after asking, the GitHub logins in the Windows Credential
-  Manager (git's and GitHub Desktop's, which signs GitHub Desktop out), and looks for tokens
-  in the PowerShell profiles and history, in R's files in `Documents` (R's `~` on Windows),
-  and in user environment variables named like a token (`setx GITHUB_PAT ...`). It deletes a
-  repository with `rd`, which does not follow the links (junctions) that `renv` makes to its
-  package cache.
-- `r_cmd_check.ps1` (and so `git_push_checked.ps1`) builds packages with C/C++ code only with
-  Rtools installed; `-Manual` and `r_pdf_all.ps1` need LaTeX, which they offer as MiKTeX.
-- `r_document_all.ps1 -Check` links the big folders of its copy of a package with junctions,
-  which need no administrator rights, copies the other files, and deletes the copy with `rd`.
-- `speed_disk.ps1` names the drives by the numbers `Get-Disk` shows (`speed_disk.ps1 0 1`).
-  fio comes from its [Windows installer](https://github.com/axboe/fio/releases). The test file
-  goes in your temporary folder on the Windows drive and in a folder of its own on the others;
-  reading a drive itself (a drive without a drive letter, or `-ReadOnly`) needs PowerShell run
-  as administrator, and without it that drive is skipped.
 - `hwrt_pi.sh` has no Windows version: it reads what only a Raspberry Pi has.
-- `machine_new.sh` has no Windows version: it sets up Linux Mint.
-- `tmux_update_plugins.sh` has no Windows version: tmux runs on Linux and macOS (and in WSL).
-- `history_dedup.sh` has no Windows version: it cleans the history of bash, and PowerShell keeps
-  its own (PSReadLine's `ConsoleHost_history.txt`).
-- `speed_network_adapter.sh` has no Windows version: `speedometer` is a Linux program.
-- `speed_lan.ps1` uses the OpenSSH client of Windows and installs iperf3 with winget
-  (`ar51an.iPerf3`). The other machine has to run Linux: iperf3 on Windows cannot run as a
-  background server.
 - `lan_devices.ps1` has no arp-scan: it pings every address of the network at once and then
   reads the MACs from the ARP table of Windows (`Get-NetNeighbor`), so a device that does not
   answer pings is there too when Windows knows its MAC. The makers come from the list of the
@@ -1246,13 +1215,41 @@ What is different on Windows:
   that DNS does not have it asks the devices for itself, over mDNS (`name.local`) and LLMNR,
   as Windows has no Avahi. It needs no administrator; the options are `-Watch 60`,
   `-Log FILE` and `-Interface Wi-Fi`.
-- `ssh_setup_keys.ps1` and `ssh_run_all.ps1` use the OpenSSH client of Windows 10 and 11
-  (Settings > System > Optional features > OpenSSH Client), and the list in
-  `%USERPROFILE%\.ssh\machines.txt` (`notepad $HOME\.ssh\machines.txt`). Windows has no
-  `ssh-copy-id`, so `ssh_setup_keys.ps1` adds the key itself, the same way (only if it is
-  missing, with the permissions sshd requires). The ssh-agent service is off on Windows until
-  turned on, as administrator, which a key with a passphrase needs for logins without asking:
-  `Get-Service ssh-agent | Set-Service -StartupType Automatic; Start-Service ssh-agent`.
+- `machine_leave.ps1` also deletes, after asking, the GitHub logins in the Windows Credential
+  Manager (git's and GitHub Desktop's, which signs GitHub Desktop out), and looks for tokens
+  in the PowerShell profiles and history, in R's files in `Documents` (R's `~` on Windows),
+  and in user environment variables named like a token (`setx GITHUB_PAT ...`). It deletes a
+  repository with `rd`, which does not follow the links (junctions) that `renv` makes to its
+  package cache.
+- `machine_new.sh` has no Windows version: it sets up Linux Mint.
+- `path_add.ps1` adds the folders at the end of the PATH of your user (no administrator rights
+  needed), keeping the other folders as they were, also those written with a name such as
+  `%USERPROFILE%`. The window it runs in has it at once, and so do new windows; VS Code and the
+  terminals it opened only once VS Code is started again. To undo it: in the Start menu,
+  *Edit environment variables for your account*, then *Path*.
+- `r_actions_all.ps1` needs neither curl nor jq, as PowerShell asks GitHub itself. A token for
+  one run: `$env:GITHUB_TOKEN = 'ghp_...'; .\r\r_actions_all.ps1; Remove-Item Env:GITHUB_TOKEN`.
+- `r_cmd_check.ps1` (and so `git_push_checked.ps1`) builds packages with C/C++ code only with
+  Rtools installed; `-Manual` and `r_pdf_all.ps1` need LaTeX, which they offer as MiKTeX.
+- `r_document_all.ps1 -Check` links the big folders of its copy of a package with junctions,
+  which need no administrator rights, copies the other files, and deletes the copy with `rd`.
+- `r_install_all.ps1` too installs a package with C/C++ code only with Rtools installed. While
+  an R session (RStudio too) has loaded such a package, Windows does not let its DLL be
+  replaced: close that session and run it again.
+- `r_install_dependencies.ps1` has no system packages to install, as R packages for Windows come
+  ready built; only a package with C/C++ code needs
+  [Rtools](https://cran.r-project.org/bin/windows/Rtools/) to be installed from source.
+- `sites_check.ps1` installs the R packages it needs into your R library, and opens the apps
+  in Microsoft Edge when Chrome is not installed.
+- `speed_disk.ps1` names the drives by the numbers `Get-Disk` shows (`speed_disk.ps1 0 1`).
+  fio comes from its [Windows installer](https://github.com/axboe/fio/releases). The test file
+  goes in your temporary folder on the Windows drive and in a folder of its own on the others;
+  reading a drive itself (a drive without a drive letter, or `-ReadOnly`) needs PowerShell run
+  as administrator, and without it that drive is skipped.
+- `speed_lan.ps1` uses the OpenSSH client of Windows and installs iperf3 with winget
+  (`ar51an.iPerf3`). The other machine has to run Linux: iperf3 on Windows cannot run as a
+  background server.
+- `speed_network_adapter.sh` has no Windows version: `speedometer` is a Linux program.
 - `ssh_run_all.ps1` takes the command in quotes, as one argument (`ssh_run_all.ps1 'df -h /'`):
   PowerShell takes any beginning of an option's name for the option, so a `-y` of the command
   would be taken for `-Yes`; a command of several words without quotes, or `-Yes` written
@@ -1260,11 +1257,14 @@ What is different on Windows:
   prints goes straight to the window, so that it can ask you things; only `-Parallel` keeps
   what each machine printed, in `%LOCALAPPDATA%\ssh_run_all` (with `_` for the `:` in the
   names, which Windows does not allow).
-- `path_add.ps1` adds the folders at the end of the PATH of your user (no administrator rights
-  needed), keeping the other folders as they were, also those written with a name such as
-  `%USERPROFILE%`. The window it runs in has it at once, and so do new windows; VS Code and the
-  terminals it opened only once VS Code is started again. To undo it: in the Start menu,
-  *Edit environment variables for your account*, then *Path*.
+- `ssh_setup_keys.ps1` and `ssh_run_all.ps1` use the OpenSSH client of Windows 10 and 11
+  (Settings > System > Optional features > OpenSSH Client), and the list in
+  `%USERPROFILE%\.ssh\machines.txt` (`notepad $HOME\.ssh\machines.txt`). Windows has no
+  `ssh-copy-id`, so `ssh_setup_keys.ps1` adds the key itself, the same way (only if it is
+  missing, with the permissions sshd requires). The ssh-agent service is off on Windows until
+  turned on, as administrator, which a key with a passphrase needs for logins without asking:
+  `Get-Service ssh-agent | Set-Service -StartupType Automatic; Start-Service ssh-agent`.
+- `tmux_update_plugins.sh` has no Windows version: tmux runs on Linux and macOS (and in WSL).
 
 ## New computer
 
