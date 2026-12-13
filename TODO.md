@@ -19,11 +19,10 @@
   `monitor/hw_watch.sh`, `monitor/hw_watch_pi.sh`, `r/r_article_caches_stale_all.sh`,
   `r/r_cmd_check_all.sh`, `r/r_install_all.sh`, `r/r_install_dependencies.sh`,
   `r/r_manifest_update_all.sh` and `r/r_prepare_all.sh`. Most of them lost the bit in the
-  rename commit 114217d. `setup/shiny_server_install.sh` and `r/r_shiny_deploy_all.sh` went
-  in as 100644 too (fd41869, f0c857f), and the commit b3b2263, from GitHub Desktop, dropped
-  their staged +x again. +x is staged once more for `setup/shiny_server_install.sh` and the
-  new `setup/shiny_server_https.sh`. Fix with `git add --chmod=+x` and commit from
-  PowerShell, not GitHub Desktop, which drops the mode.
+  rename commit 114217d. `setup/shiny_server_install.sh`, `setup/shiny_server_https.sh` and
+  `r/r_shiny_deploy_all.sh` went in as 100644 too: GitHub Desktop drops a staged +x, as in
+  b3b2263 and 7b31953. +x is staged again for the two `setup/` scripts. Fix with
+  `git add --chmod=+x` and commit from PowerShell, not GitHub Desktop.
 
 ## shiny_server_install
 
@@ -43,9 +42,12 @@
   websockets work, and the tailnet address still reaches Shiny Server. Not run for real yet,
   so no certificate has been requested.
 - gigabyte (`--name pip0.crabdance.com --https-port 5003`, machine
-  `dimitrios@pip0.crabdance.com -p 5000`): the router forwards 5003 to 443 and 5004 to 80,
-  but not port 80 itself, which Let's Encrypt needs. Add that forward first. sudo asks for a
-  password there, so run it from a terminal.
+  `dimitrios@pip0.crabdance.com -p 5000`): the router (192.168.1.1) forwards 5003 to 443 and
+  5004 to 80, but not port 80 itself, which Let's Encrypt needs. On 2026-12-13 the public
+  port 80 got no reply from this PC, which is on another network, and nothing reached
+  gigabyte. Add a forward of port 80 to 192.168.1.3, port 80. gigabyte's router loops back
+  (gigabyte reaches its own public :5004), so the script's "port 80" line shows when it
+  works. sudo asks for a password there, so run it from a terminal.
 - After the run on gigabyte: the old site `shiny` (`<VirtualHost *:80 *:5003>`) is turned
   off, so `http://<gigabyte>:5003/` on the local network stops going to Shiny Server. The
   `Listen 5003` in `/etc/apache2/ports.conf` was only for that site: remove it if nothing
