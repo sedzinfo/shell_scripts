@@ -55,11 +55,23 @@
 
 ## r_shiny_deploy_all
 
-- Only `--check` has run (both versions, on gigabyte, 2026-12-13: 7 apps, 54 MB packed,
-  `eurostat` and `shinycssloaders` missing there). Not run yet: a real copy, the package
-  install with sudo, and the test that opens each app. Not tried on a Pi, where
-  `/srv/shiny-server` belongs to root and the copy goes through sudo.
-- golemcrypto needs `COINMARKETCAP_APIKEY`, but `.Renviron` is not copied, and its `app.R`
-  reads `~/GitHub/golemcrypto/.Renviron`, which the user `shiny` does not have on a server.
-  Decide how the key gets there: for example, a `.Renviron` in the app's folder, readable
-  by `shiny` (R reads the one in the folder it starts in).
+- Run for real on gigabyte (2026-12-13, 19:27 and 20:30): the 7 apps were copied and
+  `eurostat` and `shinycssloaders` installed. At 20:45, 6 apps answered with 200 at
+  `http://100.100.242.66/<app>/`; golemcrypto answered with 500 (see the next item). Not
+  tried on a Pi, where `/srv/shiny-server` belongs to root and the copy goes through sudo.
+- golemcrypto fails on the server: `run_app()` calls `use_api_key()`, which stops without
+  `COINMARKETCAP_APIKEY`. `.Renviron` is not copied, and its `app.R` reads
+  `~/GitHub/golemcrypto/.Renviron`, which the user `shiny` does not have. Decide how the key
+  gets there: for example, a `.Renviron` in the app's folder, readable by `shiny` (R reads
+  the one in the folder it starts in).
+
+## r_install_dependencies_all
+
+- Only `--check` has run (both versions, 2026-12-13): on gigabyte, 94 packages for all
+  repositories, 11 missing, and `libglpk-dev`; on the Pi 5 with `--apps`, 17 missing and 4
+  system packages. Not run yet: a real install.
+- On a Raspberry Pi it compiles every package from CRAN. Debian has many of them ready
+  built in apt (`r-cran-<name>`, as `shiny_server_install.sh` uses), which would take
+  minutes instead of hours, but they are older versions, in `/usr/lib/R/site-library`.
+- Repositories that are not R packages (vignettes, analyses) are not read, so the packages
+  only their `.R`/`.qmd` files load are not installed for all users.

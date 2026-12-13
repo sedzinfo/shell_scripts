@@ -763,6 +763,57 @@ Packages already installed are not touched or upgraded. If R, the compilers or
 `pak` are missing, it offers to install them first. The repository's own
 package (for example rwf itself) is not installed here: at the end it says to
 run `r_install_all.sh rwf`, which installs it, and again after each change.
+`r_install_dependencies_all.sh` installs what all the R packages need at once, for all users.
+
+## r_install_dependencies_all.sh
+
+```bash
+r_install_dependencies_all.sh                          # everything the R packages need, here
+r_install_dependencies_all.sh --apps pi@192.168.2.17   # only what the Shiny apps need, there
+r_install_dependencies_all.sh dimitrios@myhost.example.com -p 5000
+r_install_dependencies_all.sh --check pi@192.168.2.17  # only shows what it would install
+r_install_dependencies_all.sh --yes                    # installs without asking first
+ROOT=~/Projects r_install_dependencies_all.sh
+```
+
+Installs the R packages that the R packages and Shiny apps of `~/GitHub` need, with the system
+packages (apt) those need, into the library of all users, `/usr/local/lib/R/site-library`.
+You and Shiny Server's user `shiny` both see that library, so one copy serves both. It installs
+on this computer, or on another one over ssh, written as after `ssh` (a line of
+`~/.ssh/machines.txt` works, and so does `user@host:port`); the options come before it. For
+another machine it reads the DESCRIPTION files here and sends the list there, so that machine
+needs no copy of the repositories. It shows what is missing and asks before installing:
+
+```text
+14 R packages in /home/dimitrios/GitHub (Depends Imports LinkingTo Suggests): 94 R packages
+gigabyte: Linux Mint 22.2, amd64, R 4.6.2
+Working out what is missing and what it needs (this takes a minute) ...
+94 R packages needed, 11 not installed for all users
+R packages to install into /usr/local/lib/R/site-library (11):
+  DiagrammeR    lsr    thurstonianIRT    catR    nortest    ...
+System packages they need, with apt (1):
+  libglpk-dev
+  ready built by Posit for noble
+Install? [y/N]:
+```
+
+- **Which packages**: by default the Depends, Imports, LinkingTo and Suggests of every
+  DESCRIPTION (three folders deep at most, as `rwf/rwf`). With `--apps`, only the Depends and
+  Imports of the Shiny apps that are R packages (a folder with `app.R` and `DESCRIPTION`), and
+  pkgload, which their `app.R` loads them with: what a Shiny Server needs for
+  [`r_shiny_deploy_all.sh`](#r_shiny_deploy_allsh). Your own packages (rwf, ...) are left out:
+  `r_install_all.sh` installs them. Repositories that are not R packages (analyses, Quarto
+  sites) are not read: `r_install_dependencies.sh <folder>` installs what one of them loads.
+- **Missing** means not in the libraries that `shiny` sees. A package that is only in your own
+  library is installed for all users too; packages already there are left as they are.
+- **System packages** are worked out by the R package pak, for the packages to install and
+  what they depend on. When R does not have pak, a ready-built copy is used from a temporary
+  folder.
+- **Where from**: ready built by Posit on a PC (amd64), compiled from CRAN's sources on a
+  Raspberry Pi, which takes hours for many packages.
+
+sudo asks for the password there (over ssh too, in the same terminal). On Windows the machine
+is a Linux one, as Windows has no apt. The exit code is 1 if a package could not be installed.
 
 ## r_manifest_check_all.sh
 
@@ -1389,8 +1440,8 @@ What is different on Windows:
   but takes a path pasted with *Copy as path* (quotes and all).
 - Switches are written the PowerShell way: `-NoFetch`, `-Check`, `-DryRun`, `-Strict`,
   `-AsCran`, `-Manual`, `-NoExamples`, `-To`, `-Skip`, `-Only`, `-List`, `-Size`, `-History`, `-Yes`, `-Time`, `-ReadOnly`,
-  `-Key`, `-Parallel`, `-Clean`, `-Accept`, `-NoApps`, `-Problems`, `-NoTest`,
-  `-Name` and `-HttpsPort` for `shiny_server_https.ps1`, `-Root` for `r_manifest_update_all.ps1` and `r_shiny_deploy_all.ps1` (or `$env:ROOT`), and `-Site` for
+  `-Key`, `-Parallel`, `-Clean`, `-Accept`, `-NoApps`, `-Problems`, `-NoTest`, `-Apps`,
+  `-Name` and `-HttpsPort` for `shiny_server_https.ps1`, `-Root` for `r_manifest_update_all.ps1`, `r_shiny_deploy_all.ps1` and `r_install_dependencies_all.ps1` (or `$env:ROOT`), and `-Site` for
   `sites_check.ps1` (or `$env:SITE`).
 - The logs and working copies that the bash scripts keep in `~/.cache` go to
   `%LOCALAPPDATA%` (e.g. `%LOCALAPPDATA%\r_cmd_check_all`).
@@ -1447,6 +1498,11 @@ What is different on Windows:
   (`shiny_server_install.ps1 'dimitrios@myhost.example.com -p 5000'`), or PowerShell takes `-p`
   for an option of its own. `shiny_server_https.ps1` takes `-Name` and `-HttpsPort`
   (`shiny_server_https.ps1 -Name myhost.example.com -HttpsPort 5003 'dimitrios@myhost.example.com -p 5000'`).
+- `r_install_dependencies_all.ps1` installs only on a Linux machine, over ssh, as Windows has
+  no apt and no Shiny Server: it reads the DESCRIPTION files here and sends the list there with
+  `lib/r_dependencies_server.sh`. Put the machine in quotes when it has spaces
+  (`r_install_dependencies_all.ps1 'dimitrios@myhost.example.com -p 5000'`); `-Apps` for the
+  Shiny apps only.
 - `r_shiny_deploy_all.ps1` uses the `ssh`, `scp` and `tar` of Windows, and sends the same
   `lib/shiny_deploy_server.sh` to the machine. Put the machine in quotes when it has spaces
   (`r_shiny_deploy_all.ps1 'dimitrios@myhost.example.com -p 5000'`); the apps are `-Only
