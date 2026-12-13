@@ -119,7 +119,7 @@ if [ ${#dirs[@]} -gt 0 ]; then
     commits=$(count "${aheads[$i]}" commit)
     uncommitted=$(git -C "${dirs[$i]}" status --porcelain | wc -l)
     note=""
-    [ "$uncommitted" -gt 0 ] && note="  ${grey}($(count "$uncommitted" "uncommitted file") stay here)${reset}"
+    [ "$uncommitted" -gt 0 ] && note="  ${grey}($(count "$uncommitted" "uncommitted file") left here)${reset}"
     echo "  ${bold}${repos[$i]}${reset}  (${branches[$i]}, $commits)$note"
     git -C "${dirs[$i]}" log --format='    %h %s' "${upstreams[$i]}..${shas[$i]}" | head -n 5
     [ "${aheads[$i]}" -gt 5 ] && echo "    ..."
