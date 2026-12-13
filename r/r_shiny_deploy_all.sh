@@ -235,7 +235,7 @@ if [ ${#to_copy[@]} -gt 0 ]; then
     echo "${red}The apps could not be packed${reset}"; exit 1
   fi
   bundle="$tmp/apps.tar.gz"
-  size=$(du -h "$bundle" | cut -f1)
+  size=$(awk -v b="$(wc -c < "$bundle")" 'BEGIN {printf "%.1f MB", b / 1048576}')
 fi
 
 if [ $check -eq 1 ]; then

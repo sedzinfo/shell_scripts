@@ -918,6 +918,64 @@ the exit code is 1 if any step failed. The logs of install and tarball are in
 (`r_install_dependencies.sh`), stale article caches (`r_article_caches_stale_all.sh --clean`, before
 `pkgdown`), committing and pushing (`git_push_checked_all.sh` pushes once R CMD check passes).
 
+## r_shiny_deploy_all.sh
+
+```bash
+r_shiny_deploy_all.sh dimitrios@myhost.example.com -p 5000      # every app, to that machine
+r_shiny_deploy_all.sh --only golemirt,golemcat pi@192.168.2.17  # only these apps
+r_shiny_deploy_all.sh --check pi@192.168.2.17     # only shows what it would copy
+r_shiny_deploy_all.sh --yes pi@192.168.2.17       # copies (and installs) without asking
+r_shiny_deploy_all.sh --no-test pi@192.168.2.17   # does not open the apps at the end
+ROOT=~/Projects r_shiny_deploy_all.sh pi@192.168.2.17
+```
+
+Copies the Shiny apps that are R packages (golem apps: a folder of `~/GitHub` with `app.R` and
+`DESCRIPTION`) to a machine with Shiny Server, over ssh. Each app goes into the folder that
+Shiny Server serves apps from (`site_dir` in `/etc/shiny-server/shiny-server.conf`), as a folder
+with the app's name, so `golemirt` is at `http://<machine>/golemirt/`. Their `app.R` loads the
+app with `pkgload::load_all()`, so Shiny Server runs them from the folder, without installing
+them. The machine is written as after `ssh` (a line of `~/.ssh/machines.txt` works, and so does
+`user@host:port`); the options come before it. It first shows what is there and what it would
+do, and asks:
+
+```text
+gigabyte: Shiny Server 1.5.20.1002-2build1 (active), apps in /opt/shiny-server/samples/sample-apps
+  golemcat             unchanged
+  golemcrypto          changed (its .Renviron is not copied)
+  golemeurostat        new
+R packages the apps need that are not installed for all users there (the apps run as the user shiny):
+  eurostat             golemeurostat
+  shinycssloaders      golemcrypto, golemstockindices
+Each app is at http://100.100.242.66/<app>/ and https://gigabyte.tailfb26e9.ts.net/<app>/
+Copy 2 app(s), 3.1 MB packed, to gigabyte? [y/N]:
+Install eurostat shinycssloaders there for all users (sudo asks for the password there)? [y/N]:
+```
+
+- **What it copies**: `app.R`, `DESCRIPTION`, `NAMESPACE`, `R/`, `inst/` and `data/`, without
+  the files git ignores, such as `.Renviron` and its secrets. Tests, articles and the site stay
+  here.
+- **Only what changed**: an app's fingerprint (the SHA-256 of its files) is kept there in
+  `.deploy_hash`, and an app that has not changed is not copied again. A new copy takes the
+  place of the old folder at once, and Shiny Server starts the new app for new visitors.
+- **R packages**: the apps run as the user `shiny`, which sees only the packages installed for
+  all users. It lists the ones the apps need (Imports and Depends of their DESCRIPTION, and
+  pkgload) that are missing there, and offers to install them with sudo: ready built by Posit
+  on a PC, compiled from CRAN on a Pi.
+- **The addresses**: the Tailscale address when the machine has one, without the port when a
+  web server in front (Apache, nginx) passes port 80 on to Shiny Server, and the public address
+  when Tailscale Funnel serves it.
+- **At the end** it opens each app on the machine, as a visitor would, and says whether it
+  starts; for one that does not, it shows the end of its log. Each app then keeps its own R
+  running until it has been idle for a while (`app_idle_timeout`), so on a Pi with little RAM
+  use `--no-test`.
+
+Where you cannot write in the folder of the apps (`/srv/shiny-server` belongs to root), it
+copies with sudo, which asks for the password there. It logs in three times (to look, to copy,
+to put the apps in place), so with a key (`setup/ssh_setup_keys.sh`) no password is typed. The
+part that runs on the machine is [`lib/shiny_deploy_server.sh`](lib/shiny_deploy_server.sh),
+which it sends there with each login, so the machine needs no copy of it. The exit code is 1
+if an app could not be copied or does not start.
+
 ## shiny_server_install.sh
 
 ```bash
@@ -942,7 +1000,7 @@ raspberrypi5: Debian GNU/Linux 13 (trixie), arm64, 8058 MB of RAM, 864G free on 
   rmarkdown     not installed (for all users)
   pandoc        not installed
   Shiny Server  not installed
-To install:
+To do:
   from apt (531 packages, with what they need):
     r-base             4.5.0-3
     r-cran-shiny       1.10.0+dfsg-2
@@ -951,7 +1009,7 @@ To install:
     shiny-server       1.5.20.1002-4
   (Posit makes Shiny Server for PCs only; this is the one of the apt repositories, which
   apt updates with the rest of the system)
-Install? [y/N]:
+Do it? [y/N]:
 ```
 
 Where it comes from:
@@ -963,7 +1021,10 @@ Where it comes from:
   has its own package, built for the Pi too. Shiny Server, R, shiny and rmarkdown then all
   come ready built from apt, so nothing is compiled. Debian 12 and later have it (Raspberry
   Pi OS bookworm and trixie), and so do Ubuntu 24.04 and later. Debian's Shiny Server is an
-  older version (1.5.20), which apt updates with the rest of the system.
+  older version (1.5.20), which apt updates with the rest of the system. Its package does
+  not make the folder of the apps, `/srv/shiny-server`, so Shiny Server would answer every
+  address with "Page not found": the script makes it, with the welcome page and the sample
+  apps, as Posit's package does. On a Pi 5 the whole install takes about 8 minutes.
 
 apt leaves out the packages these only recommend: Debian's R packages recommend hundreds of
 others, which would make 1368 packages instead of 531 on a Pi. Shiny Server starts at once and
@@ -973,7 +1034,9 @@ users, not those in your own library: on a Pi, add more with `sudo apt install r
 On a machine with 1 GB of RAM or less, it warns that each open app runs its own R, of about
 100 MB.
 
-Running it again updates Shiny Server when there is a newer version. On a PC that has Ubuntu's
+At the end it checks that Shiny Server runs an app, the sample app `hello`, not only that its
+port answers. Running it again checks the same, makes a missing folder of the apps, starts a
+stopped Shiny Server, and updates Shiny Server when there is a newer version. On a PC that has Ubuntu's
 older package, Posit's takes its place, and the apps in `/srv/shiny-server` and the settings in
 `/etc/shiny-server` stay. sudo asks for the password on the machine (over ssh too, in the same
 terminal). The exit code is 1 if Shiny Server cannot be installed there (on an older system,
@@ -1251,8 +1314,8 @@ What is different on Windows:
   but takes a path pasted with *Copy as path* (quotes and all).
 - Switches are written the PowerShell way: `-NoFetch`, `-Check`, `-DryRun`, `-Strict`,
   `-AsCran`, `-Manual`, `-NoExamples`, `-To`, `-Skip`, `-Only`, `-List`, `-Size`, `-History`, `-Yes`, `-Time`, `-ReadOnly`,
-  `-Key`, `-Parallel`, `-Clean`, `-Accept`, `-NoApps`, `-Problems`,
-  `-Root` for `r_manifest_update_all.ps1` (or `$env:ROOT`), and `-Site` for
+  `-Key`, `-Parallel`, `-Clean`, `-Accept`, `-NoApps`, `-Problems`, `-NoTest`,
+  `-Root` for `r_manifest_update_all.ps1` and `r_shiny_deploy_all.ps1` (or `$env:ROOT`), and `-Site` for
   `sites_check.ps1` (or `$env:SITE`).
 - The logs and working copies that the bash scripts keep in `~/.cache` go to
   `%LOCALAPPDATA%` (e.g. `%LOCALAPPDATA%\r_cmd_check_all`).
@@ -1308,6 +1371,10 @@ What is different on Windows:
   questions. Put the machine in quotes when it has spaces
   (`shiny_server_install.ps1 'dimitrios@myhost.example.com -p 5000'`), or PowerShell takes `-p`
   for an option of its own.
+- `r_shiny_deploy_all.ps1` uses the `ssh`, `scp` and `tar` of Windows, and sends the same
+  `lib/shiny_deploy_server.sh` to the machine. Put the machine in quotes when it has spaces
+  (`r_shiny_deploy_all.ps1 'dimitrios@myhost.example.com -p 5000'`); the apps are `-Only
+  golemirt,golemcat`.
 - `sites_check.ps1` installs the R packages it needs into your R library, and opens the apps
   in Microsoft Edge when Chrome is not installed.
 - `speed_disk.ps1` names the drives by the numbers `Get-Disk` shows (`speed_disk.ps1 0 1`).

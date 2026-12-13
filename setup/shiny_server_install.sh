@@ -154,9 +154,54 @@ command -v pandoc > /dev/null && pandoc_version=$(pandoc --version 2> /dev/null 
 installed=$(installed_version shiny-server)
 running=0
 systemctl is-active --quiet shiny-server 2> /dev/null && running=1
-# the port in Shiny Server's settings (listen 3838;)
-port=$(awk '$1 == "listen" {sub(/;.*/, "", $2); print $2; exit}' /etc/shiny-server/shiny-server.conf 2> /dev/null)
-port=${port:-3838}
+# a value of Shiny Server's settings, the first one: listen (3838) or site_dir
+setting() {
+  awk -v name="$1" '$1 == name {sub(/;.*/, "", $2); print $2; exit}' /etc/shiny-server/shiny-server.conf 2> /dev/null
+}
+port=$(setting listen); port=${port:-3838}
+site_dir=$(setting site_dir); site_dir=${site_dir:-/srv/shiny-server}
+# the address you reached this machine by (with ssh), else its first one
+address=$(awk '{print $3}' <<< "${SSH_CONNECTION:-}")
+[ -z "$address" ] && address=$(hostname -I 2> /dev/null | awk '{print $1}')
+[[ "$address" == *:* ]] && address="[$address]"
+address=${address:-localhost}
+
+# the HTTP status of a page of Shiny Server here, without curl; nothing when it does not
+# answer. An app's page comes once its R has started, which takes some seconds on a Pi
+page_status() {
+  timeout 120 bash -c 'exec 3<> "/dev/tcp/127.0.0.1/$1" || exit 1
+    printf "GET %s HTTP/1.0\r\nHost: localhost\r\n\r\n" "$2" >&3
+    read -r _ code _ <&3
+    echo "$code"' _ "$port" "$1" 2> /dev/null
+}
+# whether Shiny Server answers, and runs an app: the sample app hello, when it is there
+verify() {
+  local status="" app=""
+  for _ in $(seq 30); do
+    status=$(page_status /)
+    [ -n "$status" ] && break
+    sleep 1
+  done
+  if [ -z "$status" ]; then
+    echo "${red}Shiny Server does not answer on port $port: journalctl -u shiny-server says why${reset}"
+    return 1
+  fi
+  [ -d "$site_dir/sample-apps/hello" ] && app=sample-apps/hello
+  [ -d "$site_dir/hello" ] && app=hello
+  if [ -n "$app" ]; then
+    status=$(page_status "/$app/")
+    if [ "$status" != 200 ]; then
+      echo "${red}Shiny Server answers, but the sample app $app does not start (HTTP ${status:-no answer});" \
+        "/var/log/shiny-server says why${reset}"
+      return 1
+    fi
+  elif [ "$status" != 200 ]; then
+    echo "${yellow}Its first page gives HTTP $status: $site_dir has no app or index.html${reset}"
+  fi
+  echo "${green}Shiny Server $(installed_version shiny-server) runs: http://$address:$port/${reset}"
+  [ -n "$app" ] && echo "  The sample app runs too: http://$address:$port/$app/"
+  return 0
+}
 
 # Where Shiny Server comes from: Posit, on a PC; otherwise apt, when it has it
 origin=""; newest=""
@@ -234,16 +279,18 @@ else
   show "Shiny Server" "not installed"
 fi
 
-if [ ${#apt_packages[@]} -eq 0 ] && [ ${#cran_packages[@]} -eq 0 ] && [ -z "$server" ]; then
-  echo "${green}Nothing to install: R, shiny, rmarkdown and Shiny Server $installed, the newest, are there${reset}"
-  if [ $running -eq 0 ]; then
-    echo "${yellow}But it is not running: sudo systemctl enable --now shiny-server starts it${reset}"
-    exit 1
-  fi
-  exit 0
+# the folder of the apps, which Debian's package (Raspberry Pi OS) does not make
+make_site=0
+[ -n "$installed" ] && [ ! -d "$site_dir" ] && make_site=1
+
+if [ ${#apt_packages[@]} -eq 0 ] && [ ${#cran_packages[@]} -eq 0 ] && [ -z "$server" ] &&
+  [ $make_site -eq 0 ] && [ $running -eq 1 ]; then
+  echo "Nothing to install: R, shiny, rmarkdown and Shiny Server $installed, the newest, are there"
+  verify
+  exit $?
 fi
 
-echo "To install:"
+echo "To do:"
 # Without the packages that these only recommend: Debian's R packages recommend hundreds of
 # others (ggplot2, DT, testthat, ...), 1368 packages instead of 531 on a Pi
 apt_options=(-y --no-install-recommends)
@@ -277,19 +324,26 @@ elif [ -n "$server" ] && [ "$arch" != amd64 ]; then
   echo "  (Posit makes Shiny Server for PCs only; this is the one of the apt repositories, which"
   echo "  apt updates with the rest of the system)"
 fi
+if [ $make_site -eq 1 ]; then
+  echo "  the folder of the apps, $site_dir, which is missing: with the welcome page and the"
+  echo "  sample apps"
+fi
+if [ -n "$installed" ] && [ -z "$server" ] && [ $running -eq 0 ]; then
+  echo "  start Shiny Server, now and with the computer"
+fi
 if [ "$memory" -lt 1024 ]; then
   echo "${yellow}  With $memory MB of RAM: each app that is open runs its own R, of 100 MB or so, so only"
   echo "  small apps, a few at a time${reset}"
 fi
 
 if [ $check -eq 1 ]; then
-  echo "Nothing was installed (--check)"; exit 0
+  echo "Nothing was changed (--check)"; exit 0
 fi
 if [ $yes -eq 0 ]; then
   if [ ! -t 0 ]; then
-    echo "Not a terminal, so nothing can be asked: add --yes to install"; exit 1
+    echo "Not a terminal, so nothing can be asked: add --yes to do it"; exit 1
   fi
-  yes_no "Install?" || { echo "Nothing was installed"; exit 0; }
+  yes_no "Do it?" || { echo "Nothing was changed"; exit 0; }
 fi
 
 # Installing
@@ -316,7 +370,9 @@ apt_get() {
 }
 failed() { echo "${red}$1 failed; the messages above say why${reset}"; exit 1; }
 
-apt_get update || echo "${yellow}apt update reported errors (see above); going on${reset}"
+if [ ${#apt_packages[@]} -gt 0 ] || { [ "$origin" = posit ] && [ -n "$server" ]; }; then
+  apt_get update || echo "${yellow}apt update reported errors (see above); going on${reset}"
+fi
 if [ ${#apt_packages[@]} -gt 0 ]; then
   echo "${bold}apt install ${apt_packages[*]}${reset}"
   apt_get install "${apt_options[@]}" "${apt_packages[@]}" || failed "apt install"
@@ -349,24 +405,27 @@ if [ "$origin" = posit ] && [ -n "$server" ]; then
   apt_get install -y "$deb" || failed "Installing Shiny Server"
 fi
 
+# The folder of the apps, when the package did not make it (Debian's makes the wrong one,
+# /var/lib/shiny-server, and only when that is missing): with the welcome page and the sample
+# apps, as Posit's package makes it
+port=$(setting listen); port=${port:-3838}
+site_dir=$(setting site_dir); site_dir=${site_dir:-/srv/shiny-server}
+if [ ! -d "$site_dir" ]; then
+  for samples in /opt/shiny-server/samples /usr/lib/shiny-server/samples; do
+    [ -d "$samples" ] && break
+  done
+  sudo mkdir -p "$site_dir" || failed "Making $site_dir"
+  if [ -d "$samples" ]; then
+    sudo ln -s "$samples/welcome.html" "$site_dir/index.html"
+    sudo ln -s "$samples/sample-apps" "$site_dir/sample-apps"
+  fi
+  echo "Made $site_dir, the folder of the apps, with the welcome page and the sample apps"
+fi
+
 # Running: started now, and with the computer
 sudo systemctl enable --now shiny-server > /dev/null 2>&1
-# the port answers once Shiny Server has started, which takes a few seconds on a Pi
-port=$(awk '$1 == "listen" {sub(/;.*/, "", $2); print $2; exit}' /etc/shiny-server/shiny-server.conf 2> /dev/null)
-port=${port:-3838}
-answers=0
-for _ in $(seq 30); do
-  if (exec 3<> "/dev/tcp/127.0.0.1/$port") 2> /dev/null; then answers=1; break; fi
-  sleep 1
-done
-address=$(hostname -I 2> /dev/null | awk '{print $1}')
-address=${address:-localhost}
-if [ $answers -eq 0 ]; then
-  echo "${red}Shiny Server is installed but does not answer on port $port: journalctl -u shiny-server says why${reset}"
-  exit 1
-fi
-echo "${green}Shiny Server $(installed_version shiny-server) runs: http://$address:$port/${reset}"
-echo "  Each app is a folder in /srv/shiny-server with its app.R, at http://$address:$port/<folder>/"
+verify || exit 1
+echo "  Each app is a folder in $site_dir with its app.R, at http://$address:$port/<folder>/"
 echo "  Settings: /etc/shiny-server/shiny-server.conf; logs: /var/log/shiny-server"
 echo "  The apps run as the user shiny, which sees only the R packages of all users, not those"
 echo "  of your own library. More packages for the apps:"

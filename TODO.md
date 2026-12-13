@@ -19,12 +19,28 @@
   `monitor/hw_watch.sh`, `monitor/hw_watch_pi.sh`, `r/r_article_caches_stale_all.sh`,
   `r/r_cmd_check_all.sh`, `r/r_install_all.sh`, `r/r_install_dependencies.sh`,
   `r/r_manifest_update_all.sh` and `r/r_prepare_all.sh`. Most of them lost the bit in the
-  rename commit 114217d. The new `setup/shiny_server_install.sh` needs it too. Fix with
-  `git add --chmod=+x` and commit from PowerShell, not GitHub Desktop, which drops the mode.
+  rename commit 114217d. `setup/shiny_server_install.sh` went in as 100644 too (fd41869,
+  from GitHub Desktop); its +x is staged again. So did `r/r_shiny_deploy_all.sh` (f0c857f);
+  its +x is staged too. Fix with `git add --chmod=+x` and commit from PowerShell, not
+  GitHub Desktop, which drops the mode.
 
 ## shiny_server_install
 
-- Only `--check` has run so far, on all 8 machines of `~/.ssh/machines.txt`. A real install
-  has not run yet: on a Pi from apt, on a PC from Posit's `.deb`, and on gigabyte, where
-  Posit's 1.5.26 would take the place of Ubuntu's 1.5.20 package. Check after each that
-  the apps in `/srv/shiny-server` and `/etc/shiny-server/shiny-server.conf` are still there.
+- `--check` has run on all 8 machines of `~/.ssh/machines.txt`, and a real install from apt
+  on the Pi 5 (192.168.2.17, 2026-12-13: welcome page, `hello` and `rmd` sample apps work).
+  Not run yet: a PC install from Posit's `.deb` (Z390M; sudo asks for a password there, so
+  run it from a terminal), and gigabyte, where Posit's 1.5.26 would take the place of
+  Ubuntu's 1.5.20 package. Check afterwards that gigabyte's `shiny-server.conf` (its
+  `site_dir` is `/opt/shiny-server/samples/sample-apps`, left over from an earlier Posit
+  install) and the apps are still there.
+
+## r_shiny_deploy_all
+
+- Only `--check` has run (both versions, on gigabyte, 2026-12-13: 7 apps, 54 MB packed,
+  `eurostat` and `shinycssloaders` missing there). Not run yet: a real copy, the package
+  install with sudo, and the test that opens each app. Not tried on a Pi, where
+  `/srv/shiny-server` belongs to root and the copy goes through sudo.
+- golemcrypto needs `COINMARKETCAP_APIKEY`, but `.Renviron` is not copied, and its `app.R`
+  reads `~/GitHub/golemcrypto/.Renviron`, which the user `shiny` does not have on a server.
+  Decide how the key gets there: for example, a `.Renviron` in the app's folder, readable
+  by `shiny` (R reads the one in the folder it starts in).
