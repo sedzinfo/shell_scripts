@@ -1,3 +1,4 @@
+# .SYNOPSIS
 # Finds the pkgdown websites that are out of date: for every R package in Documents\GitHub (or
 # the folder given) with a _pkgdown.yml, it compares the site (last_built in docs\pkgdown.yml,
 # or the last commit of docs\ when later, as a lazy build does not rewrite last_built) with

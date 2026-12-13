@@ -1,3 +1,4 @@
+# .SYNOPSIS
 # Copies the Shiny apps of Documents\GitHub that are R packages (golem apps: a folder with app.R
 # and DESCRIPTION) to a machine with Shiny Server, over ssh, into the folder Shiny Server serves
 # its apps from (site_dir in its settings), each as a folder of its own name: golemirt is then

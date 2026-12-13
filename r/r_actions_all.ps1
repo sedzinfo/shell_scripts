@@ -1,3 +1,4 @@
+# .SYNOPSIS
 # Did the latest build and check of every R package on GitHub Actions go fine? For each R
 # package in Documents\GitHub (or the folder given), the latest run of the workflows of its
 # repository that build or check it, told apart by what they run:

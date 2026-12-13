@@ -1,3 +1,4 @@
+# .SYNOPSIS
 # Frees disk space in every git repository in Documents\GitHub (or the folder given) that
 # uses Git LFS. Git LFS keeps in .git\lfs a copy of every version of an LFS file it ever
 # downloaded, and git lfs prune deletes the old ones, which only old commits need: GitHub

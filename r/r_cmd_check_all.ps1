@@ -1,3 +1,4 @@
+# .SYNOPSIS
 # Runs R CMD check on every R package in Documents\GitHub (or the folder given), one
 # after the other, and reports which packages have errors, warnings or notes, and which
 # checks gave them. The repositories are not changed: each package is built and checked in

@@ -1,3 +1,4 @@
+# .SYNOPSIS
 # Finds the knitr caches of pkgdown articles (vignettes\**\<article>_cache) that are older
 # than the package functions the article uses, in every R package in Documents\GitHub (or the
 # folder given). knitr re-runs a cached chunk only when the chunk's own code changes, not when

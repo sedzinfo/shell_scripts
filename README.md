@@ -44,8 +44,8 @@ NVIDIA's are never offered.
 
 One row per script. On Linux, run `name.sh`; on Windows, `name.ps1` where the last column
 says yes ("over ssh": the `.ps1` runs the `.sh` on a Linux machine). Each name links to its
-section below, which shows how to use it. Every bash script also explains itself with
-`--help`.
+section below, which shows how to use it. Every script also explains itself:
+`name.sh --help` on Linux, `name.ps1 -?` (or `Get-Help name.ps1`) on Windows.
 
 **[`git/`](git): every git repository in `~/GitHub` at once**
 
@@ -54,7 +54,7 @@ section below, which shows how to use it. Every bash script also explains itself
 | [`git_status_all`](#git_status_allsh) | What is not on GitHub yet, one line per repository | yes |
 | [`git_pull_all`](#git_pull_allsh) | Pulls every repository (fast-forward only) | yes |
 | [`git_push_checked_all`](#git_push_checked_allsh) | Pushes every repository, once R CMD check passes for the R packages its commits change | yes |
-| [`git_push_all`](git/git_push_all.sh) | Pushes every repository, without checking anything first | yes |
+| [`git_push_all`](#git_push_allsh) | Pushes every repository, without checking anything first | yes |
 | [`git_clone_all`](#git_clone_allsh) | Clones the repositories of a GitHub user that are not here yet | yes |
 | [`git_actions_all`](#git_actions_allsh) | The latest GitHub Actions run of every workflow of every repository, problems first | yes |
 | [`git_large_files_all`](#git_large_files_allsh) | Finds the files that GitHub would refuse or warn about, and the files for Git LFS | yes |
@@ -76,7 +76,7 @@ section below, which shows how to use it. Every bash script also explains itself
 | [`r_manifest_check_all`](#r_manifest_check_allsh) | Checks that each app's `manifest.json` lists every file it needs, and only files on GitHub | yes |
 | [`r_actions_all`](#r_actions_allsh) | Did the latest GitHub Actions build and check of every R package pass? | yes |
 | [`r_install_dependencies`](#r_install_dependenciessh) | Installs what the R code of one repository needs: system packages, then R packages | yes |
-| [`r_install_dependencies_all`](#r_install_dependencies_allsh) | Installs what all the R packages and Shiny apps need, for all users, here or on another machine | yes |
+| [`r_install_dependencies_all`](#r_install_dependencies_allsh) | Installs what all the R packages and Shiny apps need, for all users, here or on another machine | over ssh |
 | [`r_shiny_deploy_all`](#r_shiny_deploy_allsh) | Copies the Shiny apps to a machine with Shiny Server, over ssh | yes |
 
 **[`monitor/`](monitor): this machine and the network**
@@ -273,6 +273,39 @@ git reset --hard origin/main? This DELETES the above [y/N]:
 Repositories on a detached HEAD or without an upstream branch are skipped, and a
 reset is never offered when GitHub could not be reached. At the end it lists what
 was pulled and what was not; the exit code is 1 if anything was not pulled.
+
+## git_push_all.sh
+
+```bash
+git_push_all.sh                    # every repository in ~/GitHub
+git_push_all.sh golemcrypto rwf    # only these repositories
+git_push_all.sh --dry-run          # only shows what it would push
+git_push_all.sh --yes              # pushes without asking first
+```
+
+Pushes the commits that are not on GitHub yet, as `git push` in each repository would,
+without checking anything first ([`git_push_checked_all.sh`](#git_push_checked_allsh) runs
+R CMD check before it pushes). It fetches every repository first (8 at a time, as in
+`git_status_all.sh`; the `.ps1` one at a time), then lists the repositories with commits to
+push, with their commits, and asks:
+
+```text
+Commits to push in /home/dimitrios/GitHub:
+  golemcrypto  (main, 1 commit)
+    a8834f3 Update TODO.md
+  sedzinfo  (main, 1 commit)  (2 uncommitted files left here)
+    20d3ec1 Fix typo in function naming guidance
+Push them? [y/N]:
+```
+
+Nothing is committed: uncommitted changes stay as they are and are not pushed. Only the
+commit that was listed is pushed, to the branch's upstream, so commits made while it runs
+wait for the next run. A repository behind GitHub is not pushed (pull first, with
+`git_pull_all.sh`), and one on a detached HEAD or without an upstream branch is skipped. A
+name that matches no repository stops it before anything is fetched. At the end, a summary
+of what happened to each repository; for a push that fails, it shows git's reason (such as
+a rule on GitHub that rejects it). The exit code is 1 if any repository with commits to push
+was not pushed.
 
 ## git_push_checked_all.sh
 

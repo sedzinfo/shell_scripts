@@ -1,3 +1,4 @@
+# .SYNOPSIS
 # Updates the help pages (man\*.Rd) and NAMESPACE of every R package in Documents\GitHub (or
 # the folder given) from their roxygen comments, one after the other, with
 # roxygen2::roxygenise() (what devtools::document() does for one package). r_cmd_check_all.ps1

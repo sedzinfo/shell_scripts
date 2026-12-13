@@ -1,3 +1,4 @@
+# .SYNOPSIS
 # Puts Apache in front of a Shiny Server that is already installed on a Linux machine, with
 # https: a certificate from Let's Encrypt for the machine's name on the internet, which renews
 # itself, and http redirected to https. It sends shiny_server_https.sh, which is next to it, to

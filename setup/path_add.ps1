@@ -1,3 +1,4 @@
+# .SYNOPSIS
 # Adds the shell_scripts folder (the one above this setup folder) and its git, r and monitor
 # folders to your PATH, so that their scripts run by name from any folder, in every new window:
 # git_status_all.ps1 instead of & "$HOME\Documents\GitHub\shell_scripts\git\git_status_all.ps1",

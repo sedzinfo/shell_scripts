@@ -1,3 +1,4 @@
+# .SYNOPSIS
 # Makes the PDF reference manual (R CMD Rd2pdf, the manual CRAN shows) of every R package in
 # Documents\GitHub (or the folder given), one after the other, as <package>.pdf at the top of
 # its repository, where the build-tarball workflows put it; or all in one folder with -To.

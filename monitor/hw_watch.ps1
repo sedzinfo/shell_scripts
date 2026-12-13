@@ -1,3 +1,4 @@
+# .SYNOPSIS
 # hw_watch.sh for Windows: RAM, CPU speed and load, the GPUs, temperatures and fans, refreshed
 # every 5 seconds; it beeps when less than 3000 MB of RAM is available. Ctrl+C to quit.
 # Windows itself reports only the temperatures of its ACPI thermal zones and no fan speeds;

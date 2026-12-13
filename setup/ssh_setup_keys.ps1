@@ -1,3 +1,4 @@
+# .SYNOPSIS
 # Sets up passwordless SSH logins, with your key instead of a password, to every machine
 # listed in a text file, ~\.ssh\machines.txt unless another is given. Nothing creates that
 # file: make it yourself, with any text editor

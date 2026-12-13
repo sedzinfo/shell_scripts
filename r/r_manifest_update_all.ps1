@@ -1,3 +1,4 @@
+# .SYNOPSIS
 # Regenerates manifest.json, the file Posit Connect (Cloud) deploys a Shiny app from, in
 # every app of Documents\GitHub that already has one, so that it lists the package versions
 # installed now. It lists the apps and asks first. Files that git ignores (such as .Renviron)

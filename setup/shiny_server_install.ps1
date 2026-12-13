@@ -1,3 +1,4 @@
+# .SYNOPSIS
 # Installs Shiny Server, with R and the R packages shiny and rmarkdown, on a Linux machine with
 # apt (Linux Mint, Ubuntu, Debian, Raspberry Pi OS), over ssh. Shiny Server runs on Linux only,
 # so this sends shiny_server_install.sh, which is next to it, to the machine and runs it there:

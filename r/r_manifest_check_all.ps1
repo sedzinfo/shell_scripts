@@ -1,3 +1,4 @@
+# .SYNOPSIS
 # Checks the manifest.json of every Shiny app in Documents\GitHub (or the folder given), the
 # file Posit Connect (Cloud) deploys from: whether it lists every file the app needs, and only
 # files that are on GitHub. Nothing is changed.

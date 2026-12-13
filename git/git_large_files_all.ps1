@@ -1,3 +1,4 @@
+# .SYNOPSIS
 # Finds the large files in every git repository in Documents\GitHub (or the folder given),
 # before GitHub refuses them: it warns about a file over 50 MB, and refuses a push with a file
 # over 100 MB, even one deleted again in a later commit. Nothing is changed. For each

@@ -1,3 +1,4 @@
+# .SYNOPSIS
 # Pushes the commits of every git repository in Documents\GitHub (or the folder given) that
 # are not on GitHub yet, but first runs R CMD check (r_cmd_check_all.ps1) on each R package those
 # commits change, and pushes a repository only when its packages pass: no errors or warnings

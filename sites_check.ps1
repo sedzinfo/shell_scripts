@@ -1,3 +1,4 @@
+# .SYNOPSIS
 # Checks that the websites and the Shiny apps are live and working: the site at
 # https://sedzinfo.github.io/, each site whose sitemap its robots.txt lists, every page of
 # each sitemap, and the app each site links to with the live app button of its navigation

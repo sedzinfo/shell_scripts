@@ -1,3 +1,4 @@
+# .SYNOPSIS
 # Network speed to another machine on the LAN, in Mbit/s, upload and download, with iperf3:
 # it starts the iperf3 server on the other machine over ssh, runs both tests and stops the
 # server again. Only the network is measured, not disks or ssh encryption as scp would.

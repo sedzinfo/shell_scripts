@@ -1,3 +1,4 @@
+# .SYNOPSIS
 # The devices on the local network: a line for each IP and MAC address, sorted by IP, with
 # the maker of the network card (from the MAC) and a name, from DNS or else from the device
 # itself over mDNS (name.local) or LLMNR. Windows has no arp-scan, so this pings every

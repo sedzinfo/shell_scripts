@@ -1,3 +1,4 @@
+# .SYNOPSIS
 # Before handing back a computer: checks that every repository of yours in Documents\GitHub
 # is completely on GitHub, then removes, one step at a time and only after asking, what would
 # let someone else use your accounts from here:

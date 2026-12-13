@@ -1,3 +1,4 @@
+# .SYNOPSIS
 # Speed test of every drive: reading and writing in MB/s, sequential and random, as
 # CrystalDiskMark does (SEQ1M Q8, RND4K Q32, RND4K Q1). Uses fio, installed with winget when missing.
 # A drive with a volume (drive letter) with room is tested with a temporary file on it,

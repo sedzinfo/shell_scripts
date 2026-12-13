@@ -12,6 +12,19 @@
 - `document.sh` prints the page size of a PDF, which the name doesn't say. It has no
   `.ps1` pair and no README section. Name to consider: `pdf_page_size.sh`.
 
+## Fewer scripts
+
+- There are 39 scripts, and it is hard to tell them apart (2026-12-13). The README's table
+  "Which script does what" lists them, and each one answers `--help` (`-?` on Windows).
+  Decide whether these become options of another script, which would leave 36:
+  - `r_manifest_check_all` as `r_manifest_update_all --check`, the way `--check` means
+    "only shows what it would do" in the other scripts.
+  - `r_pkgdown_stale_all` as `r_pkgdown_all --stale`, which would build only the sites
+    that are out of date.
+  - `hw_watch_pi` as `hw_watch`, which could tell by itself that it runs on a Raspberry Pi.
+- `git_actions_all` and `r_actions_all` both read GitHub Actions: the first lists every
+  workflow of every repository, the second only the build and check of each R package.
+
 ## Executable bit
 
 - These scripts are committed as 100644, so they don't run by name on Linux:
@@ -19,10 +32,12 @@
   `monitor/hw_watch.sh`, `monitor/hw_watch_pi.sh`, `r/r_article_caches_stale_all.sh`,
   `r/r_cmd_check_all.sh`, `r/r_install_all.sh`, `r/r_install_dependencies.sh`,
   `r/r_manifest_update_all.sh` and `r/r_prepare_all.sh`. Most of them lost the bit in the
-  rename commit 114217d. `setup/shiny_server_install.sh`, `setup/shiny_server_https.sh` and
-  `r/r_shiny_deploy_all.sh` went in as 100644 too: GitHub Desktop drops a staged +x, as in
-  b3b2263 and 7b31953. +x is staged again for the two `setup/` scripts. Fix with
-  `git add --chmod=+x` and commit from PowerShell, not GitHub Desktop.
+  rename commit 114217d. The new `setup/shiny_server_install.sh`,
+  `setup/shiny_server_https.sh`, `r/r_shiny_deploy_all.sh`, `r/r_install_dependencies_all.sh`
+  and `git/git_push_all.sh` went in as 100644 too: GitHub Desktop drops a staged +x, as in
+  b3b2263, 7b31953 and the commits of 2026-12-13 up to 282726b. +x is staged again for these
+  five (only the mode, nothing else). Fix with `git add --chmod=+x` and commit from
+  PowerShell (`git commit -m "Make the scripts executable"`), not GitHub Desktop.
 
 ## shiny_server_install
 

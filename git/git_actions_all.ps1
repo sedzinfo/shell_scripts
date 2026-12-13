@@ -1,3 +1,4 @@
+# .SYNOPSIS
 # GitHub Actions of every repository of one or more GitHub users or organizations:
 # the latest run of each workflow, problems first (failed, canceled, timed out),
 # then the ones still running, then the ones that passed, and at the end the list

@@ -1,3 +1,4 @@
+# .SYNOPSIS
 # Everything that makes an R package ready to push, for every R package in Documents\GitHub
 # (or the folder given), step by step: the help pages, the installation, R CMD check, the
 # pkgdown website, the manifest.json of the Shiny apps, the PDF manual and the source

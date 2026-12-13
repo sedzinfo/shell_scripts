@@ -1,3 +1,4 @@
+# .SYNOPSIS
 # Builds the pkgdown website of every R package in Documents\GitHub (or the folder given)
 # that has a _pkgdown.yml, one after the other, into the folder the site is published from
 # (docs\, or the destination in _pkgdown.yml). It reports which builds failed and which

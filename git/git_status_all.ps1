@@ -1,3 +1,4 @@
+# .SYNOPSIS
 # One line per git repository in Documents\GitHub (or the folder given): what is not yet
 # on GitHub. Nothing is changed; the remote branches are fetched first so the counts are
 # up to date (add -NoFetch to skip that, e.g. without internet).

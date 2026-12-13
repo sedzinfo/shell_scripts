@@ -1,3 +1,4 @@
+# .SYNOPSIS
 # Runs a command on every machine of your list (~\.ssh\machines.txt, the list of
 # setup\ssh_setup_keys.ps1, with the same format), and shows what each machine printed and whether
 # the command worked there:

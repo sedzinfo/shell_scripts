@@ -1,3 +1,4 @@
+# .SYNOPSIS
 # Installs everything the R code of a repository needs. For an R package (a DESCRIPTION
 # file) these are its Depends, Imports, LinkingTo and Suggests; for other repositories
 # (analyses, Quarto sites) the packages that the .R/.Rmd/.qmd files load. It shows what is

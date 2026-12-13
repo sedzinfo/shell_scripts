@@ -1,3 +1,4 @@
+# .SYNOPSIS
 # Installs the R package of every repository in Documents\GitHub (or the folder given) from
 # its folder, also when it is installed already, so that library() loads each package as it
 # is now, changes not yet committed included. One after the other, with R CMD INSTALL (what

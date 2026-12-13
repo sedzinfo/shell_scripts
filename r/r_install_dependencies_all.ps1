@@ -1,3 +1,4 @@
+# .SYNOPSIS
 # Installs the R packages that the R packages and Shiny apps of Documents\GitHub need, with the
 # system packages (apt) those need, into the library of all users
 # (/usr/local/lib/R/site-library) of a Linux machine, over ssh. Both you and Shiny Server's user

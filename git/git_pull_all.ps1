@@ -1,3 +1,4 @@
+# .SYNOPSIS
 # Pulls every git repository in Documents\GitHub (or the folder given).
 # --ff-only: a repository is only moved forward; if it has diverged from GitHub,
 # it shows what a reset to GitHub's version would delete and asks; otherwise it

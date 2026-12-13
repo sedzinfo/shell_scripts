@@ -1,3 +1,4 @@
+# .SYNOPSIS
 # Pushes the commits of every git repository in Documents\GitHub (or the folder given) that are
 # not on GitHub yet, as git push in each one would, without checking anything first
 # (git_push_checked_all.ps1 runs R CMD check before it pushes). Nothing is committed:

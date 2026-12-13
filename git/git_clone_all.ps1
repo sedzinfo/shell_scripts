@@ -1,3 +1,4 @@
+# .SYNOPSIS
 # Clones every repository of a GitHub user into Documents\GitHub (or the folder given).
 # Repositories that are already there are skipped, so it is safe to run again.
 #   git_clone_all.ps1 [folder] [user] [-Ssh]
