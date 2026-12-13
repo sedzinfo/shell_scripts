@@ -148,13 +148,9 @@ app_files() {
 # the fingerprint of an app: the SHA-256 of the lines "<SHA-256 of a file>  <its path>" of
 # its files, so that the machine can tell whether the app changed since it was copied
 fingerprint() {
-  local file
-  app_files "$1" | (
-    cd "$root/$1" || exit 1
-    while IFS= read -r file; do
-      printf '%s  %s\n' "$(sha256sum < "$file" | cut -c1-64)" "$file"
-    done
-  ) | sha256sum | cut -c1-64
+  # one sha256sum for all of them; on Windows it marks each file as binary (hash *path)
+  app_files "$1" | (cd "$root/$1" && xargs -r -d '\n' sha256sum) |
+    sed 's/^\([0-9a-f]\{64\}\) [ *]/\1  /' | sha256sum | cut -c1-64
 }
 # the R packages a DESCRIPTION names in Imports and Depends, without R and the versions
 needs() {
@@ -243,6 +239,7 @@ if [ ${#to_copy[@]} -gt 0 ]; then
 fi
 
 if [ $check -eq 1 ]; then
+  [ ${#to_copy[@]} -gt 0 ] && echo "It would copy ${#to_copy[@]} app(s), $size packed"
   echo "Nothing was copied (--check)"; exit 0
 fi
 install=0
