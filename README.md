@@ -1086,8 +1086,8 @@ The router forwards two ports to the machine:
 
 - **Port 80 to port 80.** Let's Encrypt checks the name over port 80 only, for the first
   certificate and for each renewal, which `certbot.timer` does on its own. No other port will
-  do. (Let's Encrypt can check over DNS instead, but this script doesn't, and the shared
-  domains of FreeDNS, such as crabdance.com, don't allow it.)
+  do. (Let's Encrypt can check over DNS instead, but this script doesn't, and on the shared
+  domains of FreeDNS, such as crabdance.com, that can't be automated.)
 - **A port to port 443**: 443 itself, or another one, given with `--https-port`. With 5003,
   the apps are at `https://myhost.example.com:5003/`, and http for the name redirects there,
   also through any other port that the router forwards to port 80.
