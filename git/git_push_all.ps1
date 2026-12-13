@@ -144,7 +144,11 @@ foreach ($item in $toPush) {
     $summary += , @((Format-Line $item.Repo "pushed $commits to $target"), 'Green')
   } else {
     $notPushed += $item.Repo
-    $summary += , @((Format-Line $item.Repo "push failed: $($output | Select-Object -Last 1)"), 'Red')
+    # why, without the lines of git that say only that it failed (To ..., hints)
+    $why = @($output | ForEach-Object { "$_".Trim() } |
+        Where-Object { $_ -and $_ -notmatch '^To |^hint:|failed to push some refs' }) -join '; '
+    if (-not $why) { $why = $output | Select-Object -Last 1 }
+    $summary += , @((Format-Line $item.Repo "push failed: $why"), 'Red')
   }
 }
 

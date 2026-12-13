@@ -54,6 +54,7 @@ section below, which shows how to use it. Every bash script also explains itself
 | [`git_status_all`](#git_status_allsh) | What is not on GitHub yet, one line per repository | yes |
 | [`git_pull_all`](#git_pull_allsh) | Pulls every repository (fast-forward only) | yes |
 | [`git_push_checked_all`](#git_push_checked_allsh) | Pushes every repository, once R CMD check passes for the R packages its commits change | yes |
+| [`git_push_all`](git/git_push_all.sh) | Pushes every repository, without checking anything first | yes |
 | [`git_clone_all`](#git_clone_allsh) | Clones the repositories of a GitHub user that are not here yet | yes |
 | [`git_actions_all`](#git_actions_allsh) | The latest GitHub Actions run of every workflow of every repository, problems first | yes |
 | [`git_large_files_all`](#git_large_files_allsh) | Finds the files that GitHub would refuse or warn about, and the files for Git LFS | yes |

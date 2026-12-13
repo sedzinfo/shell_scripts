@@ -144,7 +144,9 @@ for i in "${!dirs[@]}"; do
     summary+=("$(line "$repo" "${green}pushed${reset} $commits to ${remotes[$i]}/${merges[$i]#refs/heads/}")")
   else
     not_pushed+=("$repo")
-    summary+=("$(line "$repo" "${red}push failed:${reset} $(tail -n 1 <<< "$output")")")
+    # why, without git's lines that say only that it failed (To ..., hints)
+    why=$(grep -v -e '^To ' -e '^hint:' -e 'failed to push some refs' <<< "$output" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | paste -sd '|' | sed 's/|/; /g')
+    summary+=("$(line "$repo" "${red}push failed:${reset} ${why:-$(tail -n 1 <<< "$output")}")")
   fi
 done
 

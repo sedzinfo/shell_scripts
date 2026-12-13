@@ -2,10 +2,12 @@
 # hw_watch.sh for a Raspberry Pi: RAM, CPU and GPU speed, temperatures, the power
 # supply (under-voltage, throttling) and the fan, refreshed every 5 seconds.
 # Uses vcgencmd when it is there (Raspberry Pi OS); without it, what /sys gives.
+#   hw_watch_pi.sh  Ctrl+C to quit
 
 # the functions that several scripts share
 # shellcheck source-path=SCRIPTDIR
 . "$(dirname "${BASH_SOURCE[0]}")/../lib/helpers.sh" || exit 1
+case "${1:-}" in -h|--help) sed -n '2,/^$/{s/^# \{0,1\}//;p}' "$0"; exit 0 ;; esac
 
 # one line in three aligned columns: name, reading, details
 row() { printf "%-15s %10s   %s\n" "$1" "$2" "$3"; }

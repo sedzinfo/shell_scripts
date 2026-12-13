@@ -1,7 +1,14 @@
 #!/bin/bash
+# Live view of this machine, refreshed every 5 seconds in place and fitted to the terminal:
+# the available RAM, the CPU speed, the Intel and NVIDIA graphics, and all temperatures and
+# fans (from lm-sensors). Below 3000 MB of available RAM it plays a tone (speaker-test).
+# hw_watch_pi.sh does the same on a Raspberry Pi.
+#   hw_watch.sh     Ctrl+C to quit
+
 # the functions that several scripts share
 # shellcheck source-path=SCRIPTDIR
 . "$(dirname "${BASH_SOURCE[0]}")/../lib/helpers.sh" || exit 1
+case "${1:-}" in -h|--help) sed -n '2,/^$/{s/^# \{0,1\}//;p}' "$0"; exit 0 ;; esac
 
 # the temperature or fan lines of sensors in three aligned columns: name, reading, limits
 # (a reading's second line of limits joins its first). Each reading is named by its chip

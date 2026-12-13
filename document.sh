@@ -1,4 +1,9 @@
 #!/bin/sh
+# Prints the page size of a PDF in points, inches, millimeters and centimeters, from pdfinfo
+# (poppler-utils) and bc.
+#   document.sh file.pdf
+
+case "${1:-}" in -h|--help) sed -n '2,/^$/{s/^# \{0,1\}//;p}' "$0"; exit 0 ;; esac
 
 # Check if filename is provided
 if [ $# -eq 0 ]; then
