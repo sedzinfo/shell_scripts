@@ -269,7 +269,7 @@ echo
 [ ${#running[@]} -gt 0 ] && echo "${yellow}Still running, run this again in a few minutes:${reset} $(join_list "${running[@]}")"
 if [ ${#problems[@]} -gt 0 ]; then
   echo "${red}With a problem (${#problems[@]}):${reset} $(join_list "${problems[@]}")"
-  [ $check_failed -eq 1 ] && echo "r_cmd_check.sh <package> runs the same check here, with R's messages"
+  [ $check_failed -eq 1 ] && echo "r_cmd_check_all.sh <package> runs the same check here, with R's messages"
   exit 1
 fi
 if [ $seen -eq 0 ]; then

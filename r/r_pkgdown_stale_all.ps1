@@ -11,7 +11,7 @@
 #   stale           changed since: the files changed are listed
 #   never built     no docs\pkgdown.yml
 #   not pushed      built, but the site has uncommitted changes: GitHub shows the old one
-# r_pkgdown_all.ps1 <package> (or r_build_all.ps1 <package> -Only pkgdown) builds it again.
+# r_pkgdown_all.ps1 <package> (or r_prepare_all.ps1 <package> -Only pkgdown) builds it again.
 # The folder is given as a path (~\GitHub, ., ..\work, C:\work): a plain word is a package.
 # The exit code is 1 if any site is stale, never built or not pushed.
 

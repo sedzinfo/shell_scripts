@@ -7,11 +7,11 @@
 # have no commits that are not pushed yet (they would go with it). A branch behind (such as
 # after the commits of GitHub Actions) first catches up, fast-forward only. Other changes,
 # staged or not, are left as they are.
-#   r_shiny_update_manifests.ps1              all apps with a manifest.json
-#   r_shiny_update_manifests.ps1 golemirt     only these apps (also a first manifest)
-#   r_shiny_update_manifests.ps1 -Yes         without asking first
-#   r_shiny_update_manifests.ps1 -NoPush      write them only, no commit or push
-# Another folder than Documents\GitHub: r_shiny_update_manifests.ps1 -Root ~\Projects
+#   r_manifest_update_all.ps1              all apps with a manifest.json
+#   r_manifest_update_all.ps1 golemirt     only these apps (also a first manifest)
+#   r_manifest_update_all.ps1 -Yes         without asking first
+#   r_manifest_update_all.ps1 -NoPush      write them only, no commit or push
+# Another folder than Documents\GitHub: r_manifest_update_all.ps1 -Root ~\Projects
 # Needs R and its rsconnect package, and git.
 
 param(
@@ -171,7 +171,7 @@ Write-Host "Updated: $($updated.Count)"
 $updated | ForEach-Object { Write-Host "  $_" }
 Write-Host "Unchanged: $($unchanged.Count)"
 if ($not_deployed.Count -gt 0) {
-  Write-Host 'Apps without a manifest.json, not touched (to make one: r_shiny_update_manifests.ps1 NAME):'
+  Write-Host 'Apps without a manifest.json, not touched (to make one: r_manifest_update_all.ps1 NAME):'
   $not_deployed | ForEach-Object { Write-Host "  $_" }
 }
 if ($NoPush -and $updated.Count -gt 0) {

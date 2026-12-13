@@ -318,7 +318,7 @@ if ($running.Count -gt 0) {
 if ($problems.Count -gt 0) {
   Write-Host "With a problem ($($problems.Count)):" -ForegroundColor Red -NoNewline
   Write-Host " $($problems -join ', ')"
-  if ($checkFailed) { Write-Host "r_cmd_check.ps1 <package> runs the same check here, with R's messages" }
+  if ($checkFailed) { Write-Host "r_cmd_check_all.ps1 <package> runs the same check here, with R's messages" }
   exit 1
 }
 if ($seen -eq 0) {

@@ -3,9 +3,9 @@
 # after the other, and reports which packages have errors, warnings or notes,
 # and which checks gave them. The repositories are not changed: each package is
 # built and checked in ~/.cache/r_cmd_check_all, where the logs stay until the next run.
-#   r_cmd_check.sh [folder] [package ...]   every package, or only the ones named
-#   r_cmd_check.sh --as-cran                as CRAN checks a submission
-#   r_cmd_check.sh --manual                 also the PDF manual (needs LaTeX)
+#   r_cmd_check_all.sh [folder] [package ...]   every package, or only the ones named
+#   r_cmd_check_all.sh --as-cran                as CRAN checks a submission
+#   r_cmd_check_all.sh --manual                 also the PDF manual (needs LaTeX)
 # The folder is given as a path (~/GitHub, ., ../work): a plain word is a package.
 # A package is a folder with a DESCRIPTION: a repository, or a folder in one
 # (rwf/rwf). Suggested packages that are not installed do not stop a check, and

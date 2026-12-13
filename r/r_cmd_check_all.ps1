@@ -2,9 +2,9 @@
 # after the other, and reports which packages have errors, warnings or notes, and which
 # checks gave them. The repositories are not changed: each package is built and checked in
 # %LOCALAPPDATA%\r_cmd_check_all, where the logs stay until the next run.
-#   r_cmd_check.ps1 [folder] [package ...]   every package, or only the ones named
-#   r_cmd_check.ps1 -AsCran                  as CRAN checks a submission
-#   r_cmd_check.ps1 -Manual                  also the PDF manual (needs LaTeX, e.g. MiKTeX)
+#   r_cmd_check_all.ps1 [folder] [package ...]   every package, or only the ones named
+#   r_cmd_check_all.ps1 -AsCran                  as CRAN checks a submission
+#   r_cmd_check_all.ps1 -Manual                  also the PDF manual (needs LaTeX, e.g. MiKTeX)
 # A package is a folder with a DESCRIPTION: a repository, or a folder in one (rwf\rwf).
 # Suggested packages that are not installed do not stop a check, and the tests skipped on
 # CRAN run, unless -AsCran (r_install_dependencies.ps1 installs what a package needs). A package
@@ -110,7 +110,7 @@ if ($selected.Count -eq 0) {
   exit 1
 }
 
-# XDG_CACHE_HOME first, as git_push_checked.ps1 uses it to give the checks their own folder
+# XDG_CACHE_HOME first, as git_push_checked_all.ps1 uses it to give the checks their own folder
 $cache = if ($env:XDG_CACHE_HOME) { $env:XDG_CACHE_HOME } elseif ($env:LOCALAPPDATA) { $env:LOCALAPPDATA } else { Join-Path $HOME '.cache' }
 $out = Join-Path $cache 'r_cmd_check_all'
 $check_args = @()

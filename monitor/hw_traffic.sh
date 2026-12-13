@@ -5,8 +5,8 @@
 # left and what they receive on the right, a row for each adapter. Two columns are
 # used when one would leave fewer than 8 lines of the terminal to a graph. When
 # speedometer is missing, it offers to install it (sudo apt install speedometer).
-#   speed_network_adapter.sh                one or two columns, as the terminal fits; Ctrl+C to quit
-#   speed_network_adapter.sh --columns 2    always two columns (1: always one)
+#   hw_traffic.sh                one or two columns, as the terminal fits; Ctrl+C to quit
+#   hw_traffic.sh --columns 2    always two columns (1: always one)
 
 # the functions that several scripts share
 # shellcheck source-path=SCRIPTDIR

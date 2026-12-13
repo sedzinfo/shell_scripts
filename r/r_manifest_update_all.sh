@@ -9,11 +9,11 @@
 # and have no commits that are not pushed yet (they would go with it). A branch
 # behind (such as after the commits of GitHub Actions) first catches up, fast-
 # forward only. Other changes, staged or not, are left as they are.
-#   r_shiny_update_manifests.sh              all apps with a manifest.json
-#   r_shiny_update_manifests.sh golemirt     only these apps (also a first manifest)
-#   r_shiny_update_manifests.sh --yes        without asking first
-#   r_shiny_update_manifests.sh --no-push    write them only, no commit or push
-# Another folder than ~/GitHub: ROOT=~/Projects r_shiny_update_manifests.sh
+#   r_manifest_update_all.sh              all apps with a manifest.json
+#   r_manifest_update_all.sh golemirt     only these apps (also a first manifest)
+#   r_manifest_update_all.sh --yes        without asking first
+#   r_manifest_update_all.sh --no-push    write them only, no commit or push
+# Another folder than ~/GitHub: ROOT=~/Projects r_manifest_update_all.sh
 # Needs R and its rsconnect package, and git.
 
 # the functions that several scripts share
@@ -149,7 +149,7 @@ echo "Updated: ${#updated[@]}"
 [ ${#updated[@]} -gt 0 ] && printf '  %s\n' "${updated[@]}"
 echo "Unchanged: ${#unchanged[@]}"
 if [ ${#not_deployed[@]} -gt 0 ]; then
-  echo "Apps without a manifest.json, not touched (to make one: r_shiny_update_manifests.sh NAME):"
+  echo "Apps without a manifest.json, not touched (to make one: r_manifest_update_all.sh NAME):"
   printf '  %s\n' "${not_deployed[@]}"
 fi
 if [ $push -eq 0 ] && [ ${#updated[@]} -gt 0 ]; then

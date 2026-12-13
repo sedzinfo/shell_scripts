@@ -1,14 +1,14 @@
 # Pushes the commits of every git repository in Documents\GitHub (or the folder given) that
-# are not on GitHub yet, but first runs R CMD check (r_cmd_check.ps1) on each R package those
+# are not on GitHub yet, but first runs R CMD check (r_cmd_check_all.ps1) on each R package those
 # commits change, and pushes a repository only when its packages pass: no errors or warnings
 # (with -Strict, no notes either). The check runs on a clean copy of the last commit (a git
 # worktree), exactly what is pushed, so uncommitted or untracked files neither help nor spoil
 # it. Nothing is committed. It lists the repositories with commits to push and asks before it
 # checks and pushes them.
-#   git_push_checked.ps1 [folder] [repository ...]   every repository, or only the ones named
-#   git_push_checked.ps1 -DryRun                     checks, but pushes nothing
-#   git_push_checked.ps1 -Strict                     notes also stop a push
-#   git_push_checked.ps1 -Yes                        pushes without asking first
+#   git_push_checked_all.ps1 [folder] [repository ...]   every repository, or only the ones named
+#   git_push_checked_all.ps1 -DryRun                     checks, but pushes nothing
+#   git_push_checked_all.ps1 -Strict                     notes also stop a push
+#   git_push_checked_all.ps1 -Yes                        pushes without asking first
 # The folder is given as a path (~\GitHub, ., ..\work, C:\work): a plain word is a repository.
 # Commits that change nothing that goes into a package (only its site in docs\, or other
 # files in .Rbuildignore) are pushed without a check. A repository behind GitHub, or without
@@ -65,16 +65,16 @@ function Format-Line([string]$repo, [string]$time, [string]$result) {
   return '{0,-32} {1,-10} {2}' -f $repo, $time, $result
 }
 
-# the checks are those of r_cmd_check.ps1, in the r folder next to this git folder
-$checker = Join-Path (Join-Path (Split-Path -Parent $PSScriptRoot) 'r') 'r_cmd_check.ps1'
+# the checks are those of r_cmd_check_all.ps1, in the r folder next to this git folder
+$checker = Join-Path (Join-Path (Split-Path -Parent $PSScriptRoot) 'r') 'r_cmd_check_all.ps1'
 if (-not (Test-Path -LiteralPath $checker)) {
-  Write-Host "r_cmd_check.ps1 is needed in the r folder: $checker"; exit 1
+  Write-Host "r_cmd_check_all.ps1 is needed in the r folder: $checker"; exit 1
 }
 
 # the clean copies and the checks' logs; the checks get their own folder, so that they
-# never clash with an r_cmd_check.ps1 running at the same time
+# never clash with an r_cmd_check_all.ps1 running at the same time
 $cache = if ($env:XDG_CACHE_HOME) { $env:XDG_CACHE_HOME } elseif ($env:LOCALAPPDATA) { $env:LOCALAPPDATA } else { Join-Path $HOME '.cache' }
-$out = Join-Path $cache 'git_push_checked'
+$out = Join-Path $cache 'git_push_checked_all'
 New-Item -ItemType Directory -Path $out -Force | Out-Null
 
 # the clean copy of a repository, removed after each repository and at the end, also after
@@ -112,7 +112,7 @@ function Test-GoesIntoBuild([string]$regex, [string]$file) {
   return $true
 }
 
-# the result of the check of a package just run: the Status line of its log. r_cmd_check.ps1
+# the result of the check of a package just run: the Status line of its log. r_cmd_check_all.ps1
 # makes the package's folder anew for each check, so an older folder means that this run
 # did not check it
 function Get-Status([string]$name, [datetime]$since) {
@@ -135,7 +135,7 @@ function Test-Passes([string]$status) {
   return $false
 }
 
-# runs r_cmd_check.ps1 on the packages of the clean copy and shows its lines for each
+# runs r_cmd_check_all.ps1 on the packages of the clean copy and shows its lines for each
 # package, without its summary, with their colors and with the copy's path shown as the
 # repository's name; all its lines go to a log
 function Invoke-Checker([string]$repo, [string[]]$packages, [string]$log) {
@@ -313,7 +313,7 @@ try {
         [IO.File]::AppendAllText($ignore, "`n")
       }
       [IO.File]::AppendAllText($ignore, "^\.git`$`n")
-      # r_cmd_check.ps1's lines for each package, without its summary
+      # r_cmd_check_all.ps1's lines for each package, without its summary
       $check_start = Get-Date
       Invoke-Checker $repo $packages (Join-Path $out "$repo.check.log")
       Remove-Worktree

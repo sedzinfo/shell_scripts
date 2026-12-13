@@ -5,16 +5,16 @@
 # source tarball. Each step is the script of this folder that does it, so it does the
 # same and reports the same; install and tarball are done here. It lists the packages
 # and the steps and asks once, first. Nothing is committed or pushed.
-#   r_build_all.sh [folder] [package ...]   every step, for every package or only the ones named
-#   r_build_all.sh --skip check,pdf         without these steps
-#   r_build_all.sh --only pkgdown,tarball   only these steps
-#   r_build_all.sh --yes                    without asking first
+#   r_prepare_all.sh [folder] [package ...]   every step, for every package or only the ones named
+#   r_prepare_all.sh --skip check,pdf         without these steps
+#   r_prepare_all.sh --only pkgdown,tarball   only these steps
+#   r_prepare_all.sh --yes                    without asking first
 # The steps, in this order:
 #   document   help pages (man/) and NAMESPACE from roxygen     r_document_all.sh
 #   install    the package installed in the R library            R CMD INSTALL
-#   check      R CMD check: the tests and the examples           r_cmd_check.sh
+#   check      R CMD check: the tests and the examples           r_cmd_check_all.sh
 #   pkgdown    the website, for packages with a _pkgdown.yml     r_pkgdown_all.sh
-#   manifests  manifest.json, for apps that already have one     r_shiny_update_manifests.sh
+#   manifests  manifest.json, for apps that already have one     r_manifest_update_all.sh
 #   pdf        the PDF manual, <package>.pdf                     r_pdf_all.sh
 #   tarball    <package>_<version>.tar.gz at the top of the repository, replacing an
 #              older one                                         R CMD build --resave-data
@@ -82,7 +82,7 @@ field() { awk -F': *' -v f="$2" '$1 == f { sub(/[ \t\r]+$/, "", $2); print $2; e
 top_of() { git -C "$1" rev-parse --show-toplevel 2> /dev/null || echo "$1"; }
 
 # the Shiny apps whose manifest is updated: those named that already have a manifest.json
-# (without names, r_shiny_update_manifests.sh finds them all)
+# (without names, r_manifest_update_all.sh finds them all)
 apps=()
 if [ ${#only[@]} -gt 0 ]; then
   for dir in "${dirs[@]}"; do
@@ -90,7 +90,7 @@ if [ ${#only[@]} -gt 0 ]; then
   done
 fi
 
-out="${XDG_CACHE_HOME:-$HOME/.cache}/r_build_all"
+out="${XDG_CACHE_HOME:-$HOME/.cache}/r_prepare_all"
 mkdir -p "$out"
 echo "${#dirs[@]} package(s) in $root: $(for dir in "${dirs[@]}"; do printf '%s ' "$(relative "$dir")"; done)"
 echo "Steps: ${steps[*]}"
@@ -112,14 +112,14 @@ for step in "${steps[@]}"; do
   banner "Step: $step"
   case "$step" in
     document)  "$here/r_document_all.sh" "${pass[@]}" --yes ;;
-    check)     "$here/r_cmd_check.sh" "${pass[@]}" ;;
+    check)     "$here/r_cmd_check_all.sh" "${pass[@]}" ;;
     pkgdown)   "$here/r_pkgdown_all.sh" "${pass[@]}" --yes ;;
     pdf)       "$here/r_pdf_all.sh" "${pass[@]}" --yes ;;
     manifests)
       if [ ${#only[@]} -gt 0 ] && [ ${#apps[@]} -eq 0 ]; then
         echo "None of these packages is a Shiny app with a manifest.json"; result[$step]="none"; continue
       fi
-      ROOT="$root" "$here/r_shiny_update_manifests.sh" "${apps[@]}" --yes ;;
+      ROOT="$root" "$here/r_manifest_update_all.sh" "${apps[@]}" --yes ;;
     install|tarball)
       status=0
       for dir in "${dirs[@]}"; do

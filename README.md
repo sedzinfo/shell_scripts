@@ -2,15 +2,15 @@
 
 Small bash scripts: looking after many git repositories at once, and keeping an eye on the machine and on the websites and their apps.
 The git scripts work on `~/GitHub` by default; if that folder does not exist, they ask for one
-(Tab completes paths, `~` works, an empty answer quits). Each one except `hwrt_pi.sh`, `speed_network_adapter.sh`,
+(Tab completes paths, `~` works, an empty answer quits). Each one except `hw_watch_pi.sh`, `hw_traffic.sh`,
 `machine_new.sh`, `tmux_update_plugins.sh` and `history_dedup.sh` also comes as a PowerShell
 script for Windows (`.ps1`); see [Windows](#windows).
 
 The scripts that are run once, to set up a computer or to leave it, are in [`setup/`](setup):
 `machine_new.sh`, `machine_leave.sh`, `ssh_setup_keys.sh` and `path_add.sh`. The scripts for
 git repositories (`git_*.sh`) are in [`git/`](git), those for R packages and Shiny apps
-(`r_*.sh`) in [`r/`](r), and those that watch the machine (`hwrt.sh`, `hwrt_pi.sh`,
-`speed_disk.sh`, `speed_network_adapter.sh`, `speed_lan.sh`, `lan_devices.sh`) in [`monitor/`](monitor); the rest stay in this folder. A new script in `git/`
+(`r_*.sh`) in [`r/`](r), and those that watch the machine (`hw_traffic.sh`, `hw_watch.sh`,
+`hw_watch_pi.sh`, `speed_disk.sh`, `speed_lan.sh`, `lan_devices.sh`) in [`monitor/`](monitor); the rest stay in this folder. A new script in `git/`
 starts with `git_` and one in `r/` with `r_`: all these folders are on the PATH together, so
 two scripts with the same name would clash, and the shell would silently run the first one
 it finds. `path_add.sh` puts this folder, `git/`, `r/` and `monitor/` on the PATH, so that
@@ -202,18 +202,18 @@ Repositories on a detached HEAD or without an upstream branch are skipped, and a
 reset is never offered when GitHub could not be reached. At the end it lists what
 was pulled and what was not; the exit code is 1 if anything was not pulled.
 
-## git_push_checked.sh
+## git_push_checked_all.sh
 
 ```bash
-git_push_checked.sh                    # every repository in ~/GitHub
-git_push_checked.sh worldbank rsnp     # only these repositories
-git_push_checked.sh --dry-run          # checks, but pushes nothing
-git_push_checked.sh --strict           # notes also stop a push
-git_push_checked.sh --yes              # pushes without asking first
+git_push_checked_all.sh                    # every repository in ~/GitHub
+git_push_checked_all.sh worldbank rsnp     # only these repositories
+git_push_checked_all.sh --dry-run          # checks, but pushes nothing
+git_push_checked_all.sh --strict           # notes also stop a push
+git_push_checked_all.sh --yes              # pushes without asking first
 ```
 
 Pushes the commits that are not on GitHub yet, as `git push` in each
-repository would, but first runs `R CMD check` (with `r_cmd_check.sh`) on each
+repository would, but first runs `R CMD check` (with `r_cmd_check_all.sh`) on each
 R package those commits change, and pushes a repository only when its packages
 pass: no errors or warnings, and with `--strict` no notes either. Half-finished
 work then stays on this computer instead of reaching GitHub and starting the
@@ -232,7 +232,7 @@ worldbank  (main, 1 commit to push)
 ```
 
 The check runs on a clean copy of the last commit (a git worktree in
-`~/.cache/git_push_checked`), exactly what is pushed, so uncommitted or
+`~/.cache/git_push_checked_all`), exactly what is pushed, so uncommitted or
 untracked files neither help nor spoil it; they stay as they are and are not
 pushed. Only the commit that was listed is checked and pushed, to the branch's
 upstream: commits made while the checks run, or a switch to another branch,
@@ -245,7 +245,7 @@ A repository that is behind GitHub is not pushed (pull first, with
 matches no repository stops it before anything is checked. At the end, a table
 of the repositories with commits to push and what happened to each. Nothing is
 committed; the exit code is 1 if any repository with commits to push was not
-pushed. Needs R and `r_cmd_check.sh` next to it.
+pushed. Needs R and `r_cmd_check_all.sh` next to it.
 
 ## git_status_all.sh
 
@@ -326,10 +326,25 @@ clean list. In another open terminal, `history -a; history -c; history -r` loads
 list there; without `history -a`, `history -c` would drop the commands typed there before
 they reach the file. The exit code is 1 if the file could not be cleaned.
 
-## hwrt.sh
+## hw_traffic.sh
 
 ```bash
-hwrt.sh     # Ctrl+C to quit
+hw_traffic.sh                # one or two columns, as the terminal fits; Ctrl+C to quit
+hw_traffic.sh --columns 2    # always two columns (1: always one)
+```
+
+Live graphs of how fast every network adapter sends and receives, drawn by
+`speedometer`: every adapter in `/sys/class/net`, so also the loopback `lo` and the
+virtual ones of Docker. With many adapters, or in a short terminal, one column leaves
+each graph only a few lines: when it would leave fewer than 8, the script uses two, with
+what the adapters send on the left and what they receive on the right, a row for each
+adapter. When `speedometer` is missing, it offers to install it
+(`sudo apt install speedometer`), as the other scripts do with the programs they need.
+
+## hw_watch.sh
+
+```bash
+hw_watch.sh     # Ctrl+C to quit
 ```
 
 Every 5 seconds (updating in place, without flashing) shows the available RAM (MB), the CPU speed, the Intel graphics
@@ -353,13 +368,13 @@ It fits the screen to the terminal, also a small tmux pane:
 - a line wider than the terminal is cut, and when the screen is taller than the terminal
   it shows what fits and how many lines are left out, so that the top never scrolls away.
 
-## hwrt_pi.sh
+## hw_watch_pi.sh
 
 ```bash
-hwrt_pi.sh  # Ctrl+C to quit
+hw_watch_pi.sh  # Ctrl+C to quit
 ```
 
-`hwrt.sh` for a Raspberry Pi, in the same layout:
+`hw_watch.sh` for a Raspberry Pi, in the same layout:
 
 - available RAM (it beeps below 10% of the RAM, as a Pi has 1 to 16 GB; the
   terminal bell too, since a Pi often has no speakers)
@@ -466,7 +481,7 @@ version.
 - **Tools**: htop, tmux, git, Git LFS, gh, git-cola, meld, rclone, ffmpeg,
   ImageMagick, the SSH server, ...
 - **System and hardware tools**: lm-sensors, fio, smartmontools, nvme-cli,
-  cpu-x, ... (what `hwrt.sh` and `speed_disk.sh` need)
+  cpu-x, ... (what `hw_watch.sh` and `speed_disk.sh` need)
 - **Programming**: compilers, Java, Lisp, Node.js, Rust, PostgreSQL, the MySQL
   client, Python (pip, venv, pipx) and the libraries programs compile against
 - **Python 3.12 with pyenv**, in `~/.pyenv` (for virtual environments such as
@@ -505,7 +520,7 @@ needs.
 
 Adds the shell_scripts folder and its `git/`, `r/` and `monitor/` folders to your PATH, so that
 their scripts run by name from any folder: `git_status_all.sh` instead of
-`~/GitHub/shell_scripts/git/git_status_all.sh`, and `hwrt.sh` instead of `~/GitHub/shell_scripts/monitor/hwrt.sh`. It adds one line to
+`~/GitHub/shell_scripts/git/git_status_all.sh`, and `hw_watch.sh` instead of `~/GitHub/shell_scripts/monitor/hw_watch.sh`. It adds one line to
 `~/.bashrc`, which every new terminal reads (and to `~/.zshrc`, if there is one):
 
 ```bash
@@ -558,7 +573,7 @@ rsnp           success     19/11 20:24   no runs on main
 The build workflows run only when the package itself changes (their `paths:`), so the latest
 build can be days older than the latest check. At the end it lists the packages still
 running and those with a problem; the exit code is 1 if any has a problem, so it can run
-from cron. `r_cmd_check.sh <package>` runs the same check here, with all of R's messages.
+from cron. `r_cmd_check_all.sh <package>` runs the same check here, with all of R's messages.
 
 With the GitHub CLI logged in (`gh auth login`) its token is used by itself, or
 `GITHUB_TOKEN=ghp_... r_actions_all.sh`. Without a token it sees only public repositories,
@@ -566,14 +581,14 @@ and GitHub allows 60 requests an hour, about 3 per package. It takes about 20 se
 dozen packages, as it asks GitHub one question at a time. It never changes anything. Needs
 `curl` and `jq`.
 
-## r_article_caches.sh
+## r_article_caches_stale_all.sh
 
 ```bash
-r_article_caches.sh                  # every package in ~/GitHub with cached articles
-r_article_caches.sh rwf              # only this one
-r_article_caches.sh --clean          # deletes the stale caches, after asking
-r_article_caches.sh --clean --yes    # without asking
-r_article_caches.sh --accept         # records every cache as up to date (after building
+r_article_caches_stale_all.sh                  # every package in ~/GitHub with cached articles
+r_article_caches_stale_all.sh rwf              # only this one
+r_article_caches_stale_all.sh --clean          # deletes the stale caches, after asking
+r_article_caches_stale_all.sh --clean --yes    # without asking
+r_article_caches_stale_all.sh --accept         # records every cache as up to date (after building
                                      # the articles anew, with their caches deleted)
 ```
 
@@ -600,7 +615,7 @@ the next lazy build rebuilds exactly those (`--yes` does not ask, and without a
 terminal to ask in, nothing is deleted unless given `--yes`). `--accept` records the
 caches as they are, so use it only after building the articles anew with their caches
 deleted, as a full build reuses the stale ones. With `--clean` and `--accept` it also keeps, in each cache
-folder, a fingerprint of the functions the article uses (`r_article_caches.txt`, so
+folder, a fingerprint of the functions the article uses (`r_article_caches_stale_all.txt`, so
 it goes wherever the cache goes, and git ignores it as it ignores the cache), which says from then on exactly which function
 changed; a record older than the cache, or a function it names that the package no
 longer has, sends it back to git. A cache without that record is compared through git:
@@ -610,50 +625,17 @@ The exit code is 1 if a stale cache is left, and 0 for packages without cached a
 so it can run before every build:
 
 ```bash
-r_article_caches.sh rwf --clean && Rscript -e 'pkgdown::build_site("~/GitHub/rwf/rwf", lazy = TRUE)'
+r_article_caches_stale_all.sh rwf --clean && Rscript -e 'pkgdown::build_site("~/GitHub/rwf/rwf", lazy = TRUE)'
 ```
 
-## r_build_all.sh
+## r_cmd_check_all.sh
 
 ```bash
-r_build_all.sh                          # every step, for every R package in ~/GitHub
-r_build_all.sh golemcat golemirt        # only these (package or folder names)
-r_build_all.sh golemcat --only pkgdown  # only these steps
-r_build_all.sh --skip check,pdf         # without these steps
-r_build_all.sh --yes                    # without asking first
-```
-
-Does in one go what `generate_package.R` does for one package, for every R package, step
-by step:
-
-| Step | What it makes | By |
-|---|---|---|
-| `document` | the help pages (`man/`) and `NAMESPACE`, from roxygen | `r_document_all.sh` |
-| `install` | the package, installed in the R library | `R CMD INSTALL` |
-| `check` | R CMD check: the tests and the examples | `r_cmd_check.sh` |
-| `pkgdown` | the website, for packages with a `_pkgdown.yml` | `r_pkgdown_all.sh` |
-| `manifests` | `manifest.json`, for the Shiny apps that already have one | `r_shiny_update_manifests.sh` |
-| `pdf` | the PDF manual, `<package>.pdf` | `r_pdf_all.sh` |
-| `tarball` | `<package>_<version>.tar.gz` at the top of the repository, replacing an older one | `R CMD build --resave-data` |
-
-Each step is the script that does it, so it does the same and reports the same. It lists the
-packages and the steps and asks once, first; the steps then run with `--yes`. With package
-names, only the named apps that already have a `manifest.json` get a new one (a first
-manifest is made with `r_shiny_update_manifests.sh <app>`). A step that fails does not stop
-the others. At the end, a summary of the steps and the repositories with changes to commit;
-the exit code is 1 if any step failed. The logs of install and tarball are in
-`~/.cache/r_build_all`. Not done here: the packages a repository needs
-(`r_install_dependencies.sh`), stale article caches (`r_article_caches.sh --clean`, before
-`pkgdown`), committing and pushing (`git_push_checked.sh` pushes once R CMD check passes).
-
-## r_cmd_check.sh
-
-```bash
-r_cmd_check.sh                     # every R package in ~/GitHub
-r_cmd_check.sh rwf mleirt          # only these (package or folder names)
-r_cmd_check.sh ~/Projects          # another folder
-r_cmd_check.sh --as-cran           # as CRAN checks a submission
-r_cmd_check.sh --manual            # also the PDF manual (needs LaTeX)
+r_cmd_check_all.sh                     # every R package in ~/GitHub
+r_cmd_check_all.sh rwf mleirt          # only these (package or folder names)
+r_cmd_check_all.sh ~/Projects          # another folder
+r_cmd_check_all.sh --as-cran           # as CRAN checks a submission
+r_cmd_check_all.sh --manual            # also the PDF manual (needs LaTeX)
 ```
 
 Runs `R CMD check` on each R package (a folder with a `DESCRIPTION`, also one
@@ -696,7 +678,7 @@ r_document_all.sh --yes                # without asking first
 
 Updates the help pages (`man/*.Rd`) and `NAMESPACE` of each R package from its
 roxygen comments with `roxygen2::roxygenise()`, which is what
-`devtools::document()` does for one package. `r_cmd_check.sh`,
+`devtools::document()` does for one package. `r_cmd_check_all.sh`,
 `r_pkgdown_all.sh` and `r_pdf_all.sh` use `man/` as it is, so run this first;
 otherwise a help page whose comments changed since it was last written is
 checked and published as it was.
@@ -752,7 +734,7 @@ one is missing, it says to run `r_install_dependencies.sh` on that repository.
 An R session that has loaded a package keeps the old version until R is
 restarted (in RStudio: Session > Restart R). A new function that the package
 exports also needs its `NAMESPACE` written by roxygen first:
-`r_build_all.sh --only document,install` does both. The logs are in
+`r_prepare_all.sh --only document,install` does both. The logs are in
 `~/.cache/r_install_all`; the exit code is 1 if any failed. Needs R.
 
 ## r_install_dependencies.sh
@@ -792,8 +774,32 @@ a tab, and a file it lists but git does not track cannot be found. For each app 
 **missing**, files git tracks in `R/` and `inst/` (and `app.R`, `DESCRIPTION`, `NAMESPACE`)
 that the manifest does not list, unless `.rscignore` leaves them out; **not on GitHub**, files
 the manifest lists that git does not track; **deleted**, files the manifest lists that no
-longer exist. `r_shiny_update_manifests.sh <app>` writes the manifest anew. Needs `jq` (it
+longer exist. `r_manifest_update_all.sh <app>` writes the manifest anew. Needs `jq` (it
 offers to install it). The exit code is 1 if any app has a problem.
+
+## r_manifest_update_all.sh
+
+```bash
+r_manifest_update_all.sh              # every app in ~/GitHub that has a manifest.json
+r_manifest_update_all.sh golemirt     # only the apps named (also makes a first manifest)
+r_manifest_update_all.sh --yes        # without asking first
+ROOT=~/Projects r_manifest_update_all.sh
+```
+
+Posit Connect (Cloud) installs an app from its `manifest.json`: the list of R
+packages, with their versions, that the app uses. After updating packages in R,
+the manifest is out of date. It lists the apps and asks first; then for each app
+(a folder with `app.R`) it runs `rsconnect::writeManifest()` on the app's files,
+without the ones git ignores (such as `.Renviron`, which would otherwise be
+deployed with its secrets), and says whether the manifest was **updated** or
+**unchanged**. It fails for an app that uses a package not installed here, as
+`writeManifest()` would quietly leave the package out; the message says which
+(install it in R and run again). Apps with an `app.R` but no `manifest.json` are
+listed but not touched. Nothing is committed: commit and push the updated
+`manifest.json` files for Posit Connect to use them.
+
+The versions written are the ones installed on the computer it runs on, so run
+it where the apps work.
 
 ## r_pdf_all.sh
 
@@ -873,32 +879,41 @@ after the commit that brought it counts (what was committed with it is in it); w
 but not committed, what was committed after it was built. Uncommitted files count by their
 date. Each site is **up to date**, **stale** (with the files changed since), **never built**,
 or **not pushed** (built, but `docs/` not committed, so GitHub shows the old one).
-`r_pkgdown_all.sh <package>` or `r_build_all.sh <package> --only pkgdown` builds it again.
+`r_pkgdown_all.sh <package>` or `r_prepare_all.sh <package> --only pkgdown` builds it again.
 The exit code is 1 if any site needs attention.
 
-## r_shiny_update_manifests.sh
+## r_prepare_all.sh
 
 ```bash
-r_shiny_update_manifests.sh              # every app in ~/GitHub that has a manifest.json
-r_shiny_update_manifests.sh golemirt     # only the apps named (also makes a first manifest)
-r_shiny_update_manifests.sh --yes        # without asking first
-ROOT=~/Projects r_shiny_update_manifests.sh
+r_prepare_all.sh                          # every step, for every R package in ~/GitHub
+r_prepare_all.sh golemcat golemirt        # only these (package or folder names)
+r_prepare_all.sh golemcat --only pkgdown  # only these steps
+r_prepare_all.sh --skip check,pdf         # without these steps
+r_prepare_all.sh --yes                    # without asking first
 ```
 
-Posit Connect (Cloud) installs an app from its `manifest.json`: the list of R
-packages, with their versions, that the app uses. After updating packages in R,
-the manifest is out of date. It lists the apps and asks first; then for each app
-(a folder with `app.R`) it runs `rsconnect::writeManifest()` on the app's files,
-without the ones git ignores (such as `.Renviron`, which would otherwise be
-deployed with its secrets), and says whether the manifest was **updated** or
-**unchanged**. It fails for an app that uses a package not installed here, as
-`writeManifest()` would quietly leave the package out; the message says which
-(install it in R and run again). Apps with an `app.R` but no `manifest.json` are
-listed but not touched. Nothing is committed: commit and push the updated
-`manifest.json` files for Posit Connect to use them.
+Does in one go what `generate_package.R` does for one package, for every R package, step
+by step:
 
-The versions written are the ones installed on the computer it runs on, so run
-it where the apps work.
+| Step | What it makes | By |
+|---|---|---|
+| `document` | the help pages (`man/`) and `NAMESPACE`, from roxygen | `r_document_all.sh` |
+| `install` | the package, installed in the R library | `R CMD INSTALL` |
+| `check` | R CMD check: the tests and the examples | `r_cmd_check_all.sh` |
+| `pkgdown` | the website, for packages with a `_pkgdown.yml` | `r_pkgdown_all.sh` |
+| `manifests` | `manifest.json`, for the Shiny apps that already have one | `r_manifest_update_all.sh` |
+| `pdf` | the PDF manual, `<package>.pdf` | `r_pdf_all.sh` |
+| `tarball` | `<package>_<version>.tar.gz` at the top of the repository, replacing an older one | `R CMD build --resave-data` |
+
+Each step is the script that does it, so it does the same and reports the same. It lists the
+packages and the steps and asks once, first; the steps then run with `--yes`. With package
+names, only the named apps that already have a `manifest.json` get a new one (a first
+manifest is made with `r_manifest_update_all.sh <app>`). A step that fails does not stop
+the others. At the end, a summary of the steps and the repositories with changes to commit;
+the exit code is 1 if any step failed. The logs of install and tarball are in
+`~/.cache/r_prepare_all`. Not done here: the packages a repository needs
+(`r_install_dependencies.sh`), stale article caches (`r_article_caches_stale_all.sh --clean`, before
+`pkgdown`), committing and pushing (`git_push_checked_all.sh` pushes once R CMD check passes).
 
 ## sites_check.sh
 
@@ -985,21 +1000,6 @@ in `~/.ssh/config`), runs a test each way and stops the server again. Unlike cop
 file with scp, only the network is measured: no disk, no ssh encryption. Gigabit
 Ethernet gives about 940 Mbit/s. Needs `iperf3` on both machines (it offers to install
 it here) and the port open on the other one.
-
-## speed_network_adapter.sh
-
-```bash
-speed_network_adapter.sh                # one or two columns, as the terminal fits; Ctrl+C to quit
-speed_network_adapter.sh --columns 2    # always two columns (1: always one)
-```
-
-Live graphs of how fast every network adapter sends and receives, drawn by
-`speedometer`: every adapter in `/sys/class/net`, so also the loopback `lo` and the
-virtual ones of Docker. With many adapters, or in a short terminal, one column leaves
-each graph only a few lines: when it would leave fewer than 8, the script uses two, with
-what the adapters send on the left and what they receive on the right, a row for each
-adapter. When `speedometer` is missing, it offers to install it
-(`sudo apt install speedometer`), as the other scripts do with the programs they need.
 
 ## ssh_run_all.sh
 
@@ -1188,7 +1188,7 @@ What is different on Windows:
 - Switches are written the PowerShell way: `-NoFetch`, `-Check`, `-DryRun`, `-Strict`,
   `-AsCran`, `-Manual`, `-NoExamples`, `-To`, `-Skip`, `-Only`, `-List`, `-Size`, `-History`, `-Yes`, `-Time`, `-ReadOnly`,
   `-Key`, `-Parallel`, `-Clean`, `-Accept`, `-NoApps`, `-Problems`,
-  `-Root` for `r_shiny_update_manifests.ps1` (or `$env:ROOT`), and `-Site` for
+  `-Root` for `r_manifest_update_all.ps1` (or `$env:ROOT`), and `-Site` for
   `sites_check.ps1` (or `$env:SITE`).
 - The logs and working copies that the bash scripts keep in `~/.cache` go to
   `%LOCALAPPDATA%` (e.g. `%LOCALAPPDATA%\r_cmd_check_all`).
@@ -1201,13 +1201,13 @@ What is different on Windows:
   repositories: `$env:GITHUB_TOKEN = 'ghp_...'; .\git\git_clone_all.ps1; Remove-Item Env:GITHUB_TOKEN`.
 - `history_dedup.sh` has no Windows version: it cleans the history of bash, and PowerShell keeps
   its own (PSReadLine's `ConsoleHost_history.txt`).
-- `hwrt.ps1` shows the RAM, the CPU speed (above the base speed when it boosts) and load, and
+- `hw_watch.ps1` shows the RAM, the CPU speed (above the base speed when it boosts) and load, and
   how busy each GPU is, by name, with the temperature, speed and memory of NVIDIA cards
   (`nvidia-smi`). Windows itself reports only the temperatures of its ACPI thermal zones and no
   fan speeds; while [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor)
   runs (as administrator), it shows all of its temperatures and fans instead, as `lm-sensors`
   does on Linux. Below 3000 MB of available RAM it beeps.
-- `hwrt_pi.sh` has no Windows version: it reads what only a Raspberry Pi has.
+- `hw_watch_pi.sh` has no Windows version: it reads what only a Raspberry Pi has.
 - `lan_devices.ps1` has no arp-scan: it pings every address of the network at once and then
   reads the MACs from the ARP table of Windows (`Get-NetNeighbor`), so a device that does not
   answer pings is there too when Windows knows its MAC. The makers come from the list of the
@@ -1229,7 +1229,7 @@ What is different on Windows:
   *Edit environment variables for your account*, then *Path*.
 - `r_actions_all.ps1` needs neither curl nor jq, as PowerShell asks GitHub itself. A token for
   one run: `$env:GITHUB_TOKEN = 'ghp_...'; .\r\r_actions_all.ps1; Remove-Item Env:GITHUB_TOKEN`.
-- `r_cmd_check.ps1` (and so `git_push_checked.ps1`) builds packages with C/C++ code only with
+- `r_cmd_check_all.ps1` (and so `git_push_checked_all.ps1`) builds packages with C/C++ code only with
   Rtools installed; `-Manual` and `r_pdf_all.ps1` need LaTeX, which they offer as MiKTeX.
 - `r_document_all.ps1 -Check` links the big folders of its copy of a package with junctions,
   which need no administrator rights, copies the other files, and deletes the copy with `rd`.
@@ -1249,7 +1249,7 @@ What is different on Windows:
 - `speed_lan.ps1` uses the OpenSSH client of Windows and installs iperf3 with winget
   (`ar51an.iPerf3`). The other machine has to run Linux: iperf3 on Windows cannot run as a
   background server.
-- `speed_network_adapter.sh` has no Windows version: `speedometer` is a Linux program.
+- `hw_traffic.sh` has no Windows version: `speedometer` is a Linux program.
 - `ssh_run_all.ps1` takes the command in quotes, as one argument (`ssh_run_all.ps1 'df -h /'`):
   PowerShell takes any beginning of an option's name for the option, so a `-y` of the command
   would be taken for `-Yes`; a command of several words without quotes, or `-Yes` written

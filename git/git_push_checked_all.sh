@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 # Pushes the commits of every git repository in ~/GitHub (or the folder given)
-# that are not on GitHub yet, but first runs R CMD check (r_cmd_check.sh) on
+# that are not on GitHub yet, but first runs R CMD check (r_cmd_check_all.sh) on
 # each R package those commits change, and pushes a repository only when its
 # packages pass: no errors or warnings (with --strict, no notes either). The
 # check runs on a clean copy of the last commit (a git worktree), exactly what
 # is pushed, so uncommitted or untracked files neither help nor spoil it.
 # Nothing is committed. It lists the repositories with commits to push and asks
 # before it checks and pushes them.
-#   git_push_checked.sh [folder] [repository ...]   every repository, or only the ones named
-#   git_push_checked.sh --dry-run                    checks, but pushes nothing
-#   git_push_checked.sh --strict                     notes also stop a push
-#   git_push_checked.sh --yes                        pushes without asking first
+#   git_push_checked_all.sh [folder] [repository ...]   every repository, or only the ones named
+#   git_push_checked_all.sh --dry-run                    checks, but pushes nothing
+#   git_push_checked_all.sh --strict                     notes also stop a push
+#   git_push_checked_all.sh --yes                        pushes without asking first
 # The folder is given as a path (~/GitHub, ., ../work): a plain word is a repository.
 # Commits that change nothing that goes into a package (only its site in docs/,
 # or other files in .Rbuildignore) are pushed without a check. A repository
@@ -44,15 +44,15 @@ done
 ask_folder
 root=$(cd "$root" && pwd)
 
-# the checks are those of r_cmd_check.sh, in the r folder next to this git folder
-checker="$(cd "$(dirname "${BASH_SOURCE[0]}")/../r" 2>/dev/null && pwd)/r_cmd_check.sh"
+# the checks are those of r_cmd_check_all.sh, in the r folder next to this git folder
+checker="$(cd "$(dirname "${BASH_SOURCE[0]}")/../r" 2>/dev/null && pwd)/r_cmd_check_all.sh"
 if [ ! -x "$checker" ]; then
-  echo "r_cmd_check.sh is needed in the r folder: $checker"; exit 1
+  echo "r_cmd_check_all.sh is needed in the r folder: $checker"; exit 1
 fi
 
 # the clean copies and the checks' logs; the checks get their own folder, so that
-# they never clash with an r_cmd_check.sh running at the same time
-out="${XDG_CACHE_HOME:-$HOME/.cache}/git_push_checked"
+# they never clash with an r_cmd_check_all.sh running at the same time
+out="${XDG_CACHE_HOME:-$HOME/.cache}/git_push_checked_all"
 mkdir -p "$out"
 
 # the clean copy of a repository, removed after each repository and at the end,
@@ -88,7 +88,7 @@ goes_into_build() {
 }
 
 # the result of the check of a package just run: the Status line of its log.
-# r_cmd_check.sh makes the package's folder anew for each check, so an older
+# r_cmd_check_all.sh makes the package's folder anew for each check, so an older
 # folder means that this run did not check it
 status_of() {
   local work="$out/cache/r_cmd_check_all/$1"
@@ -238,7 +238,7 @@ for i in "${!dirs[@]}"; do
     ignore="$worktree/.Rbuildignore"
     [ -s "$ignore" ] && [ -n "$(tail -c 1 "$ignore")" ] && echo >> "$ignore"
     echo '^\.git$' >> "$ignore"
-    # r_cmd_check.sh's lines for each package, without its summary
+    # r_cmd_check_all.sh's lines for each package, without its summary
     touch "$out/.start"
     XDG_CACHE_HOME="$out/cache" "$checker" "$worktree" "${names[@]}" < /dev/null 2>&1 |
       tee "$out/$repo.check.log" | {

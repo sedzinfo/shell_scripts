@@ -4,16 +4,16 @@
 # tarball. Each step is the script of this folder that does it, so it does the same and
 # reports the same; install and tarball are done here. It lists the packages and the steps
 # and asks once, first. Nothing is committed or pushed.
-#   r_build_all.ps1 [folder] [package ...]   every step, for every package or only the ones named
-#   r_build_all.ps1 -Skip check,pdf          without these steps
-#   r_build_all.ps1 -Only pkgdown,tarball    only these steps
-#   r_build_all.ps1 -Yes                     without asking first
+#   r_prepare_all.ps1 [folder] [package ...]   every step, for every package or only the ones named
+#   r_prepare_all.ps1 -Skip check,pdf          without these steps
+#   r_prepare_all.ps1 -Only pkgdown,tarball    only these steps
+#   r_prepare_all.ps1 -Yes                     without asking first
 # The steps, in this order:
 #   document   help pages (man\) and NAMESPACE from roxygen     r_document_all.ps1
 #   install    the package installed in the R library            R CMD INSTALL
-#   check      R CMD check: the tests and the examples           r_cmd_check.ps1
+#   check      R CMD check: the tests and the examples           r_cmd_check_all.ps1
 #   pkgdown    the website, for packages with a _pkgdown.yml     r_pkgdown_all.ps1
-#   manifests  manifest.json, for apps that already have one     r_shiny_update_manifests.ps1
+#   manifests  manifest.json, for apps that already have one     r_manifest_update_all.ps1
 #   pdf        the PDF manual, <package>.pdf                     r_pdf_all.ps1
 #   tarball    <package>_<version>.tar.gz at the top of the repository, replacing an
 #              older one                                         R CMD build --resave-data
@@ -103,7 +103,7 @@ if ($dirs.Count -eq 0) {
 }
 
 # the Shiny apps whose manifest is updated: those named that already have a manifest.json
-# (without names, r_shiny_update_manifests.ps1 finds them all)
+# (without names, r_manifest_update_all.ps1 finds them all)
 $apps = @()
 if ($onlyNames.Count -gt 0) {
   foreach ($dir in $dirs) {
@@ -114,7 +114,7 @@ if ($onlyNames.Count -gt 0) {
 }
 
 $cache = if ($env:XDG_CACHE_HOME) { $env:XDG_CACHE_HOME } elseif ($env:LOCALAPPDATA) { $env:LOCALAPPDATA } else { Join-Path $HOME '.cache' }
-$out = Join-Path $cache 'r_build_all'
+$out = Join-Path $cache 'r_prepare_all'
 New-Item -ItemType Directory -Path $out -Force | Out-Null
 
 Write-Host "$($dirs.Count) package(s) in ${Root}: $(($dirs | ForEach-Object { Get-Relative $_ }) -join ' ')"
@@ -158,7 +158,7 @@ foreach ($step in $steps) {
   $status = 0
   switch ($step) {
     'document' { & (Join-Path $PSScriptRoot 'r_document_all.ps1') @pass -Yes; $status = $LASTEXITCODE }
-    'check' { & (Join-Path $PSScriptRoot 'r_cmd_check.ps1') @pass; $status = $LASTEXITCODE }
+    'check' { & (Join-Path $PSScriptRoot 'r_cmd_check_all.ps1') @pass; $status = $LASTEXITCODE }
     'pkgdown' { & (Join-Path $PSScriptRoot 'r_pkgdown_all.ps1') @pass -Yes; $status = $LASTEXITCODE }
     'pdf' { & (Join-Path $PSScriptRoot 'r_pdf_all.ps1') @pass -Yes; $status = $LASTEXITCODE }
     'manifests' {
@@ -166,7 +166,7 @@ foreach ($step in $steps) {
         Write-Host 'None of these packages is a Shiny app with a manifest.json'
         $status = -1
       } else {
-        & (Join-Path $PSScriptRoot 'r_shiny_update_manifests.ps1') @apps -Root $Root -Yes; $status = $LASTEXITCODE
+        & (Join-Path $PSScriptRoot 'r_manifest_update_all.ps1') @apps -Root $Root -Yes; $status = $LASTEXITCODE
       }
     }
     'install' {

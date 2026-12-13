@@ -7,17 +7,17 @@
 # (pkgdown::build_site(lazy = TRUE)) does not even look. An article counts as
 # using a function when its chunks call it, or call a function of the package
 # that calls it, at any depth.
-#   r_article_caches.sh [folder] [package ...]   every package, or only the ones named
-#   r_article_caches.sh --clean                  deletes the stale caches, after asking,
+#   r_article_caches_stale_all.sh [folder] [package ...]   every package, or only the ones named
+#   r_article_caches_stale_all.sh --clean                  deletes the stale caches, after asking,
 #                                                and touches their article so that a
 #                                                lazy build rebuilds it
-#   r_article_caches.sh --clean --yes            without asking
-#   r_article_caches.sh --accept                 records every cache as up to date (after
+#   r_article_caches_stale_all.sh --clean --yes            without asking
+#   r_article_caches_stale_all.sh --accept                 records every cache as up to date (after
 #                                                the articles were built anew, with their
 #                                                caches deleted)
 # The folder is given as a path (~/GitHub, ., ../work): a plain word is a package.
 # With --clean and --accept it records, in each cache folder, a fingerprint of
-# the functions the article uses (r_article_caches.txt); from then on a function
+# the functions the article uses (r_article_caches_stale_all.txt); from then on a function
 # whose code changed is found exactly, and named. For a cache without that record
 # git gives the code each function had in the last commit before the cache was
 # written, and that is compared with its code now, committed or not. Either way
@@ -63,7 +63,7 @@ command -v Rscript > /dev/null || { echo "R is needed (sudo apt install r-base)"
 read -r -d '' analysis <<'EOF'
 args <- commandArgs(trailingOnly = TRUE)
 package <- args[1]; mode <- args[2]
-record_name <- "r_article_caches.txt"
+record_name <- "r_article_caches_stale_all.txt"
 # with --clean, only the caches of these articles (one per line) are deleted: the ones you
 # agreed to after the report
 approved <- strsplit(Sys.getenv("R_ARTICLE_CACHES_DELETE"), "\n", fixed = TRUE)[[1]]
@@ -358,7 +358,7 @@ separator
 [ $cleaned -eq 1 ] && caches="1 cache" || caches="$cleaned caches"
 [ $cleaned -gt 0 ] && echo "${green}Deleted $caches; their articles are touched, so pkgdown::build_site(lazy = TRUE) rebuilds them${reset}"
 [ $stale_left -eq 1 ] && stale="1 stale cache" || stale="$stale_left stale caches"
-[ $stale_left -gt 0 ] && echo "${yellow}$stale: r_article_caches.sh --clean deletes them${reset}"
+[ $stale_left -gt 0 ] && echo "${yellow}$stale: r_article_caches_stale_all.sh --clean deletes them${reset}"
 [ ${#failed[@]} -gt 0 ] && echo "${red}Could not be read: ${failed[*]}${reset}"
 [ $stale_left -eq 0 ] && [ $cleaned -eq 0 ] && [ ${#failed[@]} -eq 0 ] && echo "${green}No stale caches${reset}"
 [ $stale_left -eq 0 ] && [ ${#failed[@]} -eq 0 ]

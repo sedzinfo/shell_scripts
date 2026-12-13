@@ -1,5 +1,5 @@
 #!/bin/bash
-# hwrt.sh for a Raspberry Pi: RAM, CPU and GPU speed, temperatures, the power
+# hw_watch.sh for a Raspberry Pi: RAM, CPU and GPU speed, temperatures, the power
 # supply (under-voltage, throttling) and the fan, refreshed every 5 seconds.
 # Uses vcgencmd when it is there (Raspberry Pi OS); without it, what /sys gives.
 

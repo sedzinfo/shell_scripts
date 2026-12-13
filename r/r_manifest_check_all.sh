@@ -10,7 +10,7 @@
 #   not on GitHub  files the manifest lists that git does not track: a deploy from GitHub
 #                does not find them
 #   deleted      files the manifest lists that no longer exist
-# r_shiny_update_manifests.sh <app> writes the manifest anew. The folder is given as a path
+# r_manifest_update_all.sh <app> writes the manifest anew. The folder is given as a path
 # (~/GitHub, ., ../work): a plain word is an app. The exit code is 1 if any app has a problem.
 
 # the functions that several scripts share
@@ -86,6 +86,6 @@ if [ $checked -eq 0 ]; then
 elif [ $problems -eq 0 ]; then
   echo "${green}All $checked manifest(s) list what their app needs${reset}"
 else
-  echo "$problems of $checked manifest(s) need attention: r_shiny_update_manifests.sh <app> writes one anew"
+  echo "$problems of $checked manifest(s) need attention: r_manifest_update_all.sh <app> writes one anew"
   exit 1
 fi

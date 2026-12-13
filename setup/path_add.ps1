@@ -1,7 +1,7 @@
 # Adds the shell_scripts folder (the one above this setup folder) and its git, r and monitor
 # folders to your PATH, so that their scripts run by name from any folder, in every new window:
 # git_status_all.ps1 instead of & "$HOME\Documents\GitHub\shell_scripts\git\git_status_all.ps1",
-# and hwrt.ps1 instead of & "$HOME\Documents\GitHub\shell_scripts\monitor\hwrt.ps1". The
+# and hw_watch.ps1 instead of & "$HOME\Documents\GitHub\shell_scripts\monitor\hw_watch.ps1". The
 # setup scripts, which are run once, stay off the PATH. The folders go at the end of the
 # PATH of your user (not the computer's, so no administrator rights are needed), and into
 # the PATH of this window too. Running it again changes nothing; after an older run that
@@ -61,6 +61,6 @@ $key.Close()
 
 # this window too: the PATH of a window is its own, taken when it opened
 $env:Path = Add-Missing $env:Path
-Write-Host 'Their scripts now run by name, such as git_status_all.ps1 and hwrt.ps1, in this window and in new ones'
+Write-Host 'Their scripts now run by name, such as git_status_all.ps1 and hw_watch.ps1, in this window and in new ones'
 Write-Host '(in VS Code and its terminals once VS Code is started again)'
 exit 0
