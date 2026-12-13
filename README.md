@@ -7,8 +7,8 @@ The git scripts work on `~/GitHub` by default; if that folder does not exist, th
 script for Windows (`.ps1`); see [Windows](#windows).
 
 The scripts that are run once, to set up a computer or to leave it, are in [`setup/`](setup):
-`machine_new.sh`, `machine_leave.sh`, `ssh_setup_keys.sh`, `path_add.sh` and
-`shiny_server_install.sh`. The scripts for
+`machine_new.sh`, `machine_leave.sh`, `ssh_setup_keys.sh`, `path_add.sh`,
+`shiny_server_install.sh` and `shiny_server_https.sh`. The scripts for
 git repositories (`git_*.sh`) are in [`git/`](git), those for R packages and Shiny apps
 (`r_*.sh`) in [`r/`](r), and those that watch the machine (`hw_traffic.sh`, `hw_watch.sh`,
 `hw_watch_pi.sh`, `speed_disk.sh`, `speed_lan.sh`, `lan_devices.sh`) in [`monitor/`](monitor); the rest stay in this folder. A new script in `git/`
@@ -1040,7 +1040,82 @@ stopped Shiny Server, and updates Shiny Server when there is a newer version. On
 older package, Posit's takes its place, and the apps in `/srv/shiny-server` and the settings in
 `/etc/shiny-server` stay. sudo asks for the password on the machine (over ssh too, in the same
 terminal). The exit code is 1 if Shiny Server cannot be installed there (on an older system,
-such as Debian 10) or does not run at the end.
+such as Debian 10) or does not run at the end. To serve it over https, with Apache in front,
+run [`shiny_server_https.sh`](#shiny_server_httpssh) afterwards.
+
+## shiny_server_https.sh
+
+```bash
+setup/shiny_server_https.sh --name myhost.example.com                     # this computer
+setup/shiny_server_https.sh --name myhost.example.com pi@192.168.2.17     # another machine, over ssh
+setup/shiny_server_https.sh --name myhost.example.com --https-port 5003 dimitrios@myhost.example.com -p 5000
+setup/shiny_server_https.sh --check --name myhost.example.com pi@192.168.2.17  # only shows what it would do
+setup/shiny_server_https.sh --yes --name myhost.example.com pi@192.168.2.17    # does it without asking first
+```
+
+Puts Apache in front of a Shiny Server that is already installed (by
+[`shiny_server_install.sh`](#shiny_server_installsh), for example), with https: a certificate
+from Let's Encrypt for the machine's name on the internet (`--name`), which renews itself, and
+http redirected to https. Like `shiny_server_install.sh`, it runs on this computer, or on
+another machine over ssh, written as after `ssh` or as `user@host:port`. The options come
+before the machine. It first shows what the machine has and what it would do, and asks before
+doing it:
+
+```text
+gigabyte: Linux Mint 22.2; https://myhost.example.com:5003
+  Shiny Server   1.5.20.1002-2build1, running, on port 3838
+  Apache         2.4.58-1ubuntu8.21
+  certbot        2.9.0-1
+  certificate    none for myhost.example.com
+  other sites    shiny, for myhost.example.com too
+  port 80        http://myhost.example.com/ does not answer from here: is port 80 forwarded?
+To do:
+  turn off the site shiny, which serves myhost.example.com too
+    (sudo a2ensite shiny turns it on again)
+  the site shiny-server-https, in /etc/apache2/sites-available/shiny-server-https.conf:
+    https (port 443): to Shiny Server (port 3838), websockets too
+    http (port 80): http://myhost.example.com/ to https://myhost.example.com:5003/,
+      except Let's Encrypt's checks
+  a certificate for myhost.example.com from Let's Encrypt (certbot), which renews itself
+  Let's Encrypt checks http://myhost.example.com/ from the internet, so the router must
+  forward its port 80 to port 80 of this machine, now and at each renewal
+Do it? [y/N]:
+```
+
+The router forwards two ports to the machine:
+
+- **Port 80 to port 80.** Let's Encrypt checks the name over port 80 only, for the first
+  certificate and for each renewal, which `certbot.timer` does on its own. No other port will
+  do. (Let's Encrypt can check over DNS instead, but this script doesn't, and the shared
+  domains of FreeDNS, such as crabdance.com, don't allow it.)
+- **A port to port 443**: 443 itself, or another one, given with `--https-port`. With 5003,
+  the apps are at `https://myhost.example.com:5003/`, and http for the name redirects there,
+  also through any other port that the router forwards to port 80.
+
+What it changes on the machine:
+
+- It installs Apache and certbot with apt when they are missing, and turns on the Apache
+  modules it needs (proxy, proxy_http, headers, rewrite, ssl). Apache must be 2.4.47 or later,
+  for Shiny's websockets.
+- It writes a site of its own, `shiny-server-https`. Other sites for the same name would
+  clash, so it turns them off (`a2dissite`), without deleting them. Running it again writes the
+  site again when it differs, so changes made to it by hand are lost.
+- Only http for the name is redirected: the machine's address on the local network or a
+  tailnet is left as it was. Shiny Server itself still answers on its own port (3838), without
+  https, so the router should not forward that one.
+- certbot gets the certificate without an email address: renewals are automatic, and Let's
+  Encrypt no longer sends mail about certificates that expire. Until there is a certificate,
+  http for the name still goes to Shiny Server, so a failed certificate breaks nothing: the
+  script says what to check, and running it again tries again. Let's Encrypt allows 5 failed
+  checks an hour for a name.
+
+At the end it checks, on the machine, that https gives the same answer as Shiny Server itself,
+with a certificate that curl trusts, and shows until when the certificate is valid. Running it
+again with nothing to do checks the same. To go back to http only: `sudo a2dissite
+shiny-server-https`, `sudo a2ensite` the sites it turned off, then `sudo systemctl reload
+apache2`; `sudo certbot delete --cert-name myhost.example.com` deletes the certificate. sudo
+asks for the password on the machine (over ssh too, in the same terminal). The exit code is 1
+if there is no certificate, or https does not work at the end.
 
 ## sites_check.sh
 
@@ -1315,7 +1390,7 @@ What is different on Windows:
 - Switches are written the PowerShell way: `-NoFetch`, `-Check`, `-DryRun`, `-Strict`,
   `-AsCran`, `-Manual`, `-NoExamples`, `-To`, `-Skip`, `-Only`, `-List`, `-Size`, `-History`, `-Yes`, `-Time`, `-ReadOnly`,
   `-Key`, `-Parallel`, `-Clean`, `-Accept`, `-NoApps`, `-Problems`, `-NoTest`,
-  `-Root` for `r_manifest_update_all.ps1` and `r_shiny_deploy_all.ps1` (or `$env:ROOT`), and `-Site` for
+  `-Name` and `-HttpsPort` for `shiny_server_https.ps1`, `-Root` for `r_manifest_update_all.ps1` and `r_shiny_deploy_all.ps1` (or `$env:ROOT`), and `-Site` for
   `sites_check.ps1` (or `$env:SITE`).
 - The logs and working copies that the bash scripts keep in `~/.cache` go to
   `%LOCALAPPDATA%` (e.g. `%LOCALAPPDATA%\r_cmd_check_all`).
@@ -1366,11 +1441,12 @@ What is different on Windows:
 - `r_install_dependencies.ps1` has no system packages to install, as R packages for Windows come
   ready built; only a package with C/C++ code needs
   [Rtools](https://cran.r-project.org/bin/windows/Rtools/) to be installed from source.
-- `shiny_server_install.ps1` installs only on another machine, over ssh, as Shiny Server runs on
-  Linux: it sends `shiny_server_install.sh` there and runs it, so it does the same, with the same
-  questions. Put the machine in quotes when it has spaces
+- `shiny_server_install.ps1` and `shiny_server_https.ps1` set up only another machine, over
+  ssh, as Shiny Server runs on Linux: each sends its `.sh` there and runs it, so it does the
+  same, with the same questions. Put the machine in quotes when it has spaces
   (`shiny_server_install.ps1 'dimitrios@myhost.example.com -p 5000'`), or PowerShell takes `-p`
-  for an option of its own.
+  for an option of its own. `shiny_server_https.ps1` takes `-Name` and `-HttpsPort`
+  (`shiny_server_https.ps1 -Name myhost.example.com -HttpsPort 5003 'dimitrios@myhost.example.com -p 5000'`).
 - `r_shiny_deploy_all.ps1` uses the `ssh`, `scp` and `tar` of Windows, and sends the same
   `lib/shiny_deploy_server.sh` to the machine. Put the machine in quotes when it has spaces
   (`r_shiny_deploy_all.ps1 'dimitrios@myhost.example.com -p 5000'`); the apps are `-Only

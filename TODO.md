@@ -5,7 +5,7 @@
 - No GitHub Actions workflow checks the scripts. ShellCheck for the `.sh` files and
   PSScriptAnalyzer for the `.ps1` files would catch mistakes before they reach the machines.
   Neither is installed on the Windows PC or the Mint machines, so `shiny_server_install.sh`
-  was only checked with `bash -n`.
+  and `shiny_server_https.sh` were only checked with `bash -n`.
 
 ## File names
 
@@ -19,10 +19,11 @@
   `monitor/hw_watch.sh`, `monitor/hw_watch_pi.sh`, `r/r_article_caches_stale_all.sh`,
   `r/r_cmd_check_all.sh`, `r/r_install_all.sh`, `r/r_install_dependencies.sh`,
   `r/r_manifest_update_all.sh` and `r/r_prepare_all.sh`. Most of them lost the bit in the
-  rename commit 114217d. `setup/shiny_server_install.sh` went in as 100644 too (fd41869,
-  from GitHub Desktop); its +x is staged again. So did `r/r_shiny_deploy_all.sh` (f0c857f);
-  its +x is staged too. Fix with `git add --chmod=+x` and commit from PowerShell, not
-  GitHub Desktop, which drops the mode.
+  rename commit 114217d. `setup/shiny_server_install.sh` and `r/r_shiny_deploy_all.sh` went
+  in as 100644 too (fd41869, f0c857f), and the commit b3b2263, from GitHub Desktop, dropped
+  their staged +x again. +x is staged once more for `setup/shiny_server_install.sh` and the
+  new `setup/shiny_server_https.sh`. Fix with `git add --chmod=+x` and commit from
+  PowerShell, not GitHub Desktop, which drops the mode.
 
 ## shiny_server_install
 
@@ -33,6 +34,22 @@
   Ubuntu's 1.5.20 package. Check afterwards that gigabyte's `shiny-server.conf` (its
   `site_dir` is `/opt/shiny-server/samples/sample-apps`, left over from an earlier Posit
   install) and the apps are still there.
+
+## shiny_server_https
+
+- Only `--check` has run (both versions, on gigabyte and the Pi 5, 2026-12-13). The Apache
+  site it writes was tried in a throwaway Apache on gigabyte, on ports 18080 and 18443, in
+  front of the real Shiny Server: the redirect, Let's Encrypt's check files, https and
+  websockets work, and the tailnet address still reaches Shiny Server. Not run for real yet,
+  so no certificate has been requested.
+- gigabyte (`--name pip0.crabdance.com --https-port 5003`, machine
+  `dimitrios@pip0.crabdance.com -p 5000`): the router forwards 5003 to 443 and 5004 to 80,
+  but not port 80 itself, which Let's Encrypt needs. Add that forward first. sudo asks for a
+  password there, so run it from a terminal.
+- After the run on gigabyte: the old site `shiny` (`<VirtualHost *:80 *:5003>`) is turned
+  off, so `http://<gigabyte>:5003/` on the local network stops going to Shiny Server. The
+  `Listen 5003` in `/etc/apache2/ports.conf` was only for that site: remove it if nothing
+  else uses it.
 
 ## r_shiny_deploy_all
 
