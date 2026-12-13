@@ -7,7 +7,8 @@ The git scripts work on `~/GitHub` by default; if that folder does not exist, th
 script for Windows (`.ps1`); see [Windows](#windows).
 
 The scripts that are run once, to set up a computer or to leave it, are in [`setup/`](setup):
-`machine_new.sh`, `machine_leave.sh`, `ssh_setup_keys.sh` and `path_add.sh`. The scripts for
+`machine_new.sh`, `machine_leave.sh`, `ssh_setup_keys.sh`, `path_add.sh` and
+`shiny_server_install.sh`. The scripts for
 git repositories (`git_*.sh`) are in [`git/`](git), those for R packages and Shiny apps
 (`r_*.sh`) in [`r/`](r), and those that watch the machine (`hw_traffic.sh`, `hw_watch.sh`,
 `hw_watch_pi.sh`, `speed_disk.sh`, `speed_lan.sh`, `lan_devices.sh`) in [`monitor/`](monitor); the rest stay in this folder. A new script in `git/`
@@ -490,7 +491,9 @@ version.
   that the R packages of your repositories need, and shiny, rmarkdown, rJava,
   SparseM and rgl for all users
 - **RStudio**; **Shiny Server** and **RStudio Server**
-  (<http://localhost:3838>, <http://localhost:8787>)
+  (<http://localhost:3838>, <http://localhost:8787>);
+  [`shiny_server_install.sh`](#shiny_server_installsh) installs Shiny Server alone, also on a
+  Raspberry Pi
 - **LaTeX** (TeX Live with Greek, TeXmaker); **Docker**
 - **Apps**: calibre, VLC, GIMP, Inkscape, Audacity, LyX, pdfarranger,
   VirtualBox with its Extension Pack (free only for personal and educational
@@ -915,6 +918,67 @@ the exit code is 1 if any step failed. The logs of install and tarball are in
 (`r_install_dependencies.sh`), stale article caches (`r_article_caches_stale_all.sh --clean`, before
 `pkgdown`), committing and pushing (`git_push_checked_all.sh` pushes once R CMD check passes).
 
+## shiny_server_install.sh
+
+```bash
+setup/shiny_server_install.sh                            # this computer
+setup/shiny_server_install.sh pi@192.168.2.17            # another machine, over ssh
+setup/shiny_server_install.sh dimitrios@myhost.example.com -p 5000
+setup/shiny_server_install.sh --check pi@192.168.2.17    # only shows what it would install
+setup/shiny_server_install.sh --yes pi@192.168.2.17      # installs without asking first
+```
+
+Installs Shiny Server, with R and the R packages shiny and rmarkdown, on a Linux machine with
+apt: Linux Mint, Ubuntu, Debian or Raspberry Pi OS. Without a machine, it installs on this
+computer. With a machine, written as after `ssh` (a line of `~/.ssh/machines.txt` works, and so
+does `user@host:port`), it sends itself there over ssh and runs there, so that machine needs no
+copy of it. The options come before the machine. It first shows what the machine has and what
+it would install, and asks before installing:
+
+```text
+raspberrypi5: Debian GNU/Linux 13 (trixie), arm64, 8058 MB of RAM, 864G free on /
+  R             not installed
+  shiny         not installed (for all users)
+  rmarkdown     not installed (for all users)
+  pandoc        not installed
+  Shiny Server  not installed
+To install:
+  from apt (531 packages, with what they need):
+    r-base             4.5.0-3
+    r-cran-shiny       1.10.0+dfsg-2
+    r-cran-rmarkdown   2.29+dfsg-1
+    pandoc             3.1.11.1+ds-2
+    shiny-server       1.5.20.1002-4
+  (Posit makes Shiny Server for PCs only; this is the one of the apt repositories, which
+  apt updates with the rest of the system)
+Install? [y/N]:
+```
+
+Where it comes from:
+
+- **On a PC** (amd64): Shiny Server is Posit's newest version, as in `machine_new.sh`. shiny
+  and rmarkdown are installed for all users, ready built from Posit's package manager when it
+  has them for that release.
+- **On a Raspberry Pi** (arm64, armhf): Posit makes Shiny Server for PCs only, but Debian
+  has its own package, built for the Pi too. Shiny Server, R, shiny and rmarkdown then all
+  come ready built from apt, so nothing is compiled. Debian 12 and later have it (Raspberry
+  Pi OS bookworm and trixie), and so do Ubuntu 24.04 and later. Debian's Shiny Server is an
+  older version (1.5.20), which apt updates with the rest of the system.
+
+apt leaves out the packages these only recommend: Debian's R packages recommend hundreds of
+others, which would make 1368 packages instead of 531 on a Pi. Shiny Server starts at once and
+with the computer, at `http://<machine>:3838/`; each app is a folder in `/srv/shiny-server` with
+its `app.R`. The apps run as the user `shiny`, which sees only the R packages installed for all
+users, not those in your own library: on a Pi, add more with `sudo apt install r-cran-<name>`.
+On a machine with 1 GB of RAM or less, it warns that each open app runs its own R, of about
+100 MB.
+
+Running it again updates Shiny Server when there is a newer version. On a PC that has Ubuntu's
+older package, Posit's takes its place, and the apps in `/srv/shiny-server` and the settings in
+`/etc/shiny-server` stay. sudo asks for the password on the machine (over ssh too, in the same
+terminal). The exit code is 1 if Shiny Server cannot be installed there (on an older system,
+such as Debian 10) or does not run at the end.
+
 ## sites_check.sh
 
 ```bash
@@ -1239,6 +1303,11 @@ What is different on Windows:
 - `r_install_dependencies.ps1` has no system packages to install, as R packages for Windows come
   ready built; only a package with C/C++ code needs
   [Rtools](https://cran.r-project.org/bin/windows/Rtools/) to be installed from source.
+- `shiny_server_install.ps1` installs only on another machine, over ssh, as Shiny Server runs on
+  Linux: it sends `shiny_server_install.sh` there and runs it, so it does the same, with the same
+  questions. Put the machine in quotes when it has spaces
+  (`shiny_server_install.ps1 'dimitrios@myhost.example.com -p 5000'`), or PowerShell takes `-p`
+  for an option of its own.
 - `sites_check.ps1` installs the R packages it needs into your R library, and opens the apps
   in Microsoft Edge when Chrome is not installed.
 - `speed_disk.ps1` names the drives by the numbers `Get-Disk` shows (`speed_disk.ps1 0 1`).
