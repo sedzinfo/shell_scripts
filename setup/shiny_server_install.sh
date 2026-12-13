@@ -293,7 +293,12 @@ if [ $yes -eq 0 ]; then
 fi
 
 # Installing
-sudo -v || exit 1
+# sudo asks for the password here, once, where it needs one. Not sudo -v: that asks for it
+# also where sudo runs commands without one (pi on Raspberry Pi OS), unless every rule of the
+# user says NOPASSWD
+if ! sudo true; then
+  echo "${red}sudo did not run, so nothing was installed${reset}"; exit 1
+fi
 # sudo forgets the password after 15 minutes; this keeps it while the script runs
 while kill -0 $$ 2> /dev/null; do sudo -n -v; sleep 60; done > /dev/null 2>&1 &
 keep_sudo=$!
