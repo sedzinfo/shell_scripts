@@ -40,6 +40,76 @@ When a program a script needs is missing (`lm-sensors`, `alsa-utils`, `pciutils`
 stops, since it cannot work without `curl` and `jq`). Graphics drivers such as
 NVIDIA's are never offered.
 
+## Which script does what
+
+One row per script. On Linux, run `name.sh`; on Windows, `name.ps1` where the last column
+says yes ("over ssh": the `.ps1` runs the `.sh` on a Linux machine). Each name links to its
+section below, which shows how to use it. Every bash script also explains itself with
+`--help`.
+
+**[`git/`](git): every git repository in `~/GitHub` at once**
+
+| Script | What it does | Windows |
+|---|---|---|
+| [`git_status_all`](#git_status_allsh) | What is not on GitHub yet, one line per repository | yes |
+| [`git_pull_all`](#git_pull_allsh) | Pulls every repository (fast-forward only) | yes |
+| [`git_push_checked_all`](#git_push_checked_allsh) | Pushes every repository, once R CMD check passes for the R packages its commits change | yes |
+| [`git_clone_all`](#git_clone_allsh) | Clones the repositories of a GitHub user that are not here yet | yes |
+| [`git_actions_all`](#git_actions_allsh) | The latest GitHub Actions run of every workflow of every repository, problems first | yes |
+| [`git_large_files_all`](#git_large_files_allsh) | Finds the files that GitHub would refuse or warn about, and the files for Git LFS | yes |
+| [`git_lfs_prune_all`](#git_lfs_prune_allsh) | Frees the disk space of old Git LFS versions | yes |
+
+**[`r/`](r): R packages and Shiny apps**
+
+| Script | What it does | Windows |
+|---|---|---|
+| [`r_prepare_all`](#r_prepare_allsh) | Makes every R package ready to push, step by step: help pages, install, R CMD check, website, manifests, PDF manual and tarball | yes |
+| [`r_document_all`](#r_document_allsh) | Updates the help pages and NAMESPACE from roxygen, as `devtools::document()` does | yes |
+| [`r_install_all`](#r_install_allsh) | Installs every R package from its folder, as `devtools::install()` does | yes |
+| [`r_cmd_check_all`](#r_cmd_check_allsh) | Runs R CMD check on every package and lists the errors, warnings and notes | yes |
+| [`r_pkgdown_all`](#r_pkgdown_allsh) | Builds the pkgdown website of every package | yes |
+| [`r_manifest_update_all`](#r_manifest_update_allsh) | Regenerates the `manifest.json` of the Shiny apps, which Posit Connect Cloud deploys from | yes |
+| [`r_pdf_all`](#r_pdf_allsh) | Makes the PDF reference manual of every package | yes |
+| [`r_pkgdown_stale_all`](#r_pkgdown_stale_allsh) | Lists the pkgdown websites that are older than what they show | yes |
+| [`r_article_caches_stale_all`](#r_article_caches_stale_allsh) | Finds the knitr caches of articles that are older than the functions they use | yes |
+| [`r_manifest_check_all`](#r_manifest_check_allsh) | Checks that each app's `manifest.json` lists every file it needs, and only files on GitHub | yes |
+| [`r_actions_all`](#r_actions_allsh) | Did the latest GitHub Actions build and check of every R package pass? | yes |
+| [`r_install_dependencies`](#r_install_dependenciessh) | Installs what the R code of one repository needs: system packages, then R packages | yes |
+| [`r_install_dependencies_all`](#r_install_dependencies_allsh) | Installs what all the R packages and Shiny apps need, for all users, here or on another machine | yes |
+| [`r_shiny_deploy_all`](#r_shiny_deploy_allsh) | Copies the Shiny apps to a machine with Shiny Server, over ssh | yes |
+
+**[`monitor/`](monitor): this machine and the network**
+
+| Script | What it does | Windows |
+|---|---|---|
+| [`hw_watch`](#hw_watchsh) | Live view of the RAM, CPU, GPUs, temperatures and fans; a tone when RAM runs low | yes |
+| [`hw_watch_pi`](#hw_watch_pish) | The same on a Raspberry Pi, with the power supply and throttling | no |
+| [`hw_traffic`](#hw_trafficsh) | Live graphs of what each network adapter sends and receives | no |
+| [`speed_disk`](#speed_disksh) | Reading and writing speed of every drive, as CrystalDiskMark measures it | yes |
+| [`speed_lan`](#speed_lansh) | Network speed to another machine, with iperf3 | yes |
+| [`lan_devices`](#lan_devicessh) | The devices on the local network: address, maker and name | yes |
+
+**[`setup/`](setup): run once, with their path**
+
+| Script | What it does | Windows |
+|---|---|---|
+| [`machine_new`](#machine_newsh) | Sets up a new Linux Mint computer with the programs of the old one | no |
+| [`machine_leave`](#machine_leavesh) | Before handing back a computer: checks that all is on GitHub, then removes your repositories and logins | yes |
+| [`path_add`](#path_addsh) | Puts this folder, `git/`, `r/` and `monitor/` on the PATH | yes |
+| [`ssh_setup_keys`](#ssh_setup_keyssh) | Logins without a password to every machine of `~/.ssh/machines.txt` | yes |
+| [`shiny_server_install`](#shiny_server_installsh) | Installs Shiny Server with R, here or on another machine (a Raspberry Pi too) | over ssh |
+| [`shiny_server_https`](#shiny_server_httpssh) | Puts Apache with https (Let's Encrypt) in front of Shiny Server | over ssh |
+
+**This folder**
+
+| Script | What it does | Windows |
+|---|---|---|
+| [`sites_check`](#sites_checksh) | Checks that the websites, all their pages and their Shiny apps are live and work | yes |
+| [`ssh_run_all`](#ssh_run_allsh) | Runs a command on every machine of `~/.ssh/machines.txt` | yes |
+| [`history_dedup`](#history_dedupsh) | Removes the duplicate commands from the bash history | no |
+| [`tmux_update_plugins`](#tmux_update_pluginssh) | Updates the tmux plugins without touching your settings | no |
+| [`document`](document.sh) | Prints the page size of a PDF, in points, inches, millimeters and centimeters | no |
+
 ## git_actions_all.sh
 
 ```bash
