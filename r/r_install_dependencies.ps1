@@ -27,7 +27,8 @@ if ($args.Count -gt 0) { Write-Host "Unknown argument: $($args[0]) (help: r_inst
 $Repo = $Repo.Trim().Trim('"') -replace '^~', $HOME
 while (-not (Test-Path -LiteralPath $Repo -PathType Container)) {
   Write-Host "Folder not found: $Repo"
-  $Repo = Read-Host 'Repository (empty to quit)'
+  # with -NonInteractive Read-Host fails: that quits too, instead of asking forever
+  try { $Repo = Read-Host 'Repository (empty to quit)' } catch { exit 1 }
   if (-not $Repo) { exit 1 }
   $Repo = $Repo.Trim().Trim('"') -replace '^~', $HOME
 }

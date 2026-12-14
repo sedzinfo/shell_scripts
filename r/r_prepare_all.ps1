@@ -64,7 +64,8 @@ if (-not $Root) {
 # ask for the folder until one that exists is given (~ works, and the quotes of "Copy as path")
 while (-not (Test-Path -LiteralPath $Root -PathType Container)) {
   Write-Host "Folder not found: $Root"
-  $Root = Read-Host 'Folder with the repositories (empty to quit)'
+  # with -NonInteractive Read-Host fails: that quits too, instead of asking forever
+  try { $Root = Read-Host 'Folder with the repositories (empty to quit)' } catch { exit 1 }
   if (-not $Root) { exit 1 }
   $Root = $Root.Trim().Trim('"') -replace '^~', $HOME
 }

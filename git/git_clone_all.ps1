@@ -55,7 +55,8 @@ if (-not $Folder) {
 # ask for the folder until one that exists is given (~ works, and the quotes of "Copy as path")
 while (-not (Test-Path -LiteralPath $Folder -PathType Container)) {
   Write-Host "Folder not found: $Folder"
-  $Folder = Read-Host 'Folder to clone into (empty to quit)'
+  # with -NonInteractive Read-Host fails: that quits too, instead of asking forever
+  try { $Folder = Read-Host 'Folder to clone into (empty to quit)' } catch { exit 1 }
   if (-not $Folder) { exit 1 }
   $Folder = $Folder.Trim().Trim('"') -replace '^~', $HOME
 }
