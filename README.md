@@ -2,7 +2,7 @@
 
 Small bash scripts: looking after many git repositories at once, and keeping an eye on the machine and on the websites and their apps.
 The git scripts work on `~/GitHub` by default; if that folder does not exist, they ask for one
-(Tab completes paths, `~` works, an empty answer quits). Each one except `hw_watch_pi.sh`, `hw_traffic.sh`,
+(Tab completes paths, `~` works, an empty answer quits). Each one except `document.sh`, `hw_traffic.sh`,
 `machine_new.sh`, `tmux_update_plugins.sh` and `history_dedup.sh` also comes as a PowerShell
 script for Windows (`.ps1`); see [Windows](#windows).
 
@@ -11,7 +11,7 @@ The scripts that are run once, to set up a computer or to leave it, are in [`set
 `shiny_server_install.sh` and `shiny_server_https.sh`. The scripts for
 git repositories (`git_*.sh`) are in [`git/`](git), those for R packages and Shiny apps
 (`r_*.sh`) in [`r/`](r), and those that watch the machine (`hw_traffic.sh`, `hw_watch.sh`,
-`hw_watch_pi.sh`, `speed_disk.sh`, `speed_lan.sh`, `lan_devices.sh`) in [`monitor/`](monitor); the rest stay in this folder. A new script in `git/`
+`speed_disk.sh`, `speed_lan.sh`, `lan_devices.sh`) in [`monitor/`](monitor); the rest stay in this folder. A new script in `git/`
 starts with `git_` and one in `r/` with `r_`: all these folders are on the PATH together, so
 two scripts with the same name would clash, and the shell would silently run the first one
 it finds. `path_add.sh` puts this folder, `git/`, `r/` and `monitor/` on the PATH, so that
@@ -83,8 +83,7 @@ section below, which shows how to use it. Every script also explains itself:
 
 | Script | What it does | Windows |
 |---|---|---|
-| [`hw_watch`](#hw_watchsh) | Live view of the RAM, CPU, GPUs, temperatures and fans; a tone when RAM runs low | yes |
-| [`hw_watch_pi`](#hw_watch_pish) | The same on a Raspberry Pi, with the power supply and throttling | no |
+| [`hw_watch`](#hw_watchsh) | Live view of the RAM, CPU, GPUs, temperatures and fans; a tone when RAM runs low. On a Raspberry Pi also the power supply and throttling | yes |
 | [`hw_traffic`](#hw_trafficsh) | Live graphs of what each network adapter sends and receives | no |
 | [`speed_disk`](#speed_disksh) | Reading and writing speed of every drive, as CrystalDiskMark measures it | yes |
 | [`speed_lan`](#speed_lansh) | Network speed to another machine, with iperf3 | yes |
@@ -452,7 +451,7 @@ adapter. When `speedometer` is missing, it offers to install it
 hw_watch.sh     # Ctrl+C to quit
 ```
 
-Every 5 seconds (updating in place, without flashing) shows the available RAM (MB), the CPU speed, the Intel graphics
+Every 5 seconds (updating in place, without flashing) shows the available and the total RAM (MB), the CPU speed, the Intel graphics
 (speed and how busy they are), the NVIDIA GPU temperature (only
 on machines with an NVIDIA card), all temperatures and the fan speeds. When less
 than 3000 MB of RAM is available it plays a tone with `speaker-test`.
@@ -473,18 +472,14 @@ It fits the screen to the terminal, also a small tmux pane:
 - a line wider than the terminal is cut, and when the screen is taller than the terminal
   it shows what fits and how many lines are left out, so that the top never scrolls away.
 
-## hw_watch_pi.sh
-
-```bash
-hw_watch_pi.sh  # Ctrl+C to quit
-```
-
-`hw_watch.sh` for a Raspberry Pi, in the same layout:
+On a Raspberry Pi it shows what a Pi has instead, in the same layout, and so it does on
+other boards whose device tree names them (in `/proc/device-tree/model`), such as the ASUS
+Tinker Board:
 
 - available RAM (it beeps below 10% of the RAM, as a Pi has 1 to 16 GB; the
   terminal bell too, since a Pi often has no speakers)
 - CPU speed, cores and model; GPU (VideoCore) speed and memory
-- the chip temperature (it slows down at 80°C, stops at 85°C), on a Pi 5 the
+- the chip temperature (it slows down at 80°C, and more at 85°C), on a Pi 4 or 5 the
   power chip too, the core voltage
 - **Power**: OK, or what is wrong now (under-voltage, speed capped, throttled,
   temperature limit) and what has happened since the Pi started. Under-voltage
@@ -492,7 +487,9 @@ hw_watch_pi.sh  # Ctrl+C to quit
 - the fan speed (the official Pi 5 fan, or any fan the kernel knows)
 
 The Pi lines need `vcgencmd` (on Raspberry Pi OS; the user must be in the
-`video` group). Without it the script still shows RAM, CPU, temperatures and fans.
+`video` group). Without it the script still shows RAM, CPU, temperatures and fans. A board
+needs no `lm-sensors`, and on a board that is not a Pi the temperatures come without the
+limits of a Pi.
 
 ## lan_devices.sh
 
@@ -1564,7 +1561,6 @@ What is different on Windows:
   fan speeds; while [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor)
   runs (as administrator), it shows all of its temperatures and fans instead, as `lm-sensors`
   does on Linux. Below 3000 MB of available RAM it beeps.
-- `hw_watch_pi.sh` has no Windows version: it reads what only a Raspberry Pi has.
 - `lan_devices.ps1` has no arp-scan: it pings every address of the network at once and then
   reads the MACs from the ARP table of Windows (`Get-NetNeighbor`), so a device that does not
   answer pings is there too when Windows knows its MAC. The makers come from the list of the

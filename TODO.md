@@ -14,30 +14,40 @@
 
 ## Fewer scripts
 
-- There are 39 scripts, and it is hard to tell them apart (2026-12-13). The README's table
+- There are 38 scripts, and it is hard to tell them apart (2026-12-13). The README's table
   "Which script does what" lists them, and each one answers `--help` (`-?` on Windows).
   Decide whether these become options of another script, which would leave 36:
   - `r_manifest_check_all` as `r_manifest_update_all --check`, the way `--check` means
     "only shows what it would do" in the other scripts.
   - `r_pkgdown_stale_all` as `r_pkgdown_all --stale`, which would build only the sites
     that are out of date.
-  - `hw_watch_pi` as `hw_watch`, which could tell by itself that it runs on a Raspberry Pi.
 - `git_actions_all` and `r_actions_all` both read GitHub Actions: the first lists every
   workflow of every repository, the second only the build and check of each R package.
 
 ## Executable bit
 
-- These scripts are committed as 100644, so they don't run by name on Linux:
-  `document.sh`, `git/git_push_checked_all.sh`, `monitor/hw_traffic.sh`,
-  `monitor/hw_watch.sh`, `monitor/hw_watch_pi.sh`, `r/r_article_caches_stale_all.sh`,
+- These 15 scripts are committed as 100644, so they don't run by name on Linux:
+  `document.sh`, `git/git_push_all.sh`, `git/git_push_checked_all.sh`,
+  `monitor/hw_traffic.sh`, `monitor/hw_watch.sh`, `r/r_article_caches_stale_all.sh`,
   `r/r_cmd_check_all.sh`, `r/r_install_all.sh`, `r/r_install_dependencies.sh`,
-  `r/r_manifest_update_all.sh` and `r/r_prepare_all.sh`. Most of them lost the bit in the
-  rename commit 114217d. The new `setup/shiny_server_install.sh`,
-  `setup/shiny_server_https.sh`, `r/r_shiny_deploy_all.sh`, `r/r_install_dependencies_all.sh`
-  and `git/git_push_all.sh` went in as 100644 too: GitHub Desktop drops a staged +x, as in
-  b3b2263, 7b31953 and the commits of 2026-12-13 up to 282726b. +x is staged again for these
-  five (only the mode, nothing else). Fix with `git add --chmod=+x` and commit from
-  PowerShell (`git commit -m "Make the scripts executable"`), not GitHub Desktop.
+  `r/r_install_dependencies_all.sh`, `r/r_manifest_update_all.sh`, `r/r_prepare_all.sh`,
+  `r/r_shiny_deploy_all.sh`, `setup/shiny_server_https.sh` and
+  `setup/shiny_server_install.sh`. The older ones lost the bit in the rename commit 114217d,
+  and the new ones went in without it: GitHub Desktop drops a staged +x on a new or renamed
+  file (b3b2263, 7b31953, the commits of 2026-12-13 and 15bfd0d), but keeps the 100755 of a
+  file that HEAD already has. +x is staged for all 15 (2026-12-14, only the mode, not the
+  content). Commit it once from PowerShell, not GitHub Desktop:
+  `git commit -m "Make the scripts executable"`.
+
+## hw_watch
+
+- On a PC the low-RAM tone is 20,000 Hz, as in the first version of the script, which most
+  adults can't hear. On a board, and in `hw_watch.ps1`, it is 1,000 Hz.
+- On a board it shows only the temperatures that the kernel keeps for the chip (its thermal
+  zones). The Pi 5 (192.168.2.17) also has those of its NVMe drive and of its RP1 chip, in
+  `/sys/class/hwmon` (`nvme`, `rp1_adc`), which it leaves out. On a board that is not a
+  Pi, the kernel also has the limits of the chip, in the `trip_point_*` files of the zone:
+  the Tinker Board slows down at 70°C and 80°C and shuts down at 115°C.
 
 ## shiny_server_install
 

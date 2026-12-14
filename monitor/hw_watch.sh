@@ -2,13 +2,23 @@
 # Live view of this machine, refreshed every 5 seconds in place and fitted to the terminal:
 # the available RAM, the CPU speed, the Intel and NVIDIA graphics, and all temperatures and
 # fans (from lm-sensors). Below 3000 MB of available RAM it plays a tone (speaker-test).
-# hw_watch_pi.sh does the same on a Raspberry Pi.
+# On a Raspberry Pi, and on other boards whose device tree names them (such as the ASUS
+# Tinker Board), it shows the lines of a Pi instead: the CPU and GPU (VideoCore) speed, the
+# temperatures, the power supply (under-voltage, throttling) and the fan, from vcgencmd when
+# it is there (Raspberry Pi OS) and otherwise from /sys; there it beeps below 10% of the RAM.
 #   hw_watch.sh     Ctrl+C to quit
 
 # the functions that several scripts share
 # shellcheck source-path=SCRIPTDIR
 . "$(dirname "${BASH_SOURCE[0]}")/../lib/helpers.sh" || exit 1
 case "${1:-}" in -h|--help) sed -n '2,/^$/{s/^# \{0,1\}//;p}' "$0"; exit 0 ;; esac
+
+# a Raspberry Pi, or another board whose device tree names its model (Raspberry Pi 5 Model B
+# Rev 1.0, ASUS Tinker Board (S)): it gets the lines of a Pi, from vcgencmd and /sys, as
+# lm-sensors finds little or nothing there
+model=$([ -r /proc/device-tree/model ] && tr -d '\0' < /proc/device-tree/model)
+board=""
+[ -n "$model" ] && board=1
 
 # the temperature or fan lines of sensors in three aligned columns: name, reading, limits
 # (a reading's second line of limits joins its first). Each reading is named by its chip
@@ -160,9 +170,91 @@ intel_busy() {
 	idle_before=$idle_now; time_before=$time_now
 }
 
-check_packages 'sensors:lm-sensors:temperatures and fans' \
-	'speaker-test:alsa-utils:low-RAM alarm' \
-	'lspci:pciutils:the name of the GPU'
+# on a board: vcgencmd, only if it is installed and allowed (the user must be in the video
+# group), as on Raspberry Pi OS
+vc=""
+if [ -n "$board" ] && command -v vcgencmd > /dev/null && vcgencmd version > /dev/null 2>&1; then
+	vc=vcgencmd
+fi
+cores=$(nproc)
+# the limits of the chip of a Raspberry Pi, which its firmware keeps (other boards show none)
+pi_limits=""
+[[ "$model" == "Raspberry Pi"* ]] && pi_limits="slows down at 80°C, hard limit 85°C"
+# the power chip of a Pi 4 or 5, which vcgencmd measures as pmic. The firmware of older Pis
+# answers any name with the temperature of the chip, which that line would only repeat
+pmic_known=""
+if [ -n "$vc" ]; then
+	case "$($vc measure_temp no_such_sensor 2> /dev/null)" in
+		temp=*) ;;
+		*) pmic_known=1 ;;
+	esac
+fi
+
+# one line in three aligned columns: name, reading, details
+row() { printf "%-15s %10s   %s\n" "$1" "$2" "$3"; }
+
+# a clock of vcgencmd in MHz: clock arm, clock core
+clock() { $vc measure_clock "$1" 2> /dev/null | awk -F= '{printf "%d", $2 / 1000000}'; }
+
+# what vcgencmd get_throttled means, in words; the first 4 bits are "now",
+# the same 4 bits 16 places higher are "has happened since the Pi started"
+power_status() {
+	local value now=() before=()
+	value=$($vc get_throttled 2> /dev/null | cut -d= -f2)
+	[ -z "$value" ] && return
+	value=$((value))
+	(( value & 0x1 ))     && now+=("UNDER-VOLTAGE")
+	(( value & 0x2 ))     && now+=("speed capped")
+	(( value & 0x4 ))     && now+=("throttled")
+	(( value & 0x8 ))     && now+=("temperature limit")
+	(( value & 0x10000 )) && before+=("under-voltage")
+	(( value & 0x20000 )) && before+=("speed capped")
+	(( value & 0x40000 )) && before+=("throttled")
+	(( value & 0x80000 )) && before+=("temperature limit")
+	if [ ${#now[@]} -eq 0 ]; then
+		row "Power" "OK" ""
+	else
+		row "Power" "PROBLEM" "now: $(IFS=,; echo "${now[*]}" | sed 's/,/, /g')"
+	fi
+	[ ${#before[@]} -gt 0 ] && row "" "" "since start: $(IFS=,; echo "${before[*]}" | sed 's/,/, /g')"
+}
+
+# the temperatures of a board: those the kernel keeps for its chip (CPU and GPU are one chip
+# on a Pi), and with vcgencmd the power chip, the core voltage and the power supply
+board_temperatures() {
+	local zone pmic
+	for zone in /sys/class/thermal/thermal_zone*; do
+		[ -r "$zone/temp" ] || continue
+		row "$(cat "$zone/type")" "$(awk '{printf "+%.1f°C", $1 / 1000}' "$zone/temp")" "$pi_limits"
+	done
+	if [ -n "$vc" ]; then
+		if [ -n "$pmic_known" ]; then
+			pmic=$($vc measure_temp pmic 2> /dev/null | grep -o "[0-9.]*")
+			[ -n "$pmic" ] && row "Power chip" "+${pmic}°C" ""
+		fi
+		row "Core voltage" "$($vc measure_volts core 2> /dev/null | cut -d= -f2)" ""
+		power_status
+	fi
+}
+
+# the fans of a board: the official Pi 5 fan, or any other one the kernel knows about
+board_fans() {
+	local fan fans=0
+	for fan in /sys/class/hwmon/hwmon*/fan*_input; do
+		[ -r "$fan" ] || continue
+		row "$(cat "$(dirname "$fan")/name") $(basename "$fan" _input)" "$(cat "$fan") RPM" ""
+		fans=$((fans + 1))
+	done
+	[ $fans -eq 0 ] && echo "no fan"
+}
+
+if [ -n "$board" ]; then
+	check_packages 'speaker-test:alsa-utils:low-RAM alarm'
+else
+	check_packages 'sensors:lm-sensors:temperatures and fans' \
+		'speaker-test:alsa-utils:low-RAM alarm' \
+		'lspci:pciutils:the name of the GPU'
+fi
 
 # the screen is cleared only once; after that each refresh is written over the
 # previous one, so it does not flash
@@ -175,11 +267,26 @@ tput civis                                  # hide the cursor
 trap 'tput cnorm; echo; exit' INT TERM      # and bring it back on Ctrl+C
 # the most a core can do, in MHz (0 when the kernel does not say)
 cpu_max=$(( $(cat /sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq 2> /dev/null || echo 0) / 1000 ))
+# the RAM, in MB, and how little of it may be available before the tone: 3000 MB, or on a
+# board, which has 1 to 16 GB, a tenth of it
+total=$(free -m | awk '/^Mem:/{print $2}')
+ram_min=3000
+[ -n "$board" ] && ram_min=$(( total / 10 ))
 
 # the speed of the cores now, from the kernel (lscpu no longer shows it): their
-# average and the fastest one, laid out like the GPU lines
+# average and the fastest one, laid out like the GPU lines. On a board: the speed that
+# vcgencmd measures, else that of the first core, with how many cores there are and the model
 cpu_speed() {
 	local mhz
+	if [ -n "$board" ]; then
+		if [ -n "$vc" ]; then
+			mhz=$(clock arm)
+		else
+			mhz=$(( $(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq 2> /dev/null || echo 0) / 1000 ))
+		fi
+		row "CPU" "$mhz MHz" "max $cpu_max MHz, $cores cores${model:+, $model}"
+		return
+	fi
 	mhz=$(awk -F': *' '/^cpu MHz/ { print int($2) }' /proc/cpuinfo)
 	[ -z "$mhz" ] && mhz=$(cat /sys/devices/system/cpu/cpu*/cpufreq/scaling_cur_freq 2> /dev/null | awk '{ print int($1 / 1000) }')
 	[ -z "$mhz" ] && return
@@ -194,7 +301,6 @@ do
 	#celsius1=$(cat /sys/class/thermal/thermal_zone0/temp | sed 's/.\{3\}$/.&/')
 	#\\t TEMPERATURE : $celsius1 \\n
 	free=$(free -m|awk '/^Mem:/{print $4}')
-	total=$(free -m|awk '{print $2}' | awk 'END{print}')
 	available=$(free -m | awk '/^Mem:/{print $7}')
 	cpu_speed=$(cpu_speed)
 	# only on machines with an NVIDIA card (nvidia-smi installed and working):
@@ -206,8 +312,10 @@ do
 		gpu_status=$(awk -F', ' '{ sub(/^NVIDIA /, "", $5)
 			printf "%-15s %10s   busy %s%%, %s°C, max %s MHz, %s\n", "NVIDIA GPU", $1 " MHz", $2, $3, $4, $5 }' <<< "$nvidia")
 	fi
-	# in UTF-8, as in another locale sensors writes C instead of °C
-	sensors_output=$(LC_ALL=C.UTF-8 sensors 2> /dev/null)
+	# in UTF-8, as in another locale sensors writes C instead of °C (not on a board, whose
+	# lines come from /sys)
+	sensors_output=""
+	[ -z "$board" ] && sensors_output=$(LC_ALL=C.UTF-8 sensors 2> /dev/null)
 	# the size of the terminal, read here, where the input is still the terminal
 	columns=$(tput cols 2> /dev/null)
 	[[ "$columns" =~ ^[0-9]+$ ]] || columns=80
@@ -220,7 +328,7 @@ do
 	# the whole screen is collected first and printed at once
 	screen=$({
 	separator
-	echo "AVAILABLE RAM : $available MB"
+	echo "AVAILABLE RAM : $available MB of $total MB"
 	separator
 	echo "$cpu_speed"
 	separator
@@ -231,12 +339,22 @@ do
 	if [ -n "$gpu_status" ]; then
 		echo "$gpu_status"
 	fi
-	if [ -n "$intel_gpu" ] || [ -n "$gpu_status" ]; then
+	if [ -n "$vc" ]; then
+		gpu_mem=$($vc get_mem gpu 2> /dev/null | cut -d= -f2)
+		row "GPU" "$(clock core) MHz" "VideoCore${gpu_mem:+, memory $gpu_mem}"
+	fi
+	if [ -n "$intel_gpu" ] || [ -n "$gpu_status" ] || [ -n "$vc" ]; then
 		separator
 	fi
-	echo "$cpu_temperature"
-	separator
-	echo "$cpu_fan"
+	if [ -n "$board" ]; then
+		board_temperatures
+		separator
+		board_fans
+	else
+		echo "$cpu_temperature"
+		separator
+		echo "$cpu_fan"
+	fi
 	separator
 	})
 
@@ -254,10 +372,17 @@ do
 	fi
 	tput ed
 
-	if [[ "$available" -lt 3000 ]]
+	if [[ "$available" -lt "$ram_min" ]]
 	then
-		# quietly: what it prints would push the view down
-		speaker-test -t sine -f 20000 -l 1 > /dev/null 2>&1
+		if [ -n "$board" ]; then
+			# a board often has no speakers, so the terminal bell (also works over ssh),
+			# and a tone in case there are
+			printf '\a'
+			timeout 1 speaker-test -t sine -f 1000 > /dev/null 2>&1
+		else
+			# quietly: what it prints would push the view down
+			speaker-test -t sine -f 20000 -l 1 > /dev/null 2>&1
+		fi
 	fi
 	sleep 5
 done
