@@ -1061,7 +1061,8 @@ by step:
 | `tarball` | `<package>_<version>.tar.gz` at the top of the repository, replacing an older one | `R CMD build --resave-data` |
 
 Each step is the script that does it, so it does the same and reports the same. It lists the
-packages and the steps and asks once, first; the steps then run with `--yes`. With package
+packages and the steps and asks once, first; the steps then run with `--yes`, and `manifests`
+also with `--no-push`, so the manifests are written but not committed. With package
 names, only the named apps that already have a `manifest.json` get a new one (a first
 manifest is made with `r_manifest_update_all.sh <app>`). A step that fails does not stop
 the others. At the end, a summary of the steps and the repositories with changes to commit;

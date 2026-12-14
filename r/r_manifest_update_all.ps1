@@ -187,3 +187,6 @@ if ($failed.Count -gt 0) {
   exit 1
 }
 if ($not_pushed.Count -gt 0) { exit 1 }
+# without it the exit code would be that of the last git command (git diff --quiet: 1 when
+# a manifest changed), which a script that runs this one, such as r_prepare_all.ps1, reads
+exit 0

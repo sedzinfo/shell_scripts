@@ -33,11 +33,39 @@
   `r/r_install_dependencies_all.sh`, `r/r_manifest_update_all.sh`, `r/r_prepare_all.sh`,
   `r/r_shiny_deploy_all.sh`, `setup/shiny_server_https.sh` and
   `setup/shiny_server_install.sh`. The older ones lost the bit in the rename commit 114217d,
-  and the new ones went in without it: GitHub Desktop drops a staged +x on a new or renamed
-  file (b3b2263, 7b31953, the commits of 2026-12-13 and 15bfd0d), but keeps the 100755 of a
-  file that HEAD already has. +x is staged for all 15 (2026-12-14, only the mode, not the
-  content). Commit it once from PowerShell, not GitHub Desktop:
-  `git commit -m "Make the scripts executable"`.
+  and the new ones went in without it. GitHub Desktop drops every staged +x when it commits
+  (b3b2263, 7b31953, 15bfd0d, d008b9c and d10ed02 all lost one), but keeps the 100755 of a
+  file that HEAD already has. A staged +x also went missing without a commit (2026-12-14),
+  so stage and commit it in one go, in PowerShell in the repository, while none of the 15
+  has uncommitted changes (tried on a clone: 15 mode changes, no content):
+  `git ls-files '*.sh' ':!lib' | ForEach-Object { git update-index --chmod=+x $_ }; git commit -m "Make the scripts executable"`
+- Since d10ed02, `r_prepare_all.sh` and `git_push_checked_all.sh` run the scripts they need
+  with `bash`. Before, on a Linux clone, `r_prepare_all.sh`'s check and manifests steps
+  failed with "Permission denied", and `git_push_checked_all.sh` stopped with
+  "r_cmd_check_all.sh is needed in the r folder" (tested on gigabyte, 2026-12-14).
+
+## Wording
+
+Found while running every script on 2026-12-14; the results were right.
+
+- "1 repositories": `git_status_all` ("1 repositories need attention", both versions),
+  `git_push_checked_all.sh` ("Nothing to push in 1 repositories") and
+  `git_lfs_prune_all.sh` ("nothing to free in 1 other repositories").
+- `git_push_checked_all.ps1` ends with "Nothing to push in 0 repositories" when every
+  repository had commits to push.
+- `git_pull_all.ps1` prints an empty "--- uncommitted changes:" heading for a diverged
+  repository that has none.
+- `git_status_all` lists `sedzinfo` after `sedzinfo.github.io` and
+  `sedzinfo.r-universe.dev` in bash, and before them in PowerShell.
+- `r_manifest_check_all.sh` needs jq, which its help doesn't say (the other scripts that
+  need it say "Needs curl and jq"). No Linux machine here has jq.
+
+## r_pkgdown_stale_all
+
+- For rghcard and rsnp, whose `docs/` is in `.gitignore` because their pkgdown workflow
+  builds and publishes the site, it compares with the preview built here in `docs/`, not
+  with the site on GitHub. It could say so, or read the latest run of the pkgdown workflow,
+  as `r_actions_all` reads the build and check.
 
 ## hw_watch
 
