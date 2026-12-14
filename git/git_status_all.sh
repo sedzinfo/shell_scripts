@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# One line per git repository in ~/GitHub (or the folder given): what is not yet
-# on GitHub. Nothing is changed; the remote branches are fetched first so the
+# One line per git repository in ~/GitHub (or the folder given): its branch, how many
+# files are uncommitted, what is not yet on GitHub, and the date and time of the newest
+# uncommitted change. Nothing is changed; the remote branches are fetched first so the
 # counts are up to date (add --no-fetch to skip that, e.g. without internet).
 #   git_status_all.sh [folder] [--no-fetch]
 
@@ -28,20 +29,25 @@ repos=()
 for dir in "$root"/*; do [ -e "$dir/.git" ] && repos+=("$dir"); done
 [ $fetch -eq 1 ] && fetch_all "${repos[@]}"
 
+# a note about a repository: its color, then its text
+note() { colors+=("$1"); notes+=("$2"); }
+
+# the columns of each repository, printed once all are known, so that the dates and times
+# line up after the notes, the longest of which sets their width
+names=(); branches=(); numbers=(); texts=(); plains=(); days=(); clocks=()
 for dir in "${repos[@]}"; do
-  name=$(basename "$dir")
   # the branch, also in a repository without commits yet
   branch=$(git -C "$dir" symbolic-ref -q --short HEAD) || branch=HEAD
 
-  notes=()
-  if [ $fetch -eq 1 ]; then
-    fetch_result "$dir"
-    [ "$fetched" -eq 1 ] || notes+=("${yellow}not fetched${reset}")
-  fi
+  colors=(); notes=()
+  # the uncommitted files: their number, "uncommitted" first among the notes, and the date and
+  # time of the file changed last: the files inside new folders too, not deleted files (they
+  # have no date), and the new name of a renamed file. All empty when everything is committed
+  number=""; day=""; clock=""
   changed=$(git -C "$dir" status --porcelain | wc -l)
   if [ "$changed" -gt 0 ]; then
-    # the date of the uncommitted file changed last: the files inside new folders too,
-    # not deleted files (they have no date), and the new name of a renamed file
+    number=$((changed)) # without the spaces that BSD wc puts before the number
+    note "$red" uncommitted
     latest=0
     while IFS= read -r -d '' entry; do
       state=${entry:0:2}
@@ -51,22 +57,24 @@ for dir in "${repos[@]}"; do
       t=$(stat -c %Y "$dir/$path" 2> /dev/null || stat -f %m "$dir/$path" 2> /dev/null) || continue
       [ "$t" -gt "$latest" ] && latest=$t
     done < <(git -C "$dir" status --porcelain -z --untracked-files=all)
-    when=""
     if [ "$latest" -gt 0 ]; then
-      when=$(date -d "@$latest" '+%d/%m/%Y %H:%M' 2> /dev/null || date -r "$latest" '+%d/%m/%Y %H:%M')
-      when=" (latest $when)"
+      stamp=$(date -d "@$latest" '+%d/%m/%Y %H:%M' 2> /dev/null || date -r "$latest" '+%d/%m/%Y %H:%M')
+      day=${stamp% *}; clock=${stamp#* }
     fi
-    notes+=("${red}$changed uncommitted${reset}$when")
+  fi
+  if [ $fetch -eq 1 ]; then
+    fetch_result "$dir"
+    [ "$fetched" -eq 1 ] || note "$yellow" "not fetched"
   fi
   if git -C "$dir" rev-parse --verify -q "@{u}" > /dev/null; then
     ahead=$(git -C "$dir" rev-list --count "@{u}..HEAD")
     behind=$(git -C "$dir" rev-list --count "HEAD..@{u}")
-    [ "$ahead" -gt 0 ] && notes+=("${red}$ahead to push${reset}")
-    [ "$behind" -gt 0 ] && notes+=("${yellow}$behind to pull${reset}")
+    [ "$ahead" -gt 0 ] && note "$red" "$ahead to push"
+    [ "$behind" -gt 0 ] && note "$yellow" "$behind to pull"
   elif [ "$branch" = "HEAD" ]; then
-    notes+=("${yellow}detached HEAD${reset}")
+    note "$yellow" "detached HEAD"
   else
-    notes+=("${yellow}no upstream branch${reset}")
+    note "$yellow" "no upstream branch"
   fi
   # the other branches with commits that are on no branch of GitHub, and the stashes
   others=0
@@ -74,17 +82,47 @@ for dir in "${repos[@]}"; do
     [ "$ref" = "refs/heads/$branch" ] && continue
     [ "$(git -C "$dir" rev-list --count "$ref" --not --remotes)" -gt 0 ] && others=$((others + 1))
   done < <(git -C "$dir" for-each-ref --format='%(refname)' refs/heads)
-  [ $others -eq 1 ] && notes+=("${red}1 other branch not on GitHub${reset}")
-  [ $others -gt 1 ] && notes+=("${red}$others other branches not on GitHub${reset}")
+  [ $others -eq 1 ] && note "$red" "1 other branch not on GitHub"
+  [ $others -gt 1 ] && note "$red" "$others other branches not on GitHub"
   stashes=$(git -C "$dir" stash list | wc -l)
-  [ "$stashes" -gt 0 ] && notes+=("${red}$stashes stashed${reset}")
+  [ "$stashes" -gt 0 ] && note "$red" "$stashes stashed"
 
   if [ ${#notes[@]} -eq 0 ]; then
-    printf '%-32s %-12s %s\n' "$name" "$branch" "${green}clean${reset}"
+    note "$green" clean
   else
     attention=$((attention + 1))
-    printf '%-32s %-12s %s\n' "$name" "$branch" "$(IFS=,; echo "${notes[*]}" | sed 's/,/, /g')"
   fi
+  # the notes joined by commas, in their colors, and without the colors, for their width
+  text=""; plain=""
+  for i in "${!notes[@]}"; do
+    [ "$i" -gt 0 ] && { text+=", "; plain+=", "; }
+    text+="${colors[$i]}${notes[$i]}${reset}"
+    plain+="${notes[$i]}"
+  done
+  names+=("$(basename "$dir")"); branches+=("$branch"); numbers+=("$number")
+  texts+=("$text"); plains+=("$plain"); days+=("$day"); clocks+=("$clock")
+done
+
+# the notes are as wide as the longest of those followed by a date (the others end the line)
+width=0
+for i in "${!names[@]}"; do
+  [ -n "${days[$i]}" ] && [ ${#plains[$i]} -gt $width ] && width=${#plains[$i]}
+done
+# the titles of the columns, in grey; "last change" only when there are dates under it
+if [ ${#names[@]} -gt 0 ]; then
+  if [ $width -gt 0 ]; then
+    printf '%s%-32s %-12s %5s %-*s  %s%s\n' "$grey" repository branch files "$width" status "last change" "$reset"
+  else
+    printf '%s%-32s %-12s %5s %s%s\n' "$grey" repository branch files status "$reset"
+  fi
+fi
+for i in "${!names[@]}"; do
+  # the number right-aligned and red: colored after the padding, which would count the colors
+  printf -v number '%5s' "${numbers[$i]}"
+  [ -n "${numbers[$i]}" ] && number="${red}${number}${reset}"
+  printf '%-32s %-12s %s %s' "${names[$i]}" "${branches[$i]}" "$number" "${texts[$i]}"
+  [ -n "${days[$i]}" ] && printf '%*s  %s  %s' $((width - ${#plains[$i]})) '' "${days[$i]}" "${clocks[$i]}"
+  echo
 done
 
 echo

@@ -357,10 +357,12 @@ pushed. Needs R and `r_cmd_check_all.sh` next to it.
 git_status_all.sh [folder] [--no-fetch]
 ```
 
-Shows, for each repository, its branch and one of:
+Shows, under a grey line of column titles, for each repository: its branch, how many
+files are uncommitted (empty when everything is committed), one or more of the notes
+below, and last the date and the time of the newest uncommitted change:
 
 - **clean** (green): everything is committed and on GitHub
-- **N uncommitted** (red): changed or new files not yet committed
+- **uncommitted** (red), after their number: changed or new files not yet committed
 - **N to push** (red): commits that are not on GitHub yet
 - **N to pull** (yellow): commits on GitHub that are not here yet
 - **N other branches not on GitHub** (red): local branches with commits that are on no

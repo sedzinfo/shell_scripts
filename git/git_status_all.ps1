@@ -1,7 +1,8 @@
 # .SYNOPSIS
-# One line per git repository in Documents\GitHub (or the folder given): what is not yet
-# on GitHub. Nothing is changed; the remote branches are fetched first so the counts are
-# up to date (add -NoFetch to skip that, e.g. without internet).
+# One line per git repository in Documents\GitHub (or the folder given): its branch, how
+# many files are uncommitted, what is not yet on GitHub, and the date and time of the newest
+# uncommitted change. Nothing is changed; the remote branches are fetched first so the counts
+# are up to date (add -NoFetch to skip that, e.g. without internet).
 #   git_status_all.ps1 [folder] [-NoFetch]
 
 param(
@@ -40,25 +41,30 @@ if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
 }
 
 $attention = 0
+# the columns of each repository, printed once all are known, so that the dates and times line
+# up after the notes, the longest of which sets their width
+$rows = @()
 
 foreach ($dir in Get-ChildItem -LiteralPath $Folder -Directory) {
   $path = $dir.FullName
   if (-not (Test-Path -LiteralPath (Join-Path $path '.git'))) { continue }
+  # nothing is printed until the end, so show which repository is being looked at
+  Write-Progress -Activity 'Looking at the repositories' -Status $dir.Name
   # the branch, also in a repository without commits yet
   $branch = git -C $path symbolic-ref -q --short HEAD 2> $null
   if (-not $branch) { $branch = 'HEAD' }
 
   # each note is its text and its color
   $notes = @()
-  if (-not $NoFetch) {
-    git -C $path fetch -q 2> $null
-    if ($LASTEXITCODE -ne 0) { $notes += , @('not fetched', 'Yellow') }
-  }
+  # the uncommitted files: their number, "uncommitted" first among the notes, and the date and
+  # time of the file changed last: the files inside new folders too, not deleted files (they
+  # have no date), and the new name of a renamed file. All empty when everything is committed.
+  # Read as UTF-8, so that names with Greek or other letters are found
+  $number = ''; $day = ''; $clock = ''
   $changed = @(git -C $path status --porcelain).Count
   if ($changed -gt 0) {
-    # the date of the uncommitted file changed last: the files inside new folders too, not
-    # deleted files (they have no date), and the new name of a renamed file. Read as UTF-8,
-    # so that names with Greek or other letters are found
+    $number = $changed
+    $notes += , @('uncommitted', 'Red')
     $encoding = [Console]::OutputEncoding
     [Console]::OutputEncoding = [Text.Encoding]::UTF8
     $raw = (git -C $path status --porcelain -z --untracked-files=all) -join ''
@@ -74,9 +80,11 @@ foreach ($dir in Get-ChildItem -LiteralPath $Folder -Directory) {
       $item = Get-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue
       if ($item -and (-not $latest -or $item.LastWriteTime -gt $latest)) { $latest = $item.LastWriteTime }
     }
-    $when = if ($latest) { ' (latest {0})' -f $latest.ToString('dd/MM/yyyy HH:mm') } else { '' }
-    # the third element is printed after the note, in the normal color
-    $notes += , @("$changed uncommitted", 'Red', $when)
+    if ($latest) { $day = $latest.ToString('dd/MM/yyyy'); $clock = $latest.ToString('HH:mm') }
+  }
+  if (-not $NoFetch) {
+    git -C $path fetch -q 2> $null
+    if ($LASTEXITCODE -ne 0) { $notes += , @('not fetched', 'Yellow') }
   }
   git -C $path rev-parse --verify -q '@{u}' *> $null
   if ($LASTEXITCODE -eq 0) {
@@ -100,18 +108,37 @@ foreach ($dir in Get-ChildItem -LiteralPath $Folder -Directory) {
   $stashes = @(git -C $path stash list).Count
   if ($stashes -gt 0) { $notes += , @("$stashes stashed", 'Red') }
 
-  Write-Host ('{0,-32} {1,-12} ' -f $dir.Name, $branch) -NoNewline
-  if ($notes.Count -eq 0) {
-    Write-Host 'clean' -ForegroundColor Green
-  } else {
-    $attention++
-    for ($i = 0; $i -lt $notes.Count; $i++) {
-      if ($i -gt 0) { Write-Host ', ' -NoNewline }
-      Write-Host $notes[$i][0] -ForegroundColor $notes[$i][1] -NoNewline
-      if ($notes[$i].Count -gt 2) { Write-Host $notes[$i][2] -NoNewline }
-    }
-    Write-Host ''
+  if ($notes.Count -eq 0) { $notes += , @('clean', 'Green') } else { $attention++ }
+  $rows += [pscustomobject]@{
+    Name = $dir.Name; Branch = $branch; Number = $number; Notes = $notes; Day = $day; Clock = $clock
+    # the notes without their colors, for their width
+    Plain = @($notes | ForEach-Object { $_[0] }) -join ', '
   }
+}
+Write-Progress -Activity 'Looking at the repositories' -Completed
+
+# the notes are as wide as the longest of those followed by a date (the others end the line)
+$width = 0
+foreach ($row in $rows) {
+  if ($row.Day -and $row.Plain.Length -gt $width) { $width = $row.Plain.Length }
+}
+# the titles of the columns, in gray; "last change" only when there are dates under it
+if ($rows.Count -gt 0) {
+  $titles = '{0,-32} {1,-12} {2,5} ' -f 'repository', 'branch', 'files'
+  if ($width -gt 0) { $titles += 'status'.PadRight($width) + '  last change' } else { $titles += 'status' }
+  Write-Host $titles -ForegroundColor DarkGray
+}
+foreach ($row in $rows) {
+  Write-Host ('{0,-32} {1,-12} ' -f $row.Name, $row.Branch) -NoNewline
+  # the number right-aligned, in red
+  Write-Host ('{0,5}' -f $row.Number) -ForegroundColor Red -NoNewline
+  Write-Host ' ' -NoNewline
+  for ($i = 0; $i -lt $row.Notes.Count; $i++) {
+    if ($i -gt 0) { Write-Host ', ' -NoNewline }
+    Write-Host $row.Notes[$i][0] -ForegroundColor $row.Notes[$i][1] -NoNewline
+  }
+  if ($row.Day) { Write-Host ((' ' * ($width - $row.Plain.Length)) + "  $($row.Day)  $($row.Clock)") -NoNewline }
+  Write-Host ''
 }
 
 Write-Host ''
