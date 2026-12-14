@@ -25,7 +25,7 @@ try { . "$PSScriptRoot/../lib/helpers.ps1" } catch { Write-Host $_; exit 1 }
 # as a package's name may also be a folder here
 $Root = $null; $only = @()
 foreach ($arg in $Names) {
-  if ($arg -like '-*') { Write-Host "Unknown option: $arg"; exit 1 }
+  if ($arg -like '-*') { Write-Host "Unknown option: $arg (help: r_cmd_check_all.ps1 -?)"; exit 1 }
   $path = $arg.Trim().Trim('"') -replace '^~', $HOME
   if (-not $Root -and ($arg -match '[\\/]|^[A-Za-z]:' -or $arg -in '~', '.', '..')) {
     $Root = $path

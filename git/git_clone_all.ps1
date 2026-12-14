@@ -13,6 +13,13 @@ param(
   [switch]$Ssh
 )
 
+# an option or argument it does not take stops it here, before anything is done: PowerShell
+# itself puts an unknown -h in $args and goes on, and takes --help as the folder (or user)
+foreach ($arg in @($Folder, $User) + $args) {
+  if ($arg -like '-*') { Write-Host "Unknown option: $arg (help: git_clone_all.ps1 -?)"; exit 1 }
+}
+if ($args.Count -gt 0) { Write-Host "Unknown argument: $($args[0]) (help: git_clone_all.ps1 -?)"; exit 1 }
+
 # installs the programs this script needs, when they are missing, with winget and without
 # asking (an installer may ask for administrator approval). Each argument is
 # program:package:what it is for. Where winget is missing it only says what to install

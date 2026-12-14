@@ -21,7 +21,7 @@ param(
 )
 
 foreach ($arg in $Drives) {
-  if ($arg -like '-*') { Write-Host "Unknown option: $arg"; exit 1 }
+  if ($arg -like '-*') { Write-Host "Unknown option: $arg (help: speed_disk.ps1 -?)"; exit 1 }
 }
 $units = @{ '' = 1; 'K' = 1KB; 'M' = 1MB; 'G' = 1GB; 'T' = 1TB }
 if ($Size -notmatch '^\s*(\d+(?:\.\d+)?)\s*([KMGTkmgt]?)(i?B)?\s*$' -or

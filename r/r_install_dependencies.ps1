@@ -16,6 +16,13 @@ param(
 # the functions that several scripts share
 try { . "$PSScriptRoot/../lib/helpers.ps1" } catch { Write-Host $_; exit 1 }
 
+# an option or argument it does not take stops it here, before anything is done: PowerShell
+# itself puts an unknown -h in $args and goes on, and takes --help as the repository
+foreach ($arg in @($Repo) + $args) {
+  if ($arg -like '-*') { Write-Host "Unknown option: $arg (help: r_install_dependencies.ps1 -?)"; exit 1 }
+}
+if ($args.Count -gt 0) { Write-Host "Unknown argument: $($args[0]) (help: r_install_dependencies.ps1 -?)"; exit 1 }
+
 # ask for the repository until one that exists is given (~ works, and the quotes of "Copy as path")
 $Repo = $Repo.Trim().Trim('"') -replace '^~', $HOME
 while (-not (Test-Path -LiteralPath $Repo -PathType Container)) {

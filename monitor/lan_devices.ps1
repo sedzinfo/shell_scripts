@@ -31,7 +31,7 @@ $network = ''
 $seconds = 0
 if ($Watch) { $seconds = 30 }
 foreach ($arg in $Arguments) {
-  if ($arg -like '-*') { Write-Host "Unknown option: $arg"; exit 1 }
+  if ($arg -like '-*') { Write-Host "Unknown option: $arg (help: lan_devices.ps1 -?)"; exit 1 }
   elseif ($Watch -and $arg -match '^\d+$') { $seconds = [int]$arg }
   elseif ($arg -match '^\d+\.\d+\.\d+\.\d+(/\d+)?$' -and -not $network) { $network = $arg }
   else { Write-Host "Not a network such as 192.168.2.0/24: $arg"; exit 1 }

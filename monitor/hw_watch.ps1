@@ -4,6 +4,12 @@
 # Windows itself reports only the temperatures of its ACPI thermal zones and no fan speeds;
 # while LibreHardwareMonitor (or OpenHardwareMonitor) runs, it shows all of theirs instead.
 
+# it takes no arguments, so one given stops it here (PowerShell would put it in $args and go on)
+foreach ($arg in $args) {
+  if ($arg -like '-*') { Write-Host "Unknown option: $arg (help: hw_watch.ps1 -?)"; exit 1 }
+}
+if ($args.Count -gt 0) { Write-Host "Unknown argument: $($args[0]) (help: hw_watch.ps1 -?)"; exit 1 }
+
 # a line of 80 # characters, between the sections
 $separator = '#' * 80
 # the degree sign as a code point, as Windows PowerShell reads a script without a BOM as ANSI

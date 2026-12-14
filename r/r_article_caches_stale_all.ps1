@@ -42,7 +42,7 @@ if ($Clean) { $mode = 'clean' } elseif ($Accept) { $mode = 'accept' } else { $mo
 # folder here
 $Root = $null; $only = @()
 foreach ($arg in $Names) {
-  if ($arg -like '-*') { Write-Host "Unknown option: $arg"; exit 1 }
+  if ($arg -like '-*') { Write-Host "Unknown option: $arg (help: r_article_caches_stale_all.ps1 -?)"; exit 1 }
   $path = $arg.Trim().Trim('"') -replace '^~', $HOME
   if (-not $Root -and ($arg -match '[\\/]|^[A-Za-z]:' -or $arg -in '~', '.', '..')) {
     $Root = $path

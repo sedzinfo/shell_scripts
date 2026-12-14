@@ -22,7 +22,7 @@ param(
 $names = @()
 foreach ($arg in $Owners) {
   if ($arg -eq '--problems') { $Problems = $true; continue }
-  if ($arg -like '-*') { Write-Host "Unknown option: $arg"; exit 2 }
+  if ($arg -like '-*') { Write-Host "Unknown option: $arg (help: git_actions_all.ps1 -?)"; exit 2 }
   $names += $arg
 }
 if ($names.Count -eq 0) { $names = @('sedzinfo') }
