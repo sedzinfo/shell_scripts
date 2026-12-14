@@ -93,8 +93,11 @@ env -u R_LIBS PACKAGES="$packages" PLATFORM="$platform" OUT="$tmp/plan" TMP_LIB=
   out <- if (length(missing)) paste("R", missing) else character()
   cat(length(wanted), "R packages needed,", length(missing), "not installed for all users\n")
   if (length(missing)) {
-    # pak: the one R has (also in your library), or a ready-built copy in a temporary folder
-    has_pak <- requireNamespace("pak", quietly = TRUE, lib.loc = c(.libPaths(), Sys.glob("~/R/*-library/*")))
+    # pak: the one R has (also in your library), or a ready-built copy in a temporary folder.
+    # Your library only of this version of R: an older R has its own (~/R/*-library/4.4),
+    # whose pak was built for that R and may not load in this one
+    yours <- Sys.glob(file.path("~/R", "*-library", sub("^([0-9]+\\.[0-9]+).*", "\\1", getRversion())))
+    has_pak <- requireNamespace("pak", quietly = TRUE, lib.loc = c(.libPaths(), yours))
     if (!has_pak) {
       dir.create(Sys.getenv("TMP_LIB"), showWarnings = FALSE)
       try(suppressWarnings(utils::install.packages("pak", lib = Sys.getenv("TMP_LIB"), quiet = TRUE,
@@ -103,7 +106,7 @@ env -u R_LIBS PACKAGES="$packages" PLATFORM="$platform" OUT="$tmp/plan" TMP_LIB=
       has_pak <- requireNamespace("pak", quietly = TRUE, lib.loc = Sys.getenv("TMP_LIB"))
       if (has_pak) .libPaths(c(Sys.getenv("TMP_LIB"), .libPaths()))
     } else {
-      .libPaths(c(.libPaths(), Sys.glob("~/R/*-library/*")))
+      .libPaths(c(.libPaths(), yours))
     }
     if (!has_pak) {
       out <- c(out, "UNKNOWN pak could not be installed for this machine")
