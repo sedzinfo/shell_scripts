@@ -21,14 +21,15 @@ shopt -s dotglob
 # fetch first, all at once (8 at a time), the repositories the loop below would fetch: so
 # that a reset is offered only when GitHub could be reached
 to_fetch=()
-for dir in "$root"/*/; do
+# * and not */: the / would put sedzinfo after sedzinfo.github.io in the C locale
+for dir in "$root"/*; do
   [ -e "$dir/.git" ] || continue
   branch=$(git -C "$dir" symbolic-ref -q --short HEAD) || continue
   [ -n "$(git -C "$dir" config "branch.$branch.merge")" ] && to_fetch+=("$dir")
 done
 fetch_all "${to_fetch[@]}"
 
-for dir in "$root"/*/; do
+for dir in "$root"/*; do
   [ -e "$dir/.git" ] || continue
   name=$(basename "$dir")
   # the branch, also in a repository without commits yet

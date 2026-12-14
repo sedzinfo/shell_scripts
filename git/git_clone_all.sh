@@ -60,7 +60,7 @@ while :; do
   repos+=("${batch[@]}")
   page=$((page + 1))
 done
-echo "Found ${#repos[@]} repositories of $user ($scope)"
+echo "Found $(count "${#repos[@]}" repository) of $user ($scope)"
 echo
 
 cloned=(); skipped=(); failed=()

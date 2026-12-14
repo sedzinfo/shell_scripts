@@ -228,7 +228,7 @@ foreach ($folder in Get-ChildItem -LiteralPath $Root -Directory | Sort-Object Na
   if ($ahead -eq 0) { $nothing++; continue }
   if ($behind -gt 0) {
     $not_pushed += $repo
-    $summary += Format-Line $repo '' "not pushed: $behind commits on GitHub to pull first (git_pull_all.ps1)"
+    $summary += Format-Line $repo '' "not pushed: $(Format-Count $behind 'commit') on GitHub to pull first (git_pull_all.ps1)"
     continue
   }
   $todo += [pscustomobject]@{
@@ -273,7 +273,7 @@ try {
       Write-Host "  HEAD has moved since the list: only $($sha.Substring(0, 7)), as listed, is checked and pushed" -ForegroundColor Yellow
     }
     $uncommitted = @(git -C $dir status --porcelain).Count
-    if ($uncommitted -gt 0) { Write-Host "  $uncommitted uncommitted files stay here: they are neither checked nor pushed" }
+    if ($uncommitted -gt 0) { Write-Host "  $(Format-Count $uncommitted 'uncommitted file') left here, neither checked nor pushed" }
 
     # the R packages in the commit whose built package the new commits change; with
     # core.quotePath off, git writes a name with letters such as o-umlaut as it is
@@ -363,11 +363,7 @@ Write-Host ''
 Write-Host ('#' * 80)
 Write-Host 'Summary'
 $summary | ForEach-Object { Write-Host "  $_" }
-if ($nothing -eq 1) {
-  Write-Host '  Nothing to push in 1 repository'
-} elseif ($nothing -gt 1) {
-  Write-Host "  Nothing to push in $nothing repositories"
-}
+if ($nothing -gt 0) { Write-Host "  Nothing to push in $(Format-Count $nothing 'repository')" }
 if ($not_pushed.Count -gt 0) {
   Write-Host "Not pushed: $($not_pushed -join ' ')" -ForegroundColor Red
   exit 1

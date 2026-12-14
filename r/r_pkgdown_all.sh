@@ -113,13 +113,13 @@ for dir in "${dirs[@]}"; do
     broken=$(find "$site" -path '*/reference/*.html' -newer "$out/.start" -exec grep -l 'class="r-err' {} + 2> /dev/null |
       sed 's|.*/||; s/\.html$//' | sort -u | tr '\n' ' ')
     if [ -n "$broken" ]; then
-      result="built, examples fail in $(wc -w <<< "$broken") pages"; color=$yellow
+      result="built, examples fail in $(count "$(wc -w <<< "$broken")" page)"; color=$yellow
       example_errors+=("$label: $broken")
     fi
     changed=$(git -C "$dir" status --porcelain -- "$site" 2> /dev/null | wc -l)
     if [ "$changed" -gt 0 ]; then
       top=$(git -C "$dir" rev-parse --show-toplevel 2> /dev/null) && to_commit+=("${top##*/}")
-      result="$result, $changed changed files"
+      result="$result, $(count "$changed" "changed file")"
     fi
     echo "  ${color}$result${reset}"
     [ -n "$broken" ] && echo "    ${yellow}examples with errors: $broken${reset}"

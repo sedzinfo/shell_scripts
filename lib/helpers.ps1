@@ -14,6 +14,14 @@ function Get-Duration([datetime]$since) {
   return '{0}m{1:00}s' -f [math]::Floor($seconds / 60), ($seconds % 60)
 }
 
+# a number with its word, in the plural unless the number is 1: 1 commit, 2 commits, and
+# for a word that ends in y, 1 repository, 2 repositories
+function Format-Count([int]$n, [string]$word) {
+  if ($n -eq 1) { return "1 $word" }
+  if ($word -match '[^aeiou]y$') { return "$n $($word.Substring(0, $word.Length - 1))ies" }
+  return "$n ${word}s"
+}
+
 # installs a missing program with winget, without asking (its installer may ask for
 # administrator approval). A new program is on the PATH of new windows only: this one gets
 # it too. Nothing happens where winget is missing

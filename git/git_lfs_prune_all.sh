@@ -70,8 +70,8 @@ echo
 
 prune_dirs=(); prune_repos=(); prune_media=(); total=0; checked=0; nothing=0
 declare -A seen=()
-for dir in "$root"/*/; do
-  dir=${dir%/}
+# * and not */: the / would put sedzinfo after sedzinfo.github.io in the C locale
+for dir in "$root"/*; do
   [ -e "$dir/.git" ] || continue
   repo=$(basename "$dir")
   wanted "$repo" || continue
@@ -117,7 +117,7 @@ done
 if [ $checked -eq 0 ]; then
   echo "No git repositories${only[*]:+ named ${only[*]}} in $root"; exit 1
 fi
-[ $nothing -gt 0 ] && [ ${#prune_dirs[@]} -gt 0 ] && echo "  nothing to free in $nothing other repositories"
+[ $nothing -gt 0 ] && [ ${#prune_dirs[@]} -gt 0 ] && echo "  nothing to free in $(count "$nothing" "other repository")"
 if [ ${#prune_dirs[@]} -eq 0 ]; then
   echo "${green}Nothing to free${reset}"; exit 0
 fi
@@ -144,8 +144,8 @@ for i in "${!prune_dirs[@]}"; do
   grep -E ', done\.$' <<< "$output" | sed 's/^/  /'
   if [ $status -ne 0 ]; then
     if grep -q 'missing on remote' <<< "$output"; then
-      echo "  ${red}$(grep -c '^ \* ' <<< "$output") versions are not on origin: nothing deleted${reset}"
-      echo "    git lfs push --all origin uploads them"
+      echo "  ${red}$(count "$(grep -c '^ \* ' <<< "$output")" version) not on origin: nothing deleted${reset}"
+      echo "    git lfs push --all origin uploads what is missing"
     else
       grep -v -E -e '^ \* ' -e ', done\.$' -e '^$' <<< "$output" | tail -n 3 | sed 's/^/  /'
       echo "  ${red}git lfs prune failed: nothing deleted${reset}"

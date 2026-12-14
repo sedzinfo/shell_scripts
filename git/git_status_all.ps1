@@ -109,6 +109,8 @@ foreach ($dir in Get-ChildItem -LiteralPath $Folder -Directory) {
 Write-Host ''
 if ($attention -eq 0) {
   Write-Host 'Everything is on GitHub' -ForegroundColor Green
+} elseif ($attention -eq 1) {
+  Write-Host '1 repository needs attention'
 } else {
   Write-Host "$attention repositories need attention"
 }

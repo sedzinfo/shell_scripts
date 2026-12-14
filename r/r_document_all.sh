@@ -181,14 +181,14 @@ for dir in "${dirs[@]}"; do
       result="up to date"
       echo "  ${green}$result${reset}"
     elif [ $check -eq 1 ]; then
-      result="out of date: $count files"
+      result="out of date: $(count "$count" file)"
       out_of_date+=("$label")
       echo "  ${yellow}$result${reset}: $files"
       # another major or minor roxygen2 version also lays files out differently
       [ -n "$recorded" ] && [ "${recorded%.*}" != "${installed%.*}" ] &&
         echo "    written with roxygen2 $recorded, this is $installed: some differences may only be layout"
     else
-      result="updated $count files"
+      result="updated $(count "$count" file)"
       top=$(git -C "$dir" rev-parse --show-toplevel 2> /dev/null) && to_commit+=("${top##*/}")
       echo "  ${green}$result${reset}: $files"
     fi

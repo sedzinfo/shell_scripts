@@ -24,7 +24,8 @@ attention=0
 shopt -s dotglob
 # the repositories; unless --no-fetch, all fetched first, 8 at a time
 repos=()
-for dir in "$root"/*/; do [ -e "$dir/.git" ] && repos+=("$dir"); done
+# * and not */: the / would put sedzinfo after sedzinfo.github.io in the C locale
+for dir in "$root"/*; do [ -e "$dir/.git" ] && repos+=("$dir"); done
 [ $fetch -eq 1 ] && fetch_all "${repos[@]}"
 
 for dir in "${repos[@]}"; do
@@ -87,4 +88,10 @@ for dir in "${repos[@]}"; do
 done
 
 echo
-[ $attention -eq 0 ] && echo "${green}Everything is on GitHub${reset}" || echo "$attention repositories need attention"
+if [ $attention -eq 0 ]; then
+  echo "${green}Everything is on GitHub${reset}"
+elif [ $attention -eq 1 ]; then
+  echo "1 repository needs attention"
+else
+  echo "$attention repositories need attention"
+fi

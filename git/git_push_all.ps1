@@ -64,12 +64,6 @@ if ($folders.Count -eq 0) { Write-Host "No git repositories in $Root"; exit 1 }
 
 # a line of the summary: repository and what happened
 function Format-Line([string]$repo, [string]$result) { return '{0,-32} {1}' -f $repo, $result }
-# a number with its word, as 1 commit or 2 commits
-function Format-Count([int]$n, [string]$word) {
-  if ($n -eq 1) { return "1 $word" }
-  if ($word -like '*y') { return "$n $($word.Substring(0, $word.Length - 1))ies" }
-  return "$n ${word}s"
-}
 
 $notPushed = @(); $summary = @(); $nothing = 0; $toPush = @()
 foreach ($folder in $folders) {

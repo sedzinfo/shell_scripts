@@ -300,7 +300,6 @@ while :
 do
 	#celsius1=$(cat /sys/class/thermal/thermal_zone0/temp | sed 's/.\{3\}$/.&/')
 	#\\t TEMPERATURE : $celsius1 \\n
-	free=$(free -m|awk '/^Mem:/{print $4}')
 	available=$(free -m | awk '/^Mem:/{print $7}')
 	cpu_speed=$(cpu_speed)
 	# only on machines with an NVIDIA card (nvidia-smi installed and working):

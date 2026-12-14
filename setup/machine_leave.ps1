@@ -370,7 +370,7 @@ foreach ($file in $files | Select-Object -Unique) {
     Write-Host ('    line {0}: {1}' -f ($i + 1), (Hide-Secret $text))
   }
   if ($hits.Count -gt 10) { Write-Host "    and $($hits.Count - 10) more" }
-  if (Test-Yes "  Delete these $($hits.Count) lines from $(Get-Short $file)?") {
+  if (Test-Yes "  Delete $(Format-Count $hits.Count 'line') from $(Get-Short $file)?") {
     $keep = @(for ($i = 0; $i -lt $lines.Count; $i++) { if ($hits -notcontains $i) { $lines[$i] } })
     try {
       [IO.File]::WriteAllBytes($file, $latin1.GetBytes($keep -join "`n"))
@@ -393,7 +393,7 @@ if ($variables.Count -gt 0) {
   $found = $true
   Write-Host '  user environment variables:'
   $variables | ForEach-Object { Write-Host "    $_=$ellipsis" }
-  if (Test-Yes "  Delete these $($variables.Count) variables?") {
+  if (Test-Yes "  Delete $(Format-Count $variables.Count 'variable')?") {
     foreach ($name in $variables) { [Environment]::SetEnvironmentVariable($name, $null, 'User') }
     Write-Host '    deleted; programs that are already open keep them until they are closed'
   }

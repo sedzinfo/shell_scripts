@@ -4,8 +4,9 @@
 
 - No GitHub Actions workflow checks the scripts. ShellCheck for the `.sh` files and
   PSScriptAnalyzer for the `.ps1` files would catch mistakes before they reach the machines.
-  Neither is installed on the Windows PC or the Mint machines, so `shiny_server_install.sh`
-  and `shiny_server_https.sh` were only checked with `bash -n`.
+  Neither is installed on the Windows PC or the Mint machines. Both ran once on 2026-12-14,
+  from a copy outside the repository on the Vostro: ShellCheck found one warning (an unused
+  variable in `hw_watch.sh`, removed) and style notes, PSScriptAnalyzer only false alarms.
 
 ## File names
 
@@ -23,41 +24,6 @@
     that are out of date.
 - `git_actions_all` and `r_actions_all` both read GitHub Actions: the first lists every
   workflow of every repository, the second only the build and check of each R package.
-
-## Executable bit
-
-- These 15 scripts are committed as 100644, so they don't run by name on Linux:
-  `document.sh`, `git/git_push_all.sh`, `git/git_push_checked_all.sh`,
-  `monitor/hw_traffic.sh`, `monitor/hw_watch.sh`, `r/r_article_caches_stale_all.sh`,
-  `r/r_cmd_check_all.sh`, `r/r_install_all.sh`, `r/r_install_dependencies.sh`,
-  `r/r_install_dependencies_all.sh`, `r/r_manifest_update_all.sh`, `r/r_prepare_all.sh`,
-  `r/r_shiny_deploy_all.sh`, `setup/shiny_server_https.sh` and
-  `setup/shiny_server_install.sh`. The older ones lost the bit in the rename commit 114217d,
-  and the new ones went in without it. GitHub Desktop drops every staged +x when it commits
-  (b3b2263, 7b31953, 15bfd0d, d008b9c and d10ed02 all lost one), but keeps the 100755 of a
-  file that HEAD already has. A staged +x also went missing without a commit (2026-12-14),
-  so stage and commit it in one go, in PowerShell in the repository, while none of the 15
-  has uncommitted changes (tried on a clone: 15 mode changes, no content):
-  `git ls-files '*.sh' ':!lib' | ForEach-Object { git update-index --chmod=+x $_ }; git commit -m "Make the scripts executable"`
-- On the Vostro (user-Vostro-3710, Linux Mint, where git's `core.fileMode` is true) all 15
-  have +x in the working tree since 2026-12-14, so they run by name there, and a commit made
-  there with git (in the terminal or VS Code) records 100755 together with any content
-  changes. The recipe above is for a Windows clone.
-- Since d10ed02, `r_prepare_all.sh` and `git_push_checked_all.sh` run the scripts they need
-  with `bash`. Before, on a Linux clone, `r_prepare_all.sh`'s check and manifests steps
-  failed with "Permission denied", and `git_push_checked_all.sh` stopped with
-  "r_cmd_check_all.sh is needed in the r folder" (tested on gigabyte, 2026-12-14).
-
-## Wording
-
-Found while running every script on 2026-12-14; the results were right.
-
-- "1 repositories": `git_status_all` ("1 repositories need attention", both versions) and
-  `git_lfs_prune_all.sh` ("nothing to free in 1 other repositories").
-- `git_status_all` lists `sedzinfo` after `sedzinfo.github.io` and
-  `sedzinfo.r-universe.dev` in bash, and before them in PowerShell.
-- `r_manifest_check_all.sh` needs jq, which its help doesn't say (the other scripts that
-  need it say "Needs curl and jq"). No Linux machine here has jq.
 
 ## r_pkgdown_stale_all
 

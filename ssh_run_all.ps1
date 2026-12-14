@@ -254,7 +254,7 @@ if (-not $Parallel) {
     $process = Start-Program 'ssh' (Get-SshArguments $machine @('-n')) -Output $log
     $running += [pscustomobject]@{ Machine = $machine; Process = $process; Log = $log; Start = Get-Date; Seconds = 0; Done = $false }
   }
-  Write-Host "Running on $($running.Count) machines..."
+  Write-Host "Running on $(if ($running.Count -eq 1) { '1 machine' } else { '{0} machines' -f $running.Count })..."
   $finished = 0
   while ($finished -lt $running.Count) {
     foreach ($run in $running) {

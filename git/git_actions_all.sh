@@ -86,7 +86,7 @@ for owner in "${owners[@]}"; do
   mapfile -t batch < <(jq -r '.[] | select(.archived | not) | .full_name' <<< "$list" | sort -f)
   repos+=("${batch[@]}")
 done
-echo "Checking ${#repos[@]} repositories of ${owners[*]}"
+echo "Checking $(count "${#repos[@]}" repository) of ${owners[*]}"
 echo
 
 # the latest run of each workflow of each repository (the last 100 runs are

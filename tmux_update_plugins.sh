@@ -268,7 +268,7 @@ update_plugin() {
   behind=$(git -C "$dir" rev-list --count 'HEAD..@{u}')
   ahead=$(git -C "$dir" rev-list --count '@{u}..HEAD')
   if [ "$ahead" -gt 0 ]; then
-    echo "  ${yellow}$ahead commits of your own: not updated, so they are kept${reset}"
+    echo "  ${yellow}not updated, to keep $(count "$ahead" commit) of your own${reset}"
     skipped+=("$name"); return
   fi
   if [ "$behind" -eq 0 ]; then
@@ -276,7 +276,7 @@ update_plugin() {
     current+=("$name"); return
   fi
   if [ $dry_run -eq 1 ]; then
-    echo "  would update: $behind new commits"; changes=$((changes + 1))
+    echo "  would update: $(count "$behind" "new commit")"; changes=$((changes + 1))
     git -C "$dir" log --format='    %cs %s' --max-count=5 'HEAD..@{u}'
     return
   fi
@@ -288,7 +288,7 @@ update_plugin() {
     echo "  ${red}updated $before -> $(git -C "$dir" rev-parse --short HEAD), but its submodules could not be updated${reset}"
     failed+=("$name"); return
   fi
-  echo "  ${green}updated $before -> $(git -C "$dir" rev-parse --short HEAD), $behind new commits${reset}"
+  echo "  ${green}updated $before -> $(git -C "$dir" rev-parse --short HEAD), $(count "$behind" "new commit")${reset}"
   git -C "$dir" log --format='    %cs %s' --max-count=5 "$before..HEAD"
   updated+=("$name")
 }

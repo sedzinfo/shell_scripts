@@ -157,7 +157,7 @@ try {
     $total += $freed
   }
 
-  if ($nothing -gt 0 -and $to_prune.Count -gt 0) { Write-Host "  nothing to free in $nothing other repositories" }
+  if ($nothing -gt 0 -and $to_prune.Count -gt 0) { Write-Host "  nothing to free in $(Format-Count $nothing 'other repository')" }
   if ($to_prune.Count -eq 0) {
     Write-Host 'Nothing to free' -ForegroundColor Green
     exit 0
@@ -181,8 +181,8 @@ try {
     $output | Where-Object { $_ -match ', done\.$' } | ForEach-Object { Write-Host "  $_" }
     if ($status -ne 0) {
       if ($output -match 'missing on remote') {
-        Write-Host "  $(@($output -match '^ \* ').Count) versions are not on origin: nothing deleted" -ForegroundColor Red
-        Write-Host '    git lfs push --all origin uploads them'
+        Write-Host "  $(Format-Count (@($output -match '^ \* ').Count) 'version') not on origin: nothing deleted" -ForegroundColor Red
+        Write-Host '    git lfs push --all origin uploads what is missing'
       } else {
         $output | Where-Object { $_ -and $_ -notmatch '^ \* |, done\.$' } | Select-Object -Last 3 | ForEach-Object { Write-Host "  $_" }
         Write-Host '  git lfs prune failed: nothing deleted' -ForegroundColor Red

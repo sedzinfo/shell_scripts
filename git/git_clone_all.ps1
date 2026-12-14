@@ -102,7 +102,7 @@ while ($true) {
   $repos += $batch
   $page++
 }
-Write-Host "Found $($repos.Count) repositories of $User ($scope)"
+Write-Host "Found $(if ($repos.Count -eq 1) { '1 repository' } else { '{0} repositories' -f $repos.Count }) of $User ($scope)"
 Write-Host ''
 
 $cloned = @(); $skipped = @(); $failed = @()

@@ -120,8 +120,8 @@ echo "Pushing what is not on GitHub yet in $root, after checking the R packages 
 not_pushed=(); summary=(); nothing=0; found=()
 dirs=(); repos=(); branches=(); shas=(); upstreams=(); remotes=(); merges=(); aheads=()
 shopt -s dotglob
-for dir in "$root"/*/; do
-  dir=${dir%/}
+# * and not */: the / would put sedzinfo after sedzinfo.github.io in the C locale
+for dir in "$root"/*; do
   [ -e "$dir/.git" ] || continue
   repo=$(basename "$dir")
   wanted "$repo" || continue
@@ -157,7 +157,7 @@ for dir in "$root"/*/; do
   fi
   if [ "$behind" -gt 0 ]; then
     not_pushed+=("$repo")
-    summary+=("$(printf '%-32s %-10s %s' "$repo" "" "not pushed: $behind commits on GitHub to pull first (git_pull_all.sh)")")
+    summary+=("$(printf '%-32s %-10s %s' "$repo" "" "not pushed: $(count "$behind" commit) on GitHub to pull first (git_pull_all.sh)")")
     continue
   fi
   dirs+=("$dir"); repos+=("$repo"); branches+=("$branch"); shas+=("$sha")
@@ -202,7 +202,7 @@ for i in "${!dirs[@]}"; do
     echo "  ${yellow}HEAD has moved since the list: only ${sha:0:7}, as listed, is checked and pushed${reset}"
   fi
   uncommitted=$(git -C "$dir" status --porcelain | wc -l)
-  [ "$uncommitted" -gt 0 ] && echo "  $uncommitted uncommitted files stay here: they are neither checked nor pushed"
+  [ "$uncommitted" -gt 0 ] && echo "  $(count "$uncommitted" "uncommitted file") left here, neither checked nor pushed"
 
   # the R packages in the commit whose built package the new commits change; with
   # core.quotePath off, git writes a name with letters such as ö as it is
@@ -288,11 +288,7 @@ echo
 separator
 echo "${bold}Summary${reset}"
 [ ${#summary[@]} -gt 0 ] && printf '  %s\n' "${summary[@]}"
-if [ "$nothing" -eq 1 ]; then
-  echo "  Nothing to push in 1 repository"
-elif [ "$nothing" -gt 1 ]; then
-  echo "  Nothing to push in $nothing repositories"
-fi
+[ "$nothing" -gt 0 ] && echo "  Nothing to push in $(count "$nothing" repository)"
 if [ ${#not_pushed[@]} -gt 0 ]; then
   echo "${red}Not pushed: ${not_pushed[*]}${reset}"
 fi

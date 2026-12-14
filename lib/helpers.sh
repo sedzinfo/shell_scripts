@@ -18,6 +18,14 @@ separator() { printf '#%.0s' {1..80}; printf '\n'; }
 # a number of seconds as minutes and seconds, such as 3m07s
 duration() { printf '%dm%02ds' $(($1 / 60)) $(($1 % 60)); }
 
+# a number with its word, in the plural unless the number is 1: 1 commit, 2 commits,
+# and for a word that ends in y, 1 repository, 2 repositories
+count() {
+  if [ "$1" -eq 1 ]; then echo "1 $2"
+  elif [[ $2 == *[^aeiou]y ]]; then echo "$1 ${2%y}ies"
+  else echo "$1 ${2}s"; fi
+}
+
 # asks a question; anything but y or yes is no
 yes_no() {
   local answer
@@ -123,7 +131,7 @@ fetch_all() {
   tmp=$(mktemp -d) || return 1
   _fetch_into=$tmp
   for ((i = 0; i < $#; i++)); do indices+=("$i"); done
-  [ -t 2 ] && printf 'Fetching %s repositories ...' "$#" >&2
+  [ -t 2 ] && printf 'Fetching %s ...' "$(count "$#" repository)" >&2
   in_parallel _fetch_quietly "${indices[@]}"
   [ -t 2 ] && printf '\r\033[K' >&2
   for ((i = 0; i < $#; i++)); do

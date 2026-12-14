@@ -46,7 +46,8 @@ apps=(); not_deployed=()
 if [ ${#names[@]} -gt 0 ]; then
   apps=("${names[@]}")
 else
-  for dir in "$root"/*/; do
+  # * and not */: the / would put sedzinfo after sedzinfo.github.io in the C locale
+  for dir in "$root"/*; do
     [ -f "$dir/app.R" ] || continue
     if [ -f "$dir/manifest.json" ]; then
       apps+=("$(basename "$dir")")

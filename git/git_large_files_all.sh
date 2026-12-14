@@ -61,8 +61,9 @@ uses_lfs() {
 
 # git lfs is needed only where a repository uses LFS; without it the LFS files
 # that were never downloaded are not looked for
-for dir in "$root"/*/; do
-  if [ -e "$dir/.git" ] && uses_lfs "${dir%/}"; then
+# * and not */: the / would put sedzinfo after sedzinfo.github.io in the C locale
+for dir in "$root"/*; do
+  if [ -e "$dir/.git" ] && uses_lfs "$dir"; then
     check_packages 'git-lfs:git-lfs:Git LFS files'; break
   fi
 done
@@ -72,8 +73,7 @@ echo "(GitHub warns about a file over 50 MB and refuses a push with one over 100
 
 refused_repos=(); warned_repos=(); pointer_repos=(); clean=0; checked=0
 declare -A seen=() blob_size=()
-for dir in "$root"/*/; do
-  dir=${dir%/}
+for dir in "$root"/*; do
   [ -e "$dir/.git" ] || continue
   repo=$(basename "$dir")
   wanted "$repo" || continue
@@ -209,5 +209,5 @@ separator
 [ ${#refused_repos[@]} -gt 0 ] && echo "${red}GitHub would refuse: ${refused_repos[*]}${reset}"
 [ ${#warned_repos[@]} -gt 0 ] && echo "${yellow}Files over $(mb "$min") without LFS: ${warned_repos[*]}${reset}"
 [ ${#pointer_repos[@]} -gt 0 ] && echo "LFS files not downloaded: ${pointer_repos[*]}"
-[ "$clean" -gt 0 ] && echo "${green}No large files in $clean of $checked repositories${reset}"
+[ "$clean" -gt 0 ] && echo "${green}No large files in $clean of $(count "$checked" repository)${reset}"
 [ ${#refused_repos[@]} -eq 0 ]

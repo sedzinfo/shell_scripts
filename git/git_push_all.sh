@@ -39,8 +39,8 @@ root=$(cd "$root" && pwd)
 # the repositories, and a misspelled name, which would otherwise push nothing, quietly
 folders=(); found=()
 shopt -s dotglob
-for dir in "$root"/*/; do
-  dir=${dir%/}
+# * and not */: the / would put sedzinfo after sedzinfo.github.io in the C locale
+for dir in "$root"/*; do
   [ -e "$dir/.git" ] || continue
   wanted "$(basename "$dir")" || continue
   folders+=("$dir"); found+=("$(basename "$dir")")
@@ -67,8 +67,6 @@ fetch_all "${to_fetch[@]}"
 
 # a line of the summary: repository and what happened
 line() { printf '%-32s %s' "$1" "$2"; }
-# a number with its word, as 1 commit or 2 commits
-count() { [ "$1" -eq 1 ] && echo "1 $2" || echo "$1 $2s"; }
 
 not_pushed=(); summary=(); nothing=0
 dirs=(); repos=(); branches=(); shas=(); upstreams=(); remotes=(); merges=(); aheads=()
@@ -153,7 +151,7 @@ done
 echo
 echo "${bold}Summary${reset}"
 [ ${#summary[@]} -gt 0 ] && printf '  %s\n' "${summary[@]}"
-[ "$nothing" -gt 0 ] && echo "  Nothing to push in $(count "$nothing" repository | sed 's/ys$/ies/')"
+[ "$nothing" -gt 0 ] && echo "  Nothing to push in $(count "$nothing" repository)"
 [ $dry_run -eq 1 ] && echo "Dry run: nothing was pushed"
 if [ ${#not_pushed[@]} -gt 0 ]; then
   echo "${red}Not pushed: ${not_pushed[*]}${reset}"

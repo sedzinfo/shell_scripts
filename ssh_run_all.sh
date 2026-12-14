@@ -170,7 +170,7 @@ else
     run_on "$i" > "$(log_of "${labels[$i]}")" 2>&1 < /dev/null &
     pid_of[$!]=$i; started[$i]=$SECONDS
   done
-  echo "Running on ${#lines[@]} machines..."
+  echo "Running on $(count "${#lines[@]}" machine)..."
   declare -A status_of=() seconds_of=()
   for _ in "${!lines[@]}"; do
     wait -n -p done_pid; status=$?

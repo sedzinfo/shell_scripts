@@ -59,8 +59,9 @@ base=" base compiler datasets graphics grDevices grid methods parallel splines s
 # the DESCRIPTION files to read, and the fields
 descriptions=()
 if [ $apps -eq 1 ]; then
-  for dir in "$root"/*/; do
-    [ -f "$dir/app.R" ] && [ -f "$dir/DESCRIPTION" ] && descriptions+=("${dir%/}/DESCRIPTION")
+  # * and not */: the / would put sedzinfo after sedzinfo.github.io in the C locale
+  for dir in "$root"/*; do
+    [ -f "$dir/app.R" ] && [ -f "$dir/DESCRIPTION" ] && descriptions+=("$dir/DESCRIPTION")
   done
   fields="Depends|Imports"
   what="Shiny apps"

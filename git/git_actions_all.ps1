@@ -108,7 +108,7 @@ foreach ($owner in $names) {
   if ($null -eq $list) { Write-Host "Could not list the repositories of $owner"; exit 1 }
   $repos += @($list | Where-Object { -not $_.archived } | ForEach-Object { $_.full_name } | Sort-Object)
 }
-Write-Host "Checking $($repos.Count) repositories of $($names -join ' ')"
+Write-Host "Checking $(if ($repos.Count -eq 1) { '1 repository' } else { '{0} repositories' -f $repos.Count }) of $($names -join ' ')"
 Write-Host ''
 
 # the latest run of each workflow of each repository (the last 100 runs are enough

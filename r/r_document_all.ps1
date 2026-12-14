@@ -250,7 +250,7 @@ try {
         $result = 'up to date'
         Write-Host "  $result" -ForegroundColor Green
       } elseif ($Check) {
-        $result = "out of date: $count files"
+        $result = "out of date: $(Format-Count $count 'file')"
         $out_of_date += $label
         Write-Host "  $result" -ForegroundColor Yellow -NoNewline
         Write-Host ": $files"
@@ -259,7 +259,7 @@ try {
           Write-Host "    written with roxygen2 $recorded, this is ${installed}: some differences may only be layout"
         }
       } else {
-        $result = "updated $count files"
+        $result = "updated $(Format-Count $count 'file')"
         $top = git -C $dir rev-parse --show-toplevel 2> $null
         if ($top) { $to_commit += Split-Path -Leaf $top }
         Write-Host "  $result" -ForegroundColor Green -NoNewline

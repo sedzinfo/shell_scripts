@@ -89,8 +89,8 @@ not_on_github() {
 echo "${bold}1. Your repositories in $(short "$root")${reset}"
 mine=(); others=(); links=()
 shopt -s dotglob
-for dir in "$root"/*/; do
-  dir=${dir%/}
+# * and not */: the / would put sedzinfo after sedzinfo.github.io in the C locale
+for dir in "$root"/*; do
   [ -e "$dir/.git" ] || continue
   # a link to a repository elsewhere: deleting it would delete only the link
   if [ -L "$dir" ]; then
@@ -261,7 +261,7 @@ for file in ~/.Renviron ~/.Rprofile ~/.bashrc ~/.bash_profile ~/.profile ~/.zshr
     printf '    line %s: %s\n' "$n" "$(mask <<< "$text")"
   done
   [ "$count" -gt 10 ] && echo "    and $((count - 10)) more"
-  if yes_no "  Delete these $count lines from $(short "$file")?"; then
+  if yes_no "  Delete $(count "$count" line) from $(short "$file")?"; then
     sed -i --follow-symlinks "$(cut -d: -f1 <<< "$lines" | sed 's/$/d/' | paste -sd ';' -)" "$file" && echo "    deleted"
     # a terminal that is still open writes its own history again when it closes
     [[ "$file" == *history ]] && echo "    in the terminals still open, run: history -c"

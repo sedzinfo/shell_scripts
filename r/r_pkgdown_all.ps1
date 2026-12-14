@@ -162,14 +162,14 @@ foreach ($dir in $dirs) {
         ForEach-Object { $_.BaseName } | Sort-Object -Unique)
     }
     if ($broken.Count -gt 0) {
-      $result = "built, examples fail in $($broken.Count) pages"; $color = 'Yellow'
+      $result = "built, examples fail in $(Format-Count $broken.Count 'page')"; $color = 'Yellow'
       $example_errors += "${label}: $($broken -join ' ')"
     }
     $changed = @(git -C $dir status --porcelain -- $site 2> $null).Count
     if ($changed -gt 0) {
       $top = git -C $dir rev-parse --show-toplevel 2> $null
       if ($top) { $to_commit += Split-Path -Leaf $top }
-      $result = "$result, $changed changed files"
+      $result = "$result, $(Format-Count $changed 'changed file')"
     }
     Write-Host "  $result" -ForegroundColor $color
     if ($broken.Count -gt 0) { Write-Host "    examples with errors: $($broken -join ' ')" -ForegroundColor Yellow }

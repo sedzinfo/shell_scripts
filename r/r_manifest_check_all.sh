@@ -12,6 +12,7 @@
 #   deleted      files the manifest lists that no longer exist
 # r_manifest_update_all.sh <app> writes the manifest anew. The folder is given as a path
 # (~/GitHub, ., ../work): a plain word is an app. The exit code is 1 if any app has a problem.
+# Needs jq.
 
 # the functions that several scripts share
 # shellcheck source-path=SCRIPTDIR
@@ -44,8 +45,9 @@ if ! command -v jq > /dev/null; then
 fi
 
 problems=0; checked=0
-for dir in "$root"/*/; do
-  dir=${dir%/}; app=$(basename "$dir")
+# * and not */: the / would put sedzinfo after sedzinfo.github.io in the C locale
+for dir in "$root"/*; do
+  app=$(basename "$dir")
   [ -f "$dir/manifest.json" ] || continue
   wanted "$app" || continue
   checked=$((checked + 1))
