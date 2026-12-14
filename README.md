@@ -290,21 +290,23 @@ push, with their commits, and asks:
 
 ```text
 Commits to push in /home/dimitrios/GitHub:
-  golemcrypto  (main, 1 commit)
+  repository                       branch       commits uncommitted
+  golemcrypto                      main               1
     a8834f3 Update TODO.md
-  sedzinfo  (main, 1 commit)  (2 uncommitted files left here)
+  sedzinfo                         main               1           2
     20d3ec1 Fix typo in function naming guidance
 Push them? [y/N]:
 ```
 
-Nothing is committed: uncommitted changes stay as they are and are not pushed. Only the
-commit that was listed is pushed, to the branch's upstream, so commits made while it runs
-wait for the next run. A repository behind GitHub is not pushed (pull first, with
-`git_pull_all.sh`), and one on a detached HEAD or without an upstream branch is skipped. A
-name that matches no repository stops it before anything is fetched. At the end, a summary
-of what happened to each repository; for a push that fails, it shows git's reason (such as
-a rule on GitHub that rejects it). The exit code is 1 if any repository with commits to push
-was not pushed.
+Nothing is committed: uncommitted changes (the uncommitted column, shown when there are
+any) stay as they are and are not pushed. Only the commit that was listed is pushed, to
+the branch's upstream, so commits made while it runs wait for the next run. A repository
+behind GitHub is not pushed (pull first, with `git_pull_all.sh`), and one on a detached
+HEAD or without an upstream branch is skipped. A name that matches no repository stops it
+before anything is fetched. At the end, a summary table (repository, branch, commits,
+result) of what happened to each repository; for a push that fails, it shows git's reason
+(such as a rule on GitHub that rejects it). The exit code is 1 if any repository with
+commits to push was not pushed.
 
 ## git_push_checked_all.sh
 

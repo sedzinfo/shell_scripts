@@ -65,11 +65,11 @@ for dir in "${folders[@]}"; do
 done
 fetch_all "${to_fetch[@]}"
 
-# a line of the summary: repository and what happened
-line() { printf '%-32s %s' "$1" "$2"; }
+# a row of the summary: repository, branch, number of commits, and what happened
+line() { printf '%-32s %-12s %7s %s' "$1" "$2" "$3" "$4"; }
 
 not_pushed=(); summary=(); nothing=0
-dirs=(); repos=(); branches=(); shas=(); upstreams=(); remotes=(); merges=(); aheads=()
+dirs=(); repos=(); branches=(); shas=(); upstreams=(); remotes=(); merges=(); aheads=(); uncommitted=()
 for dir in "${folders[@]}"; do
   repo=$(basename "$dir")
   # the branch (also in a repository without commits yet) and where it is pushed to
@@ -80,12 +80,12 @@ for dir in "${folders[@]}"; do
   if [ -z "$remote" ] || [ "$remote" = . ] || [ -z "$merge" ]; then
     # without an upstream branch there is nowhere to push to
     [ -z "$branch" ] && reason="detached HEAD" || reason="no upstream branch (git push -u origin $branch the first time)"
-    summary+=("$(line "$repo" "skipped: $reason")")
+    summary+=("$(line "$repo" "$branch" "" "skipped: $reason")")
     continue
   fi
   fetch_result "$dir"
   if [ "$fetched" -eq 0 ]; then
-    not_pushed+=("$repo"); summary+=("$(line "$repo" "skipped: fetch failed (no connection?)")")
+    not_pushed+=("$repo"); summary+=("$(line "$repo" "$branch" "" "skipped: fetch failed (no connection?)")")
     continue
   fi
   # after the fetch, as the branch may have been deleted on GitHub (with fetch.prune)
@@ -93,7 +93,7 @@ for dir in "${folders[@]}"; do
   sha=$(git -C "$dir" rev-parse -q --verify HEAD)
   if [ -z "$upstream" ] || [ -z "$sha" ]; then
     [ -z "$sha" ] && reason="no commits yet" || reason="its branch is not on GitHub (deleted there?)"
-    summary+=("$(line "$repo" "skipped: $reason")")
+    summary+=("$(line "$repo" "$branch" "" "skipped: $reason")")
     continue
   fi
   ahead=$(git -C "$dir" rev-list --count "$upstream..$sha")
@@ -103,22 +103,32 @@ for dir in "${folders[@]}"; do
   fi
   if [ "$behind" -gt 0 ]; then
     not_pushed+=("$repo")
-    summary+=("$(line "$repo" "not pushed: $(count "$behind" commit) on GitHub to pull first (git_pull_all.sh)")")
+    summary+=("$(line "$repo" "$branch" "$ahead" "not pushed: $(count "$behind" commit) on GitHub to pull first (git_pull_all.sh)")")
     continue
   fi
+  # the uncommitted files, which stay here
+  changed=$(git -C "$dir" status --porcelain | wc -l)
   dirs+=("$dir"); repos+=("$repo"); branches+=("$branch"); shas+=("$sha")
   upstreams+=("$upstream"); remotes+=("$remote"); merges+=("$merge"); aheads+=("$ahead")
+  uncommitted+=("$((changed))") # $(( )): without the spaces that BSD wc puts before the number
 done
 
 # what is pushed, and the question before anything is
 if [ ${#dirs[@]} -gt 0 ]; then
   echo "Commits to push in $root:"
+  # the titles of the columns, in grey; "uncommitted" (the files that stay here) only when
+  # there are some
+  titles=$(printf '%-32s %-12s %7s' repository branch commits)
+  for n in "${uncommitted[@]}"; do
+    [ "$n" -gt 0 ] && { titles+=$(printf ' %11s' uncommitted); break; }
+  done
+  echo "  ${grey}${titles}${reset}"
   for i in "${!dirs[@]}"; do
-    commits=$(count "${aheads[$i]}" commit)
-    uncommitted=$(git -C "${dirs[$i]}" status --porcelain | wc -l)
-    note=""
-    [ "$uncommitted" -gt 0 ] && note="  ${grey}($(count "$uncommitted" "uncommitted file") left here)${reset}"
-    echo "  ${bold}${repos[$i]}${reset}  (${branches[$i]}, $commits)$note"
+    # the name in bold: padded first, as printf would count the bold
+    printf -v name '%-32s' "${repos[$i]}"
+    printf '  %s %-12s %7s' "${bold}${name}${reset}" "${branches[$i]}" "${aheads[$i]}"
+    [ "${uncommitted[$i]}" -gt 0 ] && printf ' %s%11s%s' "$grey" "${uncommitted[$i]}" "$reset"
+    echo
     git -C "${dirs[$i]}" log --format='    %h %s' "${upstreams[$i]}..${shas[$i]}" | head -n 5
     [ "${aheads[$i]}" -gt 5 ] && echo "    ..."
   done
@@ -132,25 +142,28 @@ fi
 
 for i in "${!dirs[@]}"; do
   dir=${dirs[$i]}; repo=${repos[$i]}; sha=${shas[$i]}
-  commits=$(count "${aheads[$i]}" commit)
+  target="${remotes[$i]}/${merges[$i]#refs/heads/}"
   if [ $dry_run -eq 1 ]; then
-    summary+=("$(line "$repo" "would push $commits to ${remotes[$i]}/${merges[$i]#refs/heads/}")")
+    summary+=("$(line "$repo" "${branches[$i]}" "${aheads[$i]}" "would push to $target")")
     continue
   fi
   # the commit that was listed, to the branch on GitHub; git prints why when it fails
   if output=$(git -C "$dir" push -q "${remotes[$i]}" "$sha:${merges[$i]}" 2>&1); then
-    summary+=("$(line "$repo" "${green}pushed${reset} $commits to ${remotes[$i]}/${merges[$i]#refs/heads/}")")
+    summary+=("$(line "$repo" "${branches[$i]}" "${aheads[$i]}" "${green}pushed${reset} to $target")")
   else
     not_pushed+=("$repo")
     # why, without git's lines that say only that it failed (To ..., hints)
     why=$(grep -v -e '^To ' -e '^hint:' -e 'failed to push some refs' <<< "$output" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | paste -sd '|' | sed 's/|/; /g')
-    summary+=("$(line "$repo" "${red}push failed:${reset} ${why:-$(tail -n 1 <<< "$output")}")")
+    summary+=("$(line "$repo" "${branches[$i]}" "${aheads[$i]}" "${red}push failed:${reset} ${why:-$(tail -n 1 <<< "$output")}")")
   fi
 done
 
 echo
 echo "${bold}Summary${reset}"
-[ ${#summary[@]} -gt 0 ] && printf '  %s\n' "${summary[@]}"
+if [ ${#summary[@]} -gt 0 ]; then
+  printf '  %s%-32s %-12s %7s %s%s\n' "$grey" repository branch commits result "$reset"
+  printf '  %s\n' "${summary[@]}"
+fi
 [ "$nothing" -gt 0 ] && echo "  Nothing to push in $(count "$nothing" repository)"
 [ $dry_run -eq 1 ] && echo "Dry run: nothing was pushed"
 if [ ${#not_pushed[@]} -gt 0 ]; then

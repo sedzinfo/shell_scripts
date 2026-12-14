@@ -63,8 +63,11 @@ $missing = @($only | Where-Object { @($folders | ForEach-Object { $_.Name }) -cn
 if ($missing.Count -gt 0) { Write-Host "No repository named $($missing -join ' ') in $Root" -ForegroundColor Red; exit 1 }
 if ($folders.Count -eq 0) { Write-Host "No git repositories in $Root"; exit 1 }
 
-# a line of the summary: repository and what happened
-function Format-Line([string]$repo, [string]$result) { return '{0,-32} {1}' -f $repo, $result }
+# a row of the summary: repository, branch, number of commits, and what happened, whose first
+# words may have a color of their own
+function Format-Row([string]$repo, [string]$branch, [string]$commits, [string]$rest, [string]$lead = '', [string]$color = '') {
+  return [pscustomobject]@{ Cells = '{0,-32} {1,-12} {2,7} ' -f $repo, $branch, $commits; Lead = $lead; Color = $color; Rest = $rest }
+}
 
 $notPushed = @(); $summary = @(); $nothing = 0; $toPush = @()
 foreach ($folder in $folders) {
@@ -78,13 +81,13 @@ foreach ($folder in $folders) {
   if (-not $remote -or $remote -eq '.' -or -not $merge) {
     # without an upstream branch there is nowhere to push to
     if ($branch) { $reason = "no upstream branch (git push -u origin $branch the first time)" } else { $reason = 'detached HEAD' }
-    $summary += , @((Format-Line $repo "skipped: $reason"), '')
+    $summary += Format-Row $repo $branch '' "skipped: $reason"
     continue
   }
   # fetched first, so that a repository behind GitHub is seen
   git -C $dir fetch -q 2> $null
   if ($LASTEXITCODE -ne 0) {
-    $notPushed += $repo; $summary += , @((Format-Line $repo 'skipped: fetch failed (no connection?)'), '')
+    $notPushed += $repo; $summary += Format-Row $repo $branch '' 'skipped: fetch failed (no connection?)'
     continue
   }
   # after the fetch, as the branch may have been deleted on GitHub (with fetch.prune)
@@ -92,7 +95,7 @@ foreach ($folder in $folders) {
   $sha = git -C $dir rev-parse -q --verify HEAD 2> $null
   if (-not $upstream -or -not $sha) {
     if (-not $sha) { $reason = 'no commits yet' } else { $reason = 'its branch is not on GitHub (deleted there?)' }
-    $summary += , @((Format-Line $repo "skipped: $reason"), '')
+    $summary += Format-Row $repo $branch '' "skipped: $reason"
     continue
   }
   $ahead = [int](git -C $dir rev-list --count "$upstream..$sha")
@@ -100,21 +103,25 @@ foreach ($folder in $folders) {
   if ($ahead -eq 0) { $nothing++; continue }
   if ($behind -gt 0) {
     $notPushed += $repo
-    $summary += , @((Format-Line $repo "not pushed: $(Format-Count $behind 'commit') on GitHub to pull first (git_pull_all.ps1)"), '')
+    $summary += Format-Row $repo $branch $ahead "not pushed: $(Format-Count $behind 'commit') on GitHub to pull first (git_pull_all.ps1)"
     continue
   }
+  # with its uncommitted files, which stay here
   $toPush += [pscustomobject]@{ Dir = $dir; Repo = $repo; Branch = $branch; Sha = $sha; Upstream = $upstream
-    Remote = $remote; Merge = $merge; Ahead = $ahead }
+    Remote = $remote; Merge = $merge; Ahead = $ahead; Uncommitted = @(git -C $dir status --porcelain).Count }
 }
 
 # what is pushed, and the question before anything is
 if ($toPush.Count -gt 0) {
   Write-Host "Commits to push in ${Root}:"
+  # the titles of the columns, in gray; "uncommitted" (the files that stay here) only when
+  # there are some
+  $titles = '{0,-32} {1,-12} {2,7}' -f 'repository', 'branch', 'commits'
+  if (@($toPush | Where-Object { $_.Uncommitted -gt 0 }).Count -gt 0) { $titles += ' {0,11}' -f 'uncommitted' }
+  Write-Host "  $titles" -ForegroundColor DarkGray
   foreach ($item in $toPush) {
-    $uncommitted = @(git -C $item.Dir status --porcelain).Count
-    Write-Host "  $($item.Repo)" -NoNewline
-    Write-Host "  ($($item.Branch), $(Format-Count $item.Ahead 'commit'))" -NoNewline
-    if ($uncommitted -gt 0) { Write-Host "  ($(Format-Count $uncommitted 'uncommitted file') left here)" -ForegroundColor DarkGray } else { Write-Host '' }
+    Write-Host ('  {0,-32} {1,-12} {2,7}' -f $item.Repo, $item.Branch, $item.Ahead) -NoNewline
+    if ($item.Uncommitted -gt 0) { Write-Host (' {0,11}' -f $item.Uncommitted) -ForegroundColor DarkGray } else { Write-Host '' }
     git -C $item.Dir log --format='    %h %s' "$($item.Upstream)..$($item.Sha)" | Select-Object -First 5 | ForEach-Object { Write-Host $_ }
     if ($item.Ahead -gt 5) { Write-Host '    ...' }
   }
@@ -127,10 +134,9 @@ if ($toPush.Count -gt 0) {
 }
 
 foreach ($item in $toPush) {
-  $commits = Format-Count $item.Ahead 'commit'
   $target = "$($item.Remote)/$($item.Merge -replace '^refs/heads/', '')"
   if ($DryRun) {
-    $summary += , @((Format-Line $item.Repo "would push $commits to $target"), '')
+    $summary += Format-Row $item.Repo $item.Branch $item.Ahead "would push to $target"
     continue
   }
   # the commit that was listed, to the branch on GitHub; git prints why when it fails. On
@@ -144,21 +150,26 @@ foreach ($item in $toPush) {
         ForEach-Object { if ($_ -is [System.Management.Automation.ErrorRecord]) { $_.Exception.Message } else { "$_" } })
   }
   if ($LASTEXITCODE -eq 0) {
-    $summary += , @((Format-Line $item.Repo "pushed $commits to $target"), 'Green')
+    $summary += Format-Row $item.Repo $item.Branch $item.Ahead " to $target" 'pushed' 'Green'
   } else {
     $notPushed += $item.Repo
     # why, without the lines of git that say only that it failed (To ..., hints)
     $why = @($output | ForEach-Object { "$_".Trim() } |
         Where-Object { $_ -and $_ -notmatch '^To |^hint:|failed to push some refs' }) -join '; '
     if (-not $why) { $why = $output | Select-Object -Last 1 }
-    $summary += , @((Format-Line $item.Repo "push failed: $why"), 'Red')
+    $summary += Format-Row $item.Repo $item.Branch $item.Ahead " $why" 'push failed:' 'Red'
   }
 }
 
 Write-Host ''
 Write-Host 'Summary'
-foreach ($entry in $summary) {
-  if ($entry[1]) { Write-Host "  $($entry[0])" -ForegroundColor $entry[1] } else { Write-Host "  $($entry[0])" }
+if ($summary.Count -gt 0) {
+  Write-Host ('  {0,-32} {1,-12} {2,7} {3}' -f 'repository', 'branch', 'commits', 'result') -ForegroundColor DarkGray
+  foreach ($row in $summary) {
+    Write-Host "  $($row.Cells)" -NoNewline
+    if ($row.Lead) { Write-Host $row.Lead -ForegroundColor $row.Color -NoNewline }
+    Write-Host $row.Rest
+  }
 }
 if ($nothing -gt 0) { Write-Host "  Nothing to push in $(Format-Count $nothing 'repository')" }
 if ($DryRun) { Write-Host 'Dry run: nothing was pushed' }
