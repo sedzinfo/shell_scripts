@@ -128,7 +128,8 @@ env -u R_LIBS PACKAGES="$packages" PLATFORM="$platform" OUT="$tmp/plan" TMP_LIB=
         found <- found[!failed]
       }
       for (s in found) {
-        apt <- unlist(strsplit(sub(".*install\\s+", "", grep("install", s$install_scripts, value = TRUE)), "\\s+"))
+        # as.character: with no system packages, unlist gives NULL, which startsWith refuses
+        apt <- as.character(unlist(strsplit(sub(".*install\\s+", "", grep("install", s$install_scripts, value = TRUE)), "\\s+")))
         apt <- apt[nzchar(apt) & !startsWith(apt, "-")]
         out <- c(out, if (length(apt)) paste("APT", unique(apt)), if (length(s$post_install)) paste("POST", s$post_install))
       }

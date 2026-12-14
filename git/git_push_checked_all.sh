@@ -46,7 +46,7 @@ root=$(cd "$root" && pwd)
 
 # the checks are those of r_cmd_check_all.sh, in the r folder next to this git folder
 checker="$(cd "$(dirname "${BASH_SOURCE[0]}")/../r" 2>/dev/null && pwd)/r_cmd_check_all.sh"
-if [ ! -x "$checker" ]; then
+if [ ! -f "$checker" ]; then
   echo "r_cmd_check_all.sh is needed in the r folder: $checker"; exit 1
 fi
 
@@ -240,7 +240,8 @@ for i in "${!dirs[@]}"; do
     echo '^\.git$' >> "$ignore"
     # r_cmd_check_all.sh's lines for each package, without its summary
     touch "$out/.start"
-    XDG_CACHE_HOME="$out/cache" "$checker" "$worktree" "${names[@]}" < /dev/null 2>&1 |
+    # with bash, so that it runs also where git left out the executable bit of the script
+    XDG_CACHE_HOME="$out/cache" bash "$checker" "$worktree" "${names[@]}" < /dev/null 2>&1 |
       tee "$out/$repo.check.log" | {
         skip=0
         while IFS= read -r line; do

@@ -1278,8 +1278,9 @@ sites_check.sh [app address ...] [--no-apps]
 Checks that the websites and the Shiny apps are up and working, one line each:
 
 - **Websites**: `https://sedzinfo.github.io/` and each site whose sitemap its
-  `robots.txt` lists, so a new site is checked once its sitemap is added there (as
-  it should be for Google anyway). Every page of each sitemap must answer; a page
+  `robots.txt` lists, itself or in a sitemap index. sedzinfo.github.io lists one index,
+  its `sitemap.xml`, which a workflow there rebuilds every day, so a new site is checked
+  once its sitemap is in it. Every page of each sitemap must answer; a page
   that fails is tried again 5 seconds later, and if it fails again the site is
   **BROKEN** and the page is listed with its HTTP status.
 - **Apps**: the app each site links to with the *live app* button of its

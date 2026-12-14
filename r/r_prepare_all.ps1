@@ -167,7 +167,8 @@ foreach ($step in $steps) {
         Write-Host 'None of these packages is a Shiny app with a manifest.json'
         $status = -1
       } else {
-        & (Join-Path $PSScriptRoot 'r_manifest_update_all.ps1') @apps -Root $Root -Yes; $status = $LASTEXITCODE
+        # written only: without -NoPush it would commit and push each manifest
+        & (Join-Path $PSScriptRoot 'r_manifest_update_all.ps1') @apps -Root $Root -Yes -NoPush; $status = $LASTEXITCODE
       }
     }
     'install' {

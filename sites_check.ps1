@@ -1,8 +1,8 @@
 # .SYNOPSIS
 # Checks that the websites and the Shiny apps are live and working: the site at
-# https://sedzinfo.github.io/, each site whose sitemap its robots.txt lists, every page of
-# each sitemap, and the app each site links to with the live app button of its navigation
-# bar. The apps are opened in headless Chrome (or Edge, when Chrome is not installed), which
+# https://sedzinfo.github.io/, each site whose sitemap its robots.txt lists (itself or in a
+# sitemap index), every page of each sitemap, and the app each site links to with the live
+# app button of its navigation bar. The apps are opened in headless Chrome (or Edge, when Chrome is not installed), which
 # waits until Shiny has connected and drawn the first tab (an app asleep on Posit Connect
 # Cloud is woken up, which can take a minute or two), and reports the errors on the page.
 # Exits 1 when anything is wrong, so it can run from the Task Scheduler.
@@ -102,6 +102,12 @@ if (!is.null(robots)) {
   sitemaps <- grep("^Sitemap:", strsplit(robots, "\r?\n")[[1]], value = TRUE, ignore.case = TRUE)
   sitemaps <- trimws(sub("^Sitemap:", "", sitemaps, ignore.case = TRUE))
 }
+# a sitemap index (<sitemapindex>) lists sitemaps instead of pages: those of the sites
+sitemaps <- unlist(lapply(sitemaps, function(sitemap) {
+  xml <- fetch(sitemap)
+  if (is.null(xml) || !grepl("<sitemapindex", xml, fixed = TRUE)) return(sitemap)
+  gsub("</?loc>", "", regmatches(xml, gregexpr("<loc>[^<]+</loc>", xml))[[1]])
+}))
 cat("Websites: ", site, " and the ", length(sitemaps), " sites of its robots.txt\n", sep = "")
 status <- http_status_retried(site)
 if (status == 200) line("ok", site) else {
@@ -111,8 +117,10 @@ if (status == 200) line("ok", site) else {
 if (is.null(robots)) problems <- c(problems, paste0(site, "robots.txt: cannot be read, so no site was checked"))
 app_links <- character()
 for (sitemap in sitemaps) {
-  home <- sub("sitemap\\.xml$", "", sitemap)
+  # the site is the folder of its sitemap (sitemap.xml, or sitemap-home.xml of the index)
+  home <- sub("[^/]*$", "", sitemap)
   name <- sub("/$", "", sub(site, "", home, fixed = TRUE))
+  if (!nzchar(name)) name <- sub("^https?://", "", sub("/$", "", site))
   xml <- fetch(sitemap)
   if (is.null(xml)) {
     line("NO SITEMAP", name, sitemap)

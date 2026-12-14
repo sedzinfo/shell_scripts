@@ -111,15 +111,17 @@ declare -A result=()
 for step in "${steps[@]}"; do
   banner "Step: $step"
   case "$step" in
-    document)  "$here/r_document_all.sh" "${pass[@]}" --yes ;;
-    check)     "$here/r_cmd_check_all.sh" "${pass[@]}" ;;
-    pkgdown)   "$here/r_pkgdown_all.sh" "${pass[@]}" --yes ;;
-    pdf)       "$here/r_pdf_all.sh" "${pass[@]}" --yes ;;
+    # with bash, so that a step runs also where git left out the executable bit of its script
+    document)  bash "$here/r_document_all.sh" "${pass[@]}" --yes ;;
+    check)     bash "$here/r_cmd_check_all.sh" "${pass[@]}" ;;
+    pkgdown)   bash "$here/r_pkgdown_all.sh" "${pass[@]}" --yes ;;
+    pdf)       bash "$here/r_pdf_all.sh" "${pass[@]}" --yes ;;
     manifests)
       if [ ${#only[@]} -gt 0 ] && [ ${#apps[@]} -eq 0 ]; then
         echo "None of these packages is a Shiny app with a manifest.json"; result[$step]="none"; continue
       fi
-      ROOT="$root" "$here/r_manifest_update_all.sh" "${apps[@]}" --yes ;;
+      # written only: without --no-push it would commit and push each manifest
+      ROOT="$root" bash "$here/r_manifest_update_all.sh" "${apps[@]}" --yes --no-push ;;
     install|tarball)
       status=0
       for dir in "${dirs[@]}"; do

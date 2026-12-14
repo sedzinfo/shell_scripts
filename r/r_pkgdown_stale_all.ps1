@@ -73,8 +73,10 @@ foreach ($yml in $ymls) {
 
   # a lazy build (build_site(lazy = TRUE)) does not rewrite last_built: the site is as new as
   # the last commit of anything in it, or, built but not committed, its newest file
+  # A site that git ignores (one that GitHub Actions builds and publishes) has no commit, as
+  # its folder has no file in git, only the commit that took it out of git, if any
   $siteCommit = $null
-  if (-not (git -C $dir status --porcelain -- $dest 2> $null)) {
+  if (-not (git -C $dir status --porcelain -- $dest 2> $null) -and (git -C $dir ls-files -- $dest 2> $null | Select-Object -First 1)) {
     $siteCommit = git -C $dir log -1 --format=%H -- $dest 2> $null
     $t = git -C $dir log -1 --format=%ct -- $dest 2> $null
     if ($t -and [long]$t -gt $builtEpoch) { $builtEpoch = [long]$t; $built = [DateTimeOffset]::FromUnixTimeSeconds($builtEpoch).UtcDateTime }

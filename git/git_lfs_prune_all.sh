@@ -82,6 +82,8 @@ for dir in "$root"/*/; do
   environment=$(git -C "$dir" lfs env 2> /dev/null)
   media=$(sed -n 's/^LocalMediaDir=//p' <<< "$environment")
   storage=$(sed -n 's/^LocalGitStorageDir=//p' <<< "$environment")
+  # Git for Windows (Git Bash) writes them with \, as C:\Users\...: with / they compare
+  media=${media//\\//}; storage=${storage//\\//}
   if [ -z "$media" ] || [ -z "$(find "$media" -type f -print -quit 2> /dev/null)" ]; then
     nothing=$((nothing + 1)); continue
   fi
