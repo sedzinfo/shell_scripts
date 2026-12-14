@@ -153,7 +153,7 @@ done
 echo
 echo "${bold}Summary${reset}"
 [ ${#summary[@]} -gt 0 ] && printf '  %s\n' "${summary[@]}"
-echo "  Nothing to push in $(count "$nothing" repository | sed 's/ys$/ies/')"
+[ "$nothing" -gt 0 ] && echo "  Nothing to push in $(count "$nothing" repository | sed 's/ys$/ies/')"
 [ $dry_run -eq 1 ] && echo "Dry run: nothing was pushed"
 if [ ${#not_pushed[@]} -gt 0 ]; then
   echo "${red}Not pushed: ${not_pushed[*]}${reset}"

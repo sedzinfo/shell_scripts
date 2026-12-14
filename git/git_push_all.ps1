@@ -138,9 +138,16 @@ foreach ($item in $toPush) {
     $summary += , @((Format-Line $item.Repo "would push $commits to $target"), '')
     continue
   }
-  # the commit that was listed, to the branch on GitHub; git prints why when it fails. Through
-  # cmd, so that what git writes to stderr is text, not errors of PowerShell 5.1
-  $output = @(cmd /c "git -C `"$($item.Dir)`" push -q $($item.Remote) $($item.Sha):$($item.Merge) 2>&1")
+  # the commit that was listed, to the branch on GitHub; git prints why when it fails. On
+  # Windows through cmd, so that what git writes to stderr is text, not errors of PowerShell
+  # 5.1; elsewhere (PowerShell 7, with no cmd) its errors are turned into text, as in
+  # git_push_checked_all.ps1
+  if ($env:OS -eq 'Windows_NT') {
+    $output = @(cmd /c "git -C `"$($item.Dir)`" push -q $($item.Remote) $($item.Sha):$($item.Merge) 2>&1")
+  } else {
+    $output = @(git -C $item.Dir push -q $item.Remote "$($item.Sha):$($item.Merge)" 2>&1 |
+        ForEach-Object { if ($_ -is [System.Management.Automation.ErrorRecord]) { $_.Exception.Message } else { "$_" } })
+  }
   if ($LASTEXITCODE -eq 0) {
     $summary += , @((Format-Line $item.Repo "pushed $commits to $target"), 'Green')
   } else {
@@ -158,7 +165,7 @@ Write-Host 'Summary'
 foreach ($entry in $summary) {
   if ($entry[1]) { Write-Host "  $($entry[0])" -ForegroundColor $entry[1] } else { Write-Host "  $($entry[0])" }
 }
-Write-Host "  Nothing to push in $(Format-Count $nothing 'repository')"
+if ($nothing -gt 0) { Write-Host "  Nothing to push in $(Format-Count $nothing 'repository')" }
 if ($DryRun) { Write-Host 'Dry run: nothing was pushed' }
 if ($notPushed.Count -gt 0) {
   Write-Host "Not pushed: $($notPushed -join ' ')" -ForegroundColor Red

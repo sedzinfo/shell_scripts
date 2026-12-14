@@ -38,8 +38,11 @@ github_api() { printf '%s\n' "${config[@]}" | curl -fsS --config - "$@"; }
 scope="public only: no token (GITHUB_TOKEN=ghp_... or gh auth login for private ones)"
 if [ -n "$token" ]; then
   config=("header = \"Authorization: Bearer $token\"")
-  owner=$(github_api https://api.github.com/user | jq -r .login) ||
-    { echo "GitHub did not accept the token"; exit 1; }
+  # curl's answer first, then jq: piped, only jq's status would count, which is 0 also
+  # when curl failed
+  if ! owner=$(github_api https://api.github.com/user) || ! owner=$(jq -r .login <<< "$owner"); then
+    echo "GitHub did not accept the token"; exit 1
+  fi
   if [ "${owner,,}" = "${user,,}" ]; then
     url="https://api.github.com/user/repos?affiliation=owner"
     scope="public and private"

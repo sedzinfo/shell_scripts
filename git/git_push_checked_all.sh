@@ -288,7 +288,11 @@ echo
 separator
 echo "${bold}Summary${reset}"
 [ ${#summary[@]} -gt 0 ] && printf '  %s\n' "${summary[@]}"
-echo "  Nothing to push in $nothing repositories"
+if [ "$nothing" -eq 1 ]; then
+  echo "  Nothing to push in 1 repository"
+elif [ "$nothing" -gt 1 ]; then
+  echo "  Nothing to push in $nothing repositories"
+fi
 if [ ${#not_pushed[@]} -gt 0 ]; then
   echo "${red}Not pushed: ${not_pushed[*]}${reset}"
 fi

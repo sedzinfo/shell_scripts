@@ -74,8 +74,12 @@ foreach ($dir in Get-ChildItem -LiteralPath $Folder -Directory) {
     # show what a reset would throw away, then ask (anything but y/yes means no)
     Write-Host '    --- local commits that are not on GitHub:'
     git -C $path log --oneline '@{u}..HEAD' | ForEach-Object { "    $_" }
-    Write-Host '    --- uncommitted changes:'
-    git -C $path status -s --untracked-files=no | ForEach-Object { "    $_" }
+    # the heading only when there are any
+    $changes = @(git -C $path status -s --untracked-files=no)
+    if ($changes.Count -gt 0) {
+      Write-Host '    --- uncommitted changes:'
+      $changes | ForEach-Object { "    $_" }
+    }
     # files git does not track here that GitHub's version has: the reset replaces them with
     # GitHub's. The other untracked files are kept
     $here = New-Object 'System.Collections.Generic.HashSet[string]'

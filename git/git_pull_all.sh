@@ -69,8 +69,11 @@ for dir in "$root"/*/; do
     # show what a reset would throw away, then ask (anything but y/yes means no)
     echo "    --- local commits that are not on GitHub:"
     git -C "$dir" log --oneline "@{u}..HEAD" | sed 's/^/    /'
-    echo "    --- uncommitted changes:"
-    git -C "$dir" status -s --untracked-files=no | sed 's/^/    /'
+    # the heading only when there are any
+    if [ -n "$(git -C "$dir" status -s --untracked-files=no)" ]; then
+      echo "    --- uncommitted changes:"
+      git -C "$dir" status -s --untracked-files=no | sed 's/^/    /'
+    fi
     # files git does not track here that GitHub's version has: the reset replaces
     # them with GitHub's. The other untracked files are kept
     replaced=$(comm -13 <(git -C "$dir" -c core.quotePath=false ls-tree -r --name-only HEAD 2> /dev/null | sort) \

@@ -45,8 +45,11 @@ config=('header = "Accept: application/vnd.github+json"')
 github_api() { printf '%s\n' "${config[@]}" | curl -fsS --config - "$@"; }
 me=""
 if [ -n "$token" ]; then
-  me=$(github_api https://api.github.com/user | jq -r .login) ||
-    { echo "GitHub did not accept the token"; exit 1; }
+  # curl's answer first, then jq: piped, only jq's status would count, which is 0 also
+  # when curl failed
+  if ! me=$(github_api https://api.github.com/user) || ! me=$(jq -r .login <<< "$me"); then
+    echo "GitHub did not accept the token"; exit 1
+  fi
 else
   echo "No token (GITHUB_TOKEN or gh auth login): public repositories only, 60 requests an hour"
 fi
@@ -69,8 +72,9 @@ get_all() {
 # own token, or a member's for an organization)
 repos=()
 for owner in "${owners[@]}"; do
-  kind=$(github_api "https://api.github.com/users/$owner" | jq -r .type) ||
-    { echo "GitHub user or organisation not found: $owner"; exit 1; }
+  if ! kind=$(github_api "https://api.github.com/users/$owner") || ! kind=$(jq -r .type <<< "$kind"); then
+    echo "GitHub user or organisation not found: $owner"; exit 1
+  fi
   if [ "$kind" = "Organization" ]; then
     url="https://api.github.com/orgs/$owner/repos?type=all"
   elif [ -n "$me" ] && [ "${me,,}" = "${owner,,}" ]; then

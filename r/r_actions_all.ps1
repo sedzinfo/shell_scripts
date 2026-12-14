@@ -118,36 +118,56 @@ if ($token) { $headers.Authorization = "Bearer $token" }
 # asks GitHub for https://api.github.com/<path>. Returns the answer, with $script:status 200;
 # or $null, with $script:status 404 when GitHub has no such thing, otherwise -1 and the
 # reason in $script:apiError. After a token GitHub refuses, or its limit of requests, the
-# questions that follow are not asked. A fault of GitHub's (500 and up) is tried again twice
+# questions that follow are not asked. A fault of GitHub's (500 and up) is tried again twice.
+# GitHub redirects the old name of a renamed repository to the new one. PowerShell itself
+# would follow without the token (curl keeps it), and a private repository then seemed not
+# to exist; so the redirect is followed here, with the token
 $script:apiError = $null; $script:apiStop = $false; $script:status = 0
 function Get-GitHub([string]$path) {
   $script:status = -1
   if ($script:apiStop) { return $null }
+  $uri = "https://api.github.com/$path"; $moves = 0
   for ($try = 1; $try -le 3; $try++) {
+    $moved = ''
     try {
-      $answer = Invoke-RestMethod -Uri "https://api.github.com/$path" -Headers $headers -UseBasicParsing -TimeoutSec 30
-      $script:status = 200
-      return $answer
+      $answer = Invoke-RestMethod -Uri $uri -Headers $headers -UseBasicParsing -TimeoutSec 30 -MaximumRedirection 0 -ErrorAction SilentlyContinue
+      # Windows PowerShell 5.1 returns GitHub's answer to the redirect (with an error, hidden
+      # here), whose url is the new address
+      if ("$($answer.message)" -eq 'Moved Permanently' -and $answer.url) {
+        $moved = "$($answer.url)"
+      } else {
+        $script:status = 200
+        return $answer
+      }
     } catch {
       $code = 0
       if ($_.Exception.Response) { $code = [int]$_.Exception.Response.StatusCode }
-      $message = "$($_.ErrorDetails.Message)"
-      if ($code -eq 404) { $script:status = 404; return $null }
-      if ($code -eq 401) {
-        $script:apiError = 'GitHub did not accept the token ($env:GITHUB_TOKEN, or the GitHub CLI''s: gh auth login)'
-        $script:apiStop = $true; return $null
+      # PowerShell 7 stops at the redirect, with the new address in Location
+      if ($code -in 301, 302, 307, 308) { $moved = "$($_.Exception.Response.Headers.Location)" }
+      if (-not $moved) {
+        $message = "$($_.ErrorDetails.Message)"
+        if ($code -eq 404) { $script:status = 404; return $null }
+        if ($code -eq 401) {
+          $script:apiError = 'GitHub did not accept the token ($env:GITHUB_TOKEN, or the GitHub CLI''s: gh auth login)'
+          $script:apiStop = $true; return $null
+        }
+        if ($code -in 403, 429 -and $message -match 'rate limit') {
+          $script:apiError = "GitHub's limit of requests an hour was reached"
+          if (-not $token) { $script:apiError += ' (60 without a token: gh auth login, or $env:GITHUB_TOKEN)' }
+          $script:apiStop = $true; return $null
+        }
+        if ($code -ne 0 -and $code -lt 500) { $script:apiError = "GitHub answered $code"; return $null }
+        if ($try -eq 3) {
+          $script:apiError = if ($code) { "GitHub answered $code" } else { 'GitHub could not be reached' }
+          return $null
+        }
+        Start-Sleep -Seconds 3
       }
-      if ($code -in 403, 429 -and $message -match 'rate limit') {
-        $script:apiError = "GitHub's limit of requests an hour was reached"
-        if (-not $token) { $script:apiError += ' (60 without a token: gh auth login, or $env:GITHUB_TOKEN)' }
-        $script:apiStop = $true; return $null
-      }
-      if ($code -ne 0 -and $code -lt 500) { $script:apiError = "GitHub answered $code"; return $null }
-      if ($try -eq 3) {
-        $script:apiError = if ($code) { "GitHub answered $code" } else { 'GitHub could not be reached' }
-        return $null
-      }
-      Start-Sleep -Seconds 3
+    }
+    # the same question at the new address; a redirect is not a failed try
+    if ($moved) {
+      if (++$moves -gt 5) { $script:apiError = 'GitHub redirected the question too often'; return $null }
+      $uri = $moved; $try--
     }
   }
 }

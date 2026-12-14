@@ -363,7 +363,11 @@ Write-Host ''
 Write-Host ('#' * 80)
 Write-Host 'Summary'
 $summary | ForEach-Object { Write-Host "  $_" }
-Write-Host "  Nothing to push in $nothing repositories"
+if ($nothing -eq 1) {
+  Write-Host '  Nothing to push in 1 repository'
+} elseif ($nothing -gt 1) {
+  Write-Host "  Nothing to push in $nothing repositories"
+}
 if ($not_pushed.Count -gt 0) {
   Write-Host "Not pushed: $($not_pushed -join ' ')" -ForegroundColor Red
   exit 1

@@ -383,7 +383,8 @@ try {
         $output = Invoke-Analysis $dir 'clean' $staleOf[$dir]
         if ($LASTEXITCODE -ne 0) { continue }
         foreach ($line in $output) {
-          $status, $article = $line -split "`t"
+          # the other fields go to $null: the last variable would get them all
+          $status, $article, $null = $line -split "`t"
           if ($status -like '*+cleaned') {
             Write-Host '  cache deleted' -ForegroundColor Green -NoNewline; Write-Host ": $(Get-Relative $dir)/$article"
             $cleaned++; $staleLeft--

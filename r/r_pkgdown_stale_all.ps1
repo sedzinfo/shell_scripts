@@ -55,15 +55,17 @@ foreach ($yml in $ymls) {
   $dir = $yml.DirectoryName; $label = Get-Relative $dir
   $description = Join-Path $dir 'DESCRIPTION'
   if (-not (Test-Path -LiteralPath $description)) { continue }
-  $name = (Select-String -LiteralPath $description -Pattern '^Package:\s*(\S+)' | Select-Object -First 1).Matches.Groups[1].Value
+  # the lines read from files go on through ForEach-Object, so that a file without the
+  # line gives nothing, not "Cannot index into a null array"
+  $name = Select-String -LiteralPath $description -Pattern '^Package:\s*(\S+)' | Select-Object -First 1 | ForEach-Object { $_.Matches[0].Groups[1].Value }
   if (-not $name) { continue }
   if ($only.Count -gt 0 -and -not ($only | Where-Object { $_ -ceq $name -or $_ -ceq (Split-Path -Leaf $dir) })) { continue }
   $checked++
   # the folder the site is built into: destination in _pkgdown.yml, or docs
-  $dest = (Select-String -LiteralPath $yml.FullName -Pattern '^destination:\s*["'']?([^"''#\s]+)' | Select-Object -First 1).Matches.Groups[1].Value
+  $dest = Select-String -LiteralPath $yml.FullName -Pattern '^destination:\s*["'']?([^"''#\s]+)' | Select-Object -First 1 | ForEach-Object { $_.Matches[0].Groups[1].Value }
   if (-not $dest) { $dest = 'docs' }
   $siteYml = Join-Path (Join-Path $dir $dest) 'pkgdown.yml'
-  $builtLine = if (Test-Path -LiteralPath $siteYml) { (Select-String -LiteralPath $siteYml -Pattern '^last_built:\s*(\S+)' | Select-Object -First 1).Matches.Groups[1].Value }
+  $builtLine = if (Test-Path -LiteralPath $siteYml) { Select-String -LiteralPath $siteYml -Pattern '^last_built:\s*(\S+)' | Select-Object -First 1 | ForEach-Object { $_.Matches[0].Groups[1].Value } }
   if (-not $builtLine) {
     Write-Host ('{0,-28} ' -f $label) -NoNewline; Write-Host 'never built' -ForegroundColor Red -NoNewline; Write-Host " (no $dest/pkgdown.yml)"
     $attention++; continue
