@@ -253,8 +253,11 @@ for i in "${!dirs[@]}"; do
     ignore="$worktree/.Rbuildignore"
     [ -s "$ignore" ] && [ -n "$(tail -c 1 "$ignore")" ] && echo >> "$ignore"
     echo '^\.git$' >> "$ignore"
-    # r_cmd_check_all.sh's lines for each package, without its summary
+    # r_cmd_check_all.sh's lines for each package, without its summary, with the clean copy
+    # shown as the repository: its path, and the name of its folder, which is what
+    # r_cmd_check_all.sh shows for a package at the top of the repository
     touch "$out/.start"
+    copy=${worktree##*/}
     # with bash, so that it runs also where git left out the executable bit of the script
     XDG_CACHE_HOME="$out/cache" bash "$checker" "$worktree" "${names[@]}" < /dev/null 2>&1 |
       tee "$out/$repo.check.log" | {
@@ -263,7 +266,9 @@ for i in "${!dirs[@]}"; do
           case "$line" in
             *Summary*) skip=1 ;;
             Checking*|'#'*|"") ;;
-            *) [ $skip -eq 0 ] && printf '  %s\n' "${line//"$worktree"/$repo}" ;;
+            *)
+              line=${line//"$worktree"/$repo}
+              [ $skip -eq 0 ] && printf '  %s\n' "${line//"$copy"/$repo}" ;;
           esac
         done; }
     remove_worktree

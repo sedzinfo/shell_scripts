@@ -139,11 +139,13 @@ function Test-Passes([string]$status) {
 }
 
 # runs r_cmd_check_all.ps1 on the packages of the clean copy and shows its lines for each
-# package, without its summary, with their colors and with the copy's path shown as the
-# repository's name; all its lines go to a log
+# package, without its summary, with their colors and with the copy shown as the repository:
+# its path, and the name of its folder, which is what r_cmd_check_all.ps1 shows for a package
+# at the top of the repository; all its lines go to a log
 function Invoke-Checker([string]$repo, [string[]]$packages, [string]$log) {
   $saved = $env:XDG_CACHE_HOME
   $env:XDG_CACHE_HOME = Join-Path $out 'cache'
+  $copy = Split-Path -Leaf $script:worktree
   $skip = $false; $pieces = @(); $logged = New-Object System.Collections.Generic.List[string]
   # Write-Host records the console's color also for a line without one; only the others
   # are shown in color (and not a color some consoles report as -1, "none")
@@ -167,7 +169,7 @@ function Invoke-Checker([string]$repo, [string[]]$packages, [string]$log) {
       if (-not $skip -and $line -and $line -notlike 'Checking*' -and $line -notlike '#*') {
         Write-Host '  ' -NoNewline
         foreach ($piece in $pieces) {
-          $shown = $piece[0].Replace($script:worktree, $repo)
+          $shown = $piece[0].Replace($script:worktree, $repo).Replace($copy, $repo)
           $color = $piece[1]
           if ($null -ne $color -and [Enum]::IsDefined([ConsoleColor], $color) -and $color -ne $default) {
             Write-Host $shown -ForegroundColor $color -NoNewline
