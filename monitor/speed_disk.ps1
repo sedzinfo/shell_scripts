@@ -22,6 +22,9 @@ param(
   [switch]$ReadOnly
 )
 
+# the functions that several scripts share
+try { . "$PSScriptRoot/../lib/helpers.ps1" } catch { Write-Host $_; exit 1 }
+
 foreach ($arg in $Drives) {
   if ($arg -like '-*') { Write-Host "Unknown option: $arg (help: speed_disk.ps1 -?)"; exit 1 }
 }

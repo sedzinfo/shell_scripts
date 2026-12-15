@@ -19,6 +19,9 @@ param(
   [switch]$Problems
 )
 
+# the functions that several scripts share
+try { . "$PSScriptRoot/../lib/helpers.ps1" } catch { Write-Host $_; exit 1 }
+
 $names = @()
 foreach ($arg in $Owners) {
   if ($arg -eq '--problems') { $Problems = $true; continue }

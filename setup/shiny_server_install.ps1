@@ -20,6 +20,9 @@ param(
   [switch]$Yes
 )
 
+# the functions that several scripts share
+try { . "$PSScriptRoot/../lib/helpers.ps1" } catch { Write-Host $_; exit 1 }
+
 $script = Join-Path $PSScriptRoot 'shiny_server_install.sh'
 if (-not (Test-Path -LiteralPath $script -PathType Leaf)) {
   Write-Host "shiny_server_install.sh is not next to this script, in $PSScriptRoot"; exit 1

@@ -39,8 +39,12 @@ param(
   [switch]$Check
 )
 
+# the functions that several scripts share
+try { . "$PSScriptRoot/../lib/helpers.ps1" } catch { Write-Host $_; exit 1 }
+
 # anything but y/yes is no. Not Read-Host: in PowerShell on Linux and macOS it keeps
 # reading the terminal afterwards, and what you then type for ssh (a password) is lost
+# (this Test-Yes replaces the one of lib\helpers.ps1)
 function Test-Yes([string]$question) {
   Write-Host "$question [y/N]: " -NoNewline
   $answer = [Console]::ReadLine()

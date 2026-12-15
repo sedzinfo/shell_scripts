@@ -34,6 +34,12 @@ mail of cron the text is plain. A script that takes a folder and names (of
 repositories or packages) takes the folder as a path, such as `~/GitHub`, `.` or
 `../work`: a plain word is a name, even when a folder of that name is where it runs.
 
+A script started from the file manager (a double-click, then *Run in Terminal*; on Windows,
+*Run with PowerShell*) runs in a window of its own, which would close as soon as the script
+ends. There it waits for Enter first, so that you can read what it did; on Linux, Ctrl+C
+still closes it at once. In a terminal, from cron and when one script runs another, it does
+not wait. To never wait, set `SHELL_SCRIPTS_NO_PAUSE=1`.
+
 When a program a script needs is missing (`lm-sensors`, `alsa-utils`, `pciutils`,
 `curl`, `jq`, `fio`), the script says what it is for and asks before installing it with
 `sudo apt install`. Answer no and it goes on with what it can (`git_clone_all.sh`

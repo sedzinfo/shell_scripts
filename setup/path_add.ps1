@@ -13,6 +13,9 @@
 # opened, see the new PATH only when started again. To undo it: in the Start menu, open
 # "Edit environment variables for your account", then Path, and delete the folders.
 
+# the functions that several scripts share
+try { . "$PSScriptRoot/../lib/helpers.ps1" } catch { Write-Host $_; exit 1 }
+
 if ($args.Count -gt 0) { Write-Host "Unknown argument: $($args[0]) (path_add.ps1 takes none)"; exit 1 }
 
 # the shell_scripts folder, above this one, and its folders of scripts to run by name;

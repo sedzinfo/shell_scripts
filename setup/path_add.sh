@@ -12,6 +12,10 @@
 # undo it, delete the lines it added from ~/.bashrc.
 #   setup/path_add.sh
 
+# the functions that several scripts share
+# shellcheck source-path=SCRIPTDIR
+. "$(dirname "${BASH_SOURCE[0]}")/../lib/helpers.sh" || exit 1
+
 case "${1:-}" in
   '') ;;
   -h|--help) sed -n '2,/^$/{s/^# \{0,1\}//;p}' "$0"; exit 0 ;;

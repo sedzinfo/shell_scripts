@@ -4,6 +4,9 @@
 # Windows itself reports only the temperatures of its ACPI thermal zones and no fan speeds;
 # while LibreHardwareMonitor (or OpenHardwareMonitor) runs, it shows all of theirs instead.
 
+# the functions that several scripts share
+try { . "$PSScriptRoot/../lib/helpers.ps1" } catch { Write-Host $_; exit 1 }
+
 # it takes no arguments, so one given stops it here (PowerShell would put it in $args and go on)
 foreach ($arg in $args) {
   if ($arg -like '-*') { Write-Host "Unknown option: $arg (help: hw_watch.ps1 -?)"; exit 1 }

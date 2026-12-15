@@ -165,3 +165,32 @@ fetch_result() {
     return 0
   done
 }
+
+# whether the script has a window of its own, which closes as soon as the script ends: it
+# was started by a double-click (Run in Terminal in the file manager), so it began the
+# session of its terminal, itself or through the sh -c that the file manager ran. A script
+# run with sudo or over ssh can begin a session too, but its window stays open. Not when
+# this file is loaded by hand into the shell of a terminal, which is interactive
+own_window() {
+  local session
+  [[ $- != *i* ]] && [ -t 0 ] && [ -t 1 ] && [ -z "${SSH_CONNECTION:-}${SUDO_USER:-}" ] || return 1
+  session=$(ps -o sid= -p $$ 2> /dev/null) || return 1
+  session=${session//[[:space:]]/}
+  [ "$session" = $$ ] ||
+    { [ "$session" = "$PPID" ] && [[ $(ps -o args= -p "$PPID" 2> /dev/null) == *sh\ -c\ * ]]; }
+}
+
+# Started by a double-click, the script runs again as a child, and its window waits for
+# Enter after it, so that what it did can be read: when it ends well or with an error, but
+# not after Ctrl+C. The child, and the scripts it runs, have SHELL_SCRIPTS_NO_PAUSE set, so
+# they do not wait as well; set it yourself to never wait. The scripts load this file
+# before they read their arguments, so "$@" still has them all
+if [ -z "${SHELL_SCRIPTS_NO_PAUSE:-}" ] && own_window; then
+  SHELL_SCRIPTS_NO_PAUSE=1 "$BASH" "$0" "$@"
+  status=$?
+  if [ $status -le 128 ]; then
+    echo
+    read -r -p 'Press Enter to close this window: '
+  fi
+  exit $status
+fi

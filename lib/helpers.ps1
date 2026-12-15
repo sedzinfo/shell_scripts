@@ -63,3 +63,30 @@ function Get-Relative([string]$path) {
   if ($path -eq $Root) { return Split-Path $path -Leaf }
   return $path
 }
+
+# whether the script at this path has a window of its own, which closes as soon as the script
+# ends: Explorer started PowerShell to run it (Run with PowerShell, or a double-click). Not in a
+# PowerShell or cmd window, from the Task Scheduler or from another script: then another program
+# started PowerShell, or its command line does not name this script
+function Test-OwnWindow([string]$path) {
+  if ($env:OS -ne 'Windows_NT' -or -not $path) { return $false }
+  $line = [Environment]::CommandLine
+  if ($line.IndexOf($path, [StringComparison]::OrdinalIgnoreCase) -lt 0) { return $false }
+  # with -NoExit the window stays open anyway, and with -NonInteractive nothing can be asked
+  if ($line -match '\s[-/]no(e|ni)') { return $false }
+  $parent = (Get-CimInstance Win32_Process -Filter "ProcessId = $PID").ParentProcessId
+  return (Get-Process -Id $parent -ErrorAction SilentlyContinue).ProcessName -eq 'explorer'
+}
+
+# Started from Explorer, the script waits for Enter before its window closes, so that what it
+# did can be read, however it ended. The scripts it runs have SHELL_SCRIPTS_NO_PAUSE set, so they
+# do not wait as well; set it yourself to never wait. The wait runs when PowerShell exits, after
+# the script: unlike in bash, an exit in this file would not end the script, so the script is
+# not run again from here
+if (-not $env:SHELL_SCRIPTS_NO_PAUSE -and (Test-OwnWindow $MyInvocation.PSCommandPath)) {
+  $env:SHELL_SCRIPTS_NO_PAUSE = 1
+  $null = Register-EngineEvent -SourceIdentifier PowerShell.Exiting -Action {
+    Write-Host ''
+    $null = Read-Host 'Press Enter to close this window'
+  }
+}

@@ -6,6 +6,19 @@
   steps passed on MS-7D86, but the step "Windows PowerShell 5.1 reads every .ps1" ran there
   only in PowerShell 7, so its first run on `windows-latest` is the real test.
 
+## Waiting for Enter after a double-click
+
+- Added 2026-12-15 (`lib/helpers.sh`, `lib/helpers.ps1`). On Linux it ran in gnome-terminal
+  windows opened the way Nemo's *Run in Terminal* opens them, but not yet from a real
+  double-click in Nemo.
+- The `.ps1` part has not run on Windows: only in PowerShell 7 on Linux, with stand-ins for
+  Windows' answers (the parent process, explorer.exe). Try *Run with PowerShell* in Windows
+  PowerShell 5.1 and in PowerShell 7: the window should wait for Enter, and a script started
+  from a PowerShell window should not. There the window waits after Ctrl+C too; in bash
+  Ctrl+C closes it.
+- `hw_traffic.sh` was not tried, as speedometer is not installed on this PC: if speedometer
+  ends normally on Ctrl+C, its window waits for Enter.
+
 ## Fewer scripts
 
 - There are 38 scripts, and it is hard to tell them apart (2026-12-13). The README's table

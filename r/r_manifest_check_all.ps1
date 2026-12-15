@@ -19,6 +19,9 @@ param(
   [string[]]$Names
 )
 
+# the functions that several scripts share
+try { . "$PSScriptRoot/../lib/helpers.ps1" } catch { Write-Host $_; exit 1 }
+
 $Root = $null; $only = @()
 foreach ($arg in $Names) {
   if ($arg -like '-*') { Write-Host "Unknown option: $arg (help: r_manifest_check_all.ps1 -?)"; exit 1 }

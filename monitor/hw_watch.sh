@@ -339,7 +339,7 @@ colours=0
 [ -t 1 ] && colours=$(tput colors 2> /dev/null)
 [[ "$colours" =~ ^[0-9]+$ ]] || colours=0
 tput civis                                  # hide the cursor
-trap 'tput cnorm; echo; exit' INT TERM      # and bring it back on Ctrl+C
+trap 'tput cnorm; echo; exit 130' INT TERM  # and bring it back on Ctrl+C
 # the most a core can do, in MHz (0 when the kernel does not say)
 cpu_max=$(( $(cat /sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq 2> /dev/null || echo 0) / 1000 ))
 # the RAM, in MB, and how little of it may be available before the tone: 3000 MB, or on a

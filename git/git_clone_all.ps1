@@ -13,6 +13,9 @@ param(
   [switch]$Ssh
 )
 
+# the functions that several scripts share
+try { . "$PSScriptRoot/../lib/helpers.ps1" } catch { Write-Host $_; exit 1 }
+
 # an option or argument it does not take stops it here, before anything is done: PowerShell
 # itself puts an unknown -h in $args and goes on, and takes --help as the folder (or user)
 foreach ($arg in @($Folder, $User) + $args) {
