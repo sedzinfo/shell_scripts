@@ -2,16 +2,9 @@
 
 ## CI
 
-- No GitHub Actions workflow checks the scripts. ShellCheck for the `.sh` files and
-  PSScriptAnalyzer for the `.ps1` files would catch mistakes before they reach the machines.
-  Neither is installed on the Windows PC or the Mint machines. Both ran once on 2026-12-14,
-  from a copy outside the repository on the Vostro: ShellCheck found one warning (an unused
-  variable in `hw_watch.sh`, removed) and style notes, PSScriptAnalyzer only false alarms.
-
-## File names
-
-- `document.sh` prints the page size of a PDF, which the name doesn't say. It has no
-  `.ps1` pair and no README section. Name to consider: `pdf_page_size.sh`.
+- The workflow `lint` (2026-12-14) has not run on GitHub yet: it runs after the push. Its
+  steps passed on MS-7D86, but the step "Windows PowerShell 5.1 reads every .ps1" ran there
+  only in PowerShell 7, so its first run on `windows-latest` is the real test.
 
 ## Fewer scripts
 
@@ -27,10 +20,14 @@
 
 ## r_pkgdown_stale_all
 
-- For rghcard and rsnp, whose `docs/` is in `.gitignore` because their pkgdown workflow
-  builds and publishes the site, it compares with the preview built here in `docs/`, not
-  with the site on GitHub. It could say so, or read the latest run of the pkgdown workflow,
-  as `r_actions_all` reads the build and check.
+- The sites that GitHub builds (rghcard, rsnp) are read from their pkgdown workflow since
+  2026-12-15. A failed or running run, a workflow with no successful run or no runs, and
+  a workflow GitHub does not have were tried only with made-up answers from GitHub, as
+  none happened for real; the `.ps1` ran only in PowerShell 7 on Linux, not yet on Windows.
+- The `.sh` and the `.ps1` sort the changed files differently: bash's `sort` (en_US) puts
+  `README.md` between `R/design.R` and `R/plot_normal.R`, `Sort-Object` does not, and
+  `_pkgdown.yml` comes first in one and last in the other. With more than 8 files they
+  then show different ones. This was so before 2026-12-15 too.
 
 ## hw_watch
 
@@ -93,3 +90,9 @@
   minutes instead of hours, but they are older versions, in `/usr/lib/R/site-library`.
 - Repositories that are not R packages (vignettes, analyses) are not read, so the packages
   only their `.R`/`.qmd` files load are not installed for all users.
+
+## Ideas
+
+- The function that asks GitHub (`api` in bash, `Get-GitHub` in PowerShell) is copied in
+  `r_actions_all` and `r_pkgdown_stale_all`. It could move to `lib/helpers.sh` and
+  `lib/helpers.ps1`, so that a fix reaches both.

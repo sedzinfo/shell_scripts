@@ -1,0 +1,75 @@
+# Checks the scripts: ShellCheck for the .sh files, and for the .ps1 files that they are plain
+# ASCII, that Windows PowerShell 5.1 can read them, and PSScriptAnalyzer with the settings in
+# PSScriptAnalyzerSettings.psd1. Only warnings and errors fail; style notes do not.
+
+name: lint
+
+on:
+  push:
+    paths:
+      - "**.sh"
+      - "**.ps1"
+      - ".shellcheckrc"
+      - "PSScriptAnalyzerSettings.psd1"
+      - ".github/workflows/lint.yml"
+  pull_request:
+    paths:
+      - "**.sh"
+      - "**.ps1"
+      - ".shellcheckrc"
+      - "PSScriptAnalyzerSettings.psd1"
+      - ".github/workflows/lint.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bash:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: ShellCheck
+        run: |
+          shellcheck --version
+          git ls-files -z '*.sh' | xargs -0 shellcheck -x --severity=warning
+
+      - name: The .ps1 files are plain ASCII
+        run: |
+          if git ls-files -z '*.ps1' | xargs -0 grep -n -P '[^\x00-\x7F]'; then
+            echo "These lines are not plain ASCII, which Windows PowerShell 5.1 misreads."
+            exit 1
+          fi
+
+  powershell:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Windows PowerShell 5.1 reads every .ps1
+        shell: powershell
+        run: |
+          $PSVersionTable.PSVersion.ToString()
+          $failed = 0
+          foreach ($file in git ls-files '*.ps1') {
+            $errors = $null
+            $path = (Resolve-Path $file).Path
+            [void][System.Management.Automation.Language.Parser]::ParseFile($path, [ref]$null, [ref]$errors)
+            foreach ($e in $errors) {
+              Write-Output "$($file):$($e.Extent.StartLineNumber): $($e.Message)"
+              $failed++
+            }
+          }
+          if ($failed) { exit 1 }
+
+      - name: PSScriptAnalyzer
+        shell: pwsh
+        run: |
+          if (-not (Get-Module -ListAvailable PSScriptAnalyzer)) {
+            Install-Module PSScriptAnalyzer -Scope CurrentUser -Force
+          }
+          (Get-Module -ListAvailable PSScriptAnalyzer | Select-Object -First 1).Version.ToString()
+          $results = Invoke-ScriptAnalyzer -Path . -Recurse -Settings ./PSScriptAnalyzerSettings.psd1
+          $results | Format-Table ScriptName, Line, RuleName, Message -AutoSize -Wrap
+          if ($results) { exit 1 }

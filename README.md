@@ -2,7 +2,7 @@
 
 Small bash scripts: looking after many git repositories at once, and keeping an eye on the machine and on the websites and their apps.
 The git scripts work on `~/GitHub` by default; if that folder does not exist, they ask for one
-(Tab completes paths, `~` works, an empty answer quits). Each one except `document.sh`, `hw_traffic.sh`,
+(Tab completes paths, `~` works, an empty answer quits). Each one except `hw_traffic.sh`,
 `machine_new.sh`, `tmux_update_plugins.sh` and `history_dedup.sh` also comes as a PowerShell
 script for Windows (`.ps1`); see [Windows](#windows).
 
@@ -108,7 +108,7 @@ section below, which shows how to use it. Every script also explains itself:
 | [`ssh_run_all`](#ssh_run_allsh) | Runs a command on every machine of `~/.ssh/machines.txt` | yes |
 | [`history_dedup`](#history_dedupsh) | Removes the duplicate commands from the bash history | no |
 | [`tmux_update_plugins`](#tmux_update_pluginssh) | Updates the tmux plugins without touching your settings | no |
-| [`document`](document.sh) | Prints the page size of a PDF, in points, inches, millimeters and centimeters | no |
+| [`pdf_page_size`](#pdf_page_sizesh) | Prints the page size of a PDF, in points, inches, millimeters and centimeters | yes |
 
 ## git_actions_all.sh
 
@@ -640,6 +640,27 @@ after an older run that added only some of these folders (before `git/` and `r/`
 instance), it adds a line with the missing ones alone. A script cannot change the terminal it was started from: open a new one, or run
 `source ~/.bashrc` in it. To undo it, delete the lines it added from `~/.bashrc`.
 
+## pdf_page_size.sh
+
+```bash
+pdf_page_size.sh file.pdf
+```
+
+Prints the page size of a PDF, of its first page as `pdfinfo` gives it, in points, inches,
+millimeters and centimeters:
+
+```
+Dimensions for 'cv.pdf':
+- Points:       595.276 x 841.89 pt
+- Inches:       8.27 x 11.69 in
+- Millimeters:  210.00 x 297.00 mm
+- Centimeters:  21.00 x 29.70 cm
+```
+
+It needs `pdfinfo`, from `poppler-utils` (the winget package `oschwartz10612.Poppler` on
+Windows), and offers to install it when it is missing. The exit code is 1 if the file is
+missing or `pdfinfo` cannot read it.
+
 ## r_actions_all.sh
 
 ```bash
@@ -1039,6 +1060,26 @@ but not committed, what was committed after it was built. Uncommitted files coun
 date. Each site is **up to date**, **stale** (with the files changed since), **never built**,
 or **not pushed** (built, but `docs/` not committed, so GitHub shows the old one).
 `r_pkgdown_all.sh <package>` or `r_prepare_all.sh <package> --only pkgdown` builds it again.
+
+Some sites are built on GitHub, not here: their `docs/` is in `.gitignore`, and a workflow
+that runs pkgdown (`pkgdown.yaml` in rghcard and rsnp) builds and publishes the site on every
+push. For these the script asks GitHub for the latest successful run of that workflow on the
+default branch, and compares the site with the commit that run built. Every uncommitted change
+counts, since GitHub has none of them. Under a stale site it says what brings it up to date:
+commit and push, push, or start the workflow (Run workflow). The latest run is also shown
+when it failed, which counts, or is still running. Such a site can also be **behind** (GitHub
+built a commit that this branch does not have: `git pull`) or **unknown** (GitHub could not
+be asked):
+
+```
+rghcard                      up to date (built 13/12/2026 12:52 on GitHub)
+rsnp                         stale: built 13/12/2026 12:52 on GitHub, 1 file(s) changed since, the last 15/12/2026 07:29
+    README.md (uncommitted)
+    commit and push: pkgdown.yaml builds the site on GitHub
+```
+
+Asking GitHub needs `curl` and `jq` (offered when missing, only when there is such a site),
+and for a private repository a token: `GITHUB_TOKEN`, or the GitHub CLI's (`gh auth login`).
 The exit code is 1 if any site needs attention.
 
 ## r_prepare_all.sh
@@ -1586,8 +1627,9 @@ What is different on Windows:
   `%USERPROFILE%`. The window it runs in has it at once, and so do new windows; VS Code and the
   terminals it opened only once VS Code is started again. To undo it: in the Start menu,
   *Edit environment variables for your account*, then *Path*.
-- `r_actions_all.ps1` needs neither curl nor jq, as PowerShell asks GitHub itself. A token for
-  one run: `$env:GITHUB_TOKEN = 'ghp_...'; .\r\r_actions_all.ps1; Remove-Item Env:GITHUB_TOKEN`.
+- `r_actions_all.ps1` and `r_pkgdown_stale_all.ps1` need neither curl nor jq, as PowerShell
+  asks GitHub itself. A token for one run:
+  `$env:GITHUB_TOKEN = 'ghp_...'; .\r\r_actions_all.ps1; Remove-Item Env:GITHUB_TOKEN`.
 - `r_cmd_check_all.ps1` (and so `git_push_checked_all.ps1`) builds packages with C/C++ code only with
   Rtools installed; `-Manual` and `r_pdf_all.ps1` need LaTeX, which they offer as MiKTeX.
 - `r_document_all.ps1 -Check` links the big folders of its copy of a package with junctions,
@@ -1639,6 +1681,23 @@ What is different on Windows:
   turned on, as administrator, which a key with a passphrase needs for logins without asking:
   `Get-Service ssh-agent | Set-Service -StartupType Automatic; Start-Service ssh-agent`.
 - `tmux_update_plugins.sh` has no Windows version: tmux runs on Linux and macOS (and in WSL).
+
+## Checks
+
+On every push that changes a script, the workflow [`lint`](.github/workflows/lint.yml) checks
+them on GitHub: ShellCheck reads the `.sh` files; the `.ps1` files must be plain ASCII, be
+read by Windows PowerShell 5.1, and pass PSScriptAnalyzer with the settings in
+[`PSScriptAnalyzerSettings.psd1`](PSScriptAnalyzerSettings.psd1), which also say which of its
+rules are left out and why. Warnings and errors fail the run; style notes do not. The same
+checks on a computer, in this folder:
+
+```bash
+shellcheck -x --severity=warning $(git ls-files '*.sh')
+```
+
+```powershell
+Invoke-ScriptAnalyzer -Path . -Recurse -Settings ./PSScriptAnalyzerSettings.psd1
+```
 
 ## New computer
 

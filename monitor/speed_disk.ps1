@@ -11,6 +11,8 @@
 #   speed_disk.ps1 -Time 10       seconds per test (default 5)
 #   speed_disk.ps1 -ReadOnly      write nothing, only read the drives themselves
 
+# PSScriptAnalyzer does not see that the functions Get-Plan and Test-Drive use $ReadOnly
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSReviewUnusedParameter', 'ReadOnly')]
 param(
   [Parameter(Position = 0, ValueFromRemainingArguments = $true)]
   [string[]]$Drives,
