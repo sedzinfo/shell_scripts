@@ -29,16 +29,6 @@
   `_pkgdown.yml` comes first in one and last in the other. With more than 8 files they
   then show different ones. This was so before 2026-12-15 too.
 
-## hw_watch
-
-- On a PC the low-RAM tone is 20,000 Hz, as in the first version of the script, which most
-  adults can't hear. On a board, and in `hw_watch.ps1`, it is 1,000 Hz.
-- On a board it shows only the temperatures that the kernel keeps for the chip (its thermal
-  zones). The Pi 5 (192.168.2.17) also has those of its NVMe drive and of its RP1 chip, in
-  `/sys/class/hwmon` (`nvme`, `rp1_adc`), which it leaves out. On a board that is not a
-  Pi, the kernel also has the limits of the chip, in the `trip_point_*` files of the zone:
-  the Tinker Board slows down at 70°C and 80°C and shuts down at 115°C.
-
 ## shiny_server_install
 
 - `--check` has run on all 8 machines of `~/.ssh/machines.txt`, and a real install from apt

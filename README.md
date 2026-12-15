@@ -458,7 +458,8 @@ hw_watch.sh     # Ctrl+C to quit
 Every 5 seconds (updating in place, without flashing) shows the available and the total RAM (MB), the CPU speed, the Intel graphics
 (speed and how busy they are), the NVIDIA GPU temperature (only
 on machines with an NVIDIA card), all temperatures and the fan speeds. When less
-than 3000 MB of RAM is available it plays a tone with `speaker-test`.
+than 3000 MB of RAM is available it plays a tone of 1,000 Hz for a second with `speaker-test`
+(as `hw_watch.ps1` does on Windows).
 Temperatures and fans come from `lm-sensors` (`sudo apt install lm-sensors`).
 
 It fits the screen to the terminal, also a small tmux pane:
@@ -485,6 +486,8 @@ Tinker Board:
 - CPU speed, cores and model; GPU (VideoCore) speed and memory
 - the chip temperature (it slows down at 80°C, and more at 85°C), on a Pi 4 or 5 the
   power chip too, the core voltage
+- the temperatures of the other chips the kernel reads, named as on a PC: on a Pi 5 the
+  NVMe drive (`NVMe`, with its limits, and `NVMe Sensor 1` and `2`) and the RP1 chip (`RP1`)
 - **Power**: OK, or what is wrong now (under-voltage, speed capped, throttled,
   temperature limit) and what has happened since the Pi started. Under-voltage
   means a weak power supply or cable, the most common cause of a slow Pi.
@@ -492,8 +495,9 @@ Tinker Board:
 
 The Pi lines need `vcgencmd` (on Raspberry Pi OS; the user must be in the
 `video` group). Without it the script still shows RAM, CPU, temperatures and fans. A board
-needs no `lm-sensors`, and on a board that is not a Pi the temperatures come without the
-limits of a Pi.
+needs no `lm-sensors`. On a board that is not a Pi the temperatures of the chip come with
+the limits the kernel keeps for it (its trip points) instead of those of a Pi: on the Tinker
+Board, "slows down at 70°C and 80°C, shuts down at 115°C".
 
 ## lan_devices.sh
 
@@ -649,7 +653,7 @@ pdf_page_size.sh file.pdf
 Prints the page size of a PDF, of its first page as `pdfinfo` gives it, in points, inches,
 millimeters and centimeters:
 
-```
+```text
 Dimensions for 'cv.pdf':
 - Points:       595.276 x 841.89 pt
 - Inches:       8.27 x 11.69 in
@@ -1071,7 +1075,7 @@ when it failed, which counts, or is still running. Such a site can also be **beh
 built a commit that this branch does not have: `git pull`) or **unknown** (GitHub could not
 be asked):
 
-```
+```text
 rghcard                      up to date (built 13/12/2026 12:52 on GitHub)
 rsnp                         stale: built 13/12/2026 12:52 on GitHub, 1 file(s) changed since, the last 15/12/2026 07:29
     README.md (uncommitted)

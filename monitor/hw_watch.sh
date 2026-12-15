@@ -1,11 +1,13 @@
 #!/bin/bash
 # Live view of this machine, refreshed every 5 seconds in place and fitted to the terminal:
 # the available RAM, the CPU speed, the Intel and NVIDIA graphics, and all temperatures and
-# fans (from lm-sensors). Below 3000 MB of available RAM it plays a tone (speaker-test).
-# On a Raspberry Pi, and on other boards whose device tree names them (such as the ASUS
-# Tinker Board), it shows the lines of a Pi instead: the CPU and GPU (VideoCore) speed, the
-# temperatures, the power supply (under-voltage, throttling) and the fan, from vcgencmd when
-# it is there (Raspberry Pi OS) and otherwise from /sys; there it beeps below 10% of the RAM.
+# fans (from lm-sensors). Below 3000 MB of available RAM it plays a second of 1,000 Hz
+# (speaker-test). On a Raspberry Pi, and on other boards whose device tree names them (such
+# as the ASUS Tinker Board), it shows the lines of a Pi instead: the CPU and GPU (VideoCore)
+# speed, the temperatures (also of other chips the kernel reads, such as the NVMe drive and
+# the RP1 chip of a Pi 5; on a board that is not a Pi, with the limits the kernel keeps), the
+# power supply (under-voltage, throttling) and the fan, from vcgencmd when it is there
+# (Raspberry Pi OS) and otherwise from /sys; there it beeps below 10% of the RAM.
 #   hw_watch.sh     Ctrl+C to quit
 
 # the functions that several scripts share
@@ -177,7 +179,8 @@ if [ -n "$board" ] && command -v vcgencmd > /dev/null && vcgencmd version > /dev
 	vc=vcgencmd
 fi
 cores=$(nproc)
-# the limits of the chip of a Raspberry Pi, which its firmware keeps (other boards show none)
+# the limits of the chip of a Raspberry Pi, which its firmware keeps (other boards show those
+# of the kernel: zone_limits)
 pi_limits=""
 [[ "$model" == "Raspberry Pi"* ]] && pi_limits="slows down at 80°C, hard limit 85°C"
 # the power chip of a Pi 4 or 5, which vcgencmd measures as pmic. The firmware of older Pis
@@ -219,14 +222,86 @@ power_status() {
 	[ ${#before[@]} -gt 0 ] && row "" "" "since start: $(IFS=,; echo "${before[*]}" | sed 's/,/, /g')"
 }
 
+# the limits of a thermal zone of a board that is not a Pi, from its trip points: where the
+# kernel slows the chip down (passive) and where it shuts it down (critical), such as "slows
+# down at 70°C and 80°C, shuts down at 115°C". The steps of a fan (active) are left out
+zone_limits() {
+	local trip slow="" off=""
+	for trip in "$1"/trip_point_*_type; do
+		[ -r "$trip" ] || continue
+		case "$(cat "$trip")" in
+			passive)  slow+="$(cat "${trip%_type}_temp") " ;;
+			critical) off+="$(cat "${trip%_type}_temp") " ;;
+		esac
+	done
+	awk -v slow="$slow" -v off="$off" '
+		# millidegrees as degrees, lowest first: 70°C and 80°C
+		function degrees(list,   n, t, i, j, x, out) {
+			n = split(list, t, " ")
+			for (i = 2; i <= n; i++)
+				for (j = i; j > 1 && t[j - 1] + 0 > t[j] + 0; j--) { x = t[j]; t[j] = t[j - 1]; t[j - 1] = x }
+			for (i = 1; i <= n; i++) out = out (i == 1 ? "" : i == n ? " and " : ", ") sprintf("%g°C", t[i] / 1000)
+			return out
+		}
+		BEGIN {
+			text = slow != "" ? "slows down at " degrees(slow) : ""
+			if (off != "") text = text (text != "" ? ", " : "") "shuts down at " degrees(off)
+			print text
+		}'
+}
+
+# the limits of a reading of hwmon, as sensors writes them (high = +85.8°C, crit = +92.8°C);
+# a limit no chip has, such as 65261°C (the largest number an NVMe drive can give), is left out
+hwmon_limits() {
+	local base=${1%_input} kind name out=""
+	for kind in max crit; do
+		[ -r "${base}_$kind" ] || continue
+		name=high; [ "$kind" = crit ] && name=crit
+		out+=$(awk -v name="$name" -v sep="${out:+, }" \
+			'$1 > 0 && $1 < 200000 { printf "%s%s = %+.1f°C", sep, name, $1 / 1000 }' "${base}_$kind")
+	done
+	echo "$out"
+}
+
+# the temperatures of the other chips of a board that the kernel reads (hwmon), such as the
+# NVMe drive and the RP1 chip of a Pi 5. They are named as in the view of a PC: the main
+# reading of a chip by the chip (NVMe), the others by the chip and their label (NVMe Sensor
+# 1). A chip that is a thermal zone (cpu_thermal for cpu-thermal) is already shown
+hwmon_temperatures() {
+	local zones=" " zone hwmon name chip input label
+	for zone in /sys/class/thermal/thermal_zone*; do
+		[ -r "$zone/type" ] && zones+="$(tr '-' '_' < "$zone/type") "
+	done
+	for hwmon in /sys/class/hwmon/hwmon*; do
+		name=$(cat "$hwmon/name" 2> /dev/null)
+		[ -n "$name" ] || continue
+		[[ "$zones" == *" $name "* ]] && continue
+		case "$name" in
+			nvme)    chip="NVMe" ;;
+			rp1_adc) chip="RP1" ;;
+			*)       chip=$name ;;
+		esac
+		for input in "$hwmon"/temp*_input; do
+			[ -r "$input" ] || continue
+			label=$(cat "${input%_input}_label" 2> /dev/null)
+			[ -n "$label" ] || label=$(basename "$input" _input)
+			if [[ "$label" =~ ^(temp1|Composite|Tctl|edge)$ ]]; then label=$chip; else label="$chip $label"; fi
+			row "$label" "$(awk '{printf "%+.1f°C", $1 / 1000}' "$input")" "$(hwmon_limits "$input")"
+		done
+	done
+}
+
 # the temperatures of a board: those the kernel keeps for its chip (CPU and GPU are one chip
-# on a Pi), and with vcgencmd the power chip, the core voltage and the power supply
+# on a Pi), with the limits of a Pi or, on another board, those of the kernel; those of its
+# other chips (hwmon); and with vcgencmd the power chip, the core voltage and the power supply
 board_temperatures() {
-	local zone pmic
+	local zone pmic limits
 	for zone in /sys/class/thermal/thermal_zone*; do
 		[ -r "$zone/temp" ] || continue
-		row "$(cat "$zone/type")" "$(awk '{printf "+%.1f°C", $1 / 1000}' "$zone/temp")" "$pi_limits"
+		if [ -n "$pi_limits" ]; then limits=$pi_limits; else limits=$(zone_limits "$zone"); fi
+		row "$(cat "$zone/type")" "$(awk '{printf "+%.1f°C", $1 / 1000}' "$zone/temp")" "$limits"
 	done
+	hwmon_temperatures
 	if [ -n "$vc" ]; then
 		if [ -n "$pmic_known" ]; then
 			pmic=$($vc measure_temp pmic 2> /dev/null | grep -o "[0-9.]*")
@@ -379,8 +454,9 @@ do
 			printf '\a'
 			timeout 1 speaker-test -t sine -f 1000 > /dev/null 2>&1
 		else
-			# quietly: what it prints would push the view down
-			speaker-test -t sine -f 20000 -l 1 > /dev/null 2>&1
+			# a second of 1,000 Hz, as on a board and in hw_watch.ps1; quietly: what it
+			# prints would push the view down
+			timeout 1 speaker-test -t sine -f 1000 > /dev/null 2>&1
 		fi
 	fi
 	sleep 5
