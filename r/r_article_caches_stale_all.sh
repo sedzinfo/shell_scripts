@@ -333,7 +333,7 @@ if [ "$mode" = clean ]; then
     echo
     if [ ! -t 0 ]; then
       echo "Not a terminal, so nothing can be asked: add --yes to delete them"; delete=0
-    elif ! yes_no "Delete the $stale_left stale caches above?"; then
+    elif ! yes_no "Delete the $(count "$stale_left" "stale cache") above?"; then
       delete=0
     fi
   fi

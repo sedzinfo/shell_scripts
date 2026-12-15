@@ -2,22 +2,38 @@
 
 ## CI
 
-- The workflow `lint` (2026-12-14) has not run on GitHub yet: it runs after the push. Its
-  steps passed on MS-7D86, but the step "Windows PowerShell 5.1 reads every .ps1" ran there
-  only in PowerShell 7, so its first run on `windows-latest` is the real test.
+- The workflow `lint` uses `actions/checkout@v4`, which needs Node.js 20. GitHub has
+  deprecated that version and warns about it in every run; `v5` uses Node.js 24.
 
 ## Waiting for Enter after a double-click
 
 - Added 2026-12-15 (`lib/helpers.sh`, `lib/helpers.ps1`). On Linux it ran in gnome-terminal
   windows opened the way Nemo's *Run in Terminal* opens them, but not yet from a real
   double-click in Nemo.
-- The `.ps1` part has not run on Windows: only in PowerShell 7 on Linux, with stand-ins for
-  Windows' answers (the parent process, explorer.exe). Try *Run with PowerShell* in Windows
-  PowerShell 5.1 and in PowerShell 7: the window should wait for Enter, and a script started
-  from a PowerShell window should not. There the window waits after Ctrl+C too; in bash
-  Ctrl+C closes it.
+- On Windows it works in Windows PowerShell 5.1 (*Run with PowerShell*, 2026-12-15). Not tried
+  in PowerShell 7.
 - `hw_traffic.sh` was not tried, as speedometer is not installed on this PC: if speedometer
   ends normally on Ctrl+C, its window waits for Enter.
+
+## Windows
+
+- All the `.ps1` scripts were checked on MS-7D86 in Windows PowerShell 5.1 (2026-12-15). Not
+  tried there: PowerShell 7, which is not installed; a real run of `speed_disk.ps1` (no fio,
+  only a stand-in for it), of `speed_lan.ps1` (no machine has iperf3) and of the scripts that
+  change a machine (only their `-Check`); and installing a program with winget (only that
+  winget has the eight packages the scripts ask for).
+- `git_status_all.ps1` takes 74 seconds for 24 repositories on MS-7D86, 40 with `-NoFetch`.
+  Starting git takes 0.2 seconds there, each repository needs 7 git commands or more, and they
+  are fetched one after the other. One `git status --porcelain=v2 --branch --show-stash` gives
+  the branch, the commits to push and to pull, the changed files and the stashes: 6 seconds
+  for all 24. `machine_leave.ps1` already fetches all the repositories at once.
+
+## Texts and comments
+
+- `r_article_caches_stale_all.ps1`, line 40: "the first argument that is an existing folder is
+  the folder, the others are packages" is an old comment, and the one after it says otherwise.
+  Decide whether to delete it.
+- `setup/machine_new.sh` has `licence` in three texts it shows (American: license).
 
 ## Fewer scripts
 
@@ -36,11 +52,13 @@
 - The sites that GitHub builds (rghcard, rsnp) are read from their pkgdown workflow since
   2026-12-15. A failed or running run, a workflow with no successful run or no runs, and
   a workflow GitHub does not have were tried only with made-up answers from GitHub, as
-  none happened for real; the `.ps1` ran only in PowerShell 7 on Linux, not yet on Windows.
+  none happened for real.
 - The `.sh` and the `.ps1` sort the changed files differently: bash's `sort` (en_US) puts
   `README.md` between `R/design.R` and `R/plot_normal.R`, `Sort-Object` does not, and
   `_pkgdown.yml` comes first in one and last in the other. With more than 8 files they
   then show different ones. This was so before 2026-12-15 too.
+- A site that is committed but not pushed shows as "up to date", though GitHub still shows the
+  old one: "not pushed" is said only when `docs/` is not committed.
 
 ## shiny_server_install
 
@@ -98,4 +116,7 @@
 
 - The function that asks GitHub (`api` in bash, `Get-GitHub` in PowerShell) is copied in
   `r_actions_all` and `r_pkgdown_stale_all`. It could move to `lib/helpers.sh` and
-  `lib/helpers.ps1`, so that a fix reaches both.
+  `lib/helpers.ps1`, so that a fix reaches both. `git_clone_all` and `git_actions_all` could
+  use it too, as they do not show what GitHub answered: `git_clone_all` says "Could not reach
+  GitHub" for a user that does not exist, and without a connection both say "GitHub did not
+  accept the token".

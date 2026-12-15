@@ -374,7 +374,7 @@ try {
       Write-Host ''
       if ([Console]::IsInputRedirected) {
         Write-Host 'Not a terminal, so nothing can be asked: add -Yes to delete them'; $delete = $false
-      } elseif (-not (Test-Yes "Delete the $staleLeft stale caches above?")) {
+      } elseif (-not (Test-Yes "Delete the $(Format-Count $staleLeft 'stale cache') above?")) {
         $delete = $false
       }
     }

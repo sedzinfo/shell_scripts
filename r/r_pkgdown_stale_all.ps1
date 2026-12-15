@@ -85,6 +85,11 @@ function Get-PkgdownWorkflow([string]$dir, [string]$dest) {
   return $null
 }
 
+# Windows PowerShell 5.1 does not use TLS 1.2, which GitHub needs, unless told
+[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+# no progress bar for each answer, which slows Windows PowerShell down
+$ProgressPreference = 'SilentlyContinue'
+
 # GitHub is asked only for such a site: the token is read the first time
 $script:headers = $null; $script:token = $null
 function Initialize-GitHub {

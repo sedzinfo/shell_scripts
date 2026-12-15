@@ -146,6 +146,8 @@ $commandText = ($Command -join ' ').Trim()
 if (-not $commandText) {
   Write-Host "Which command? For example: ssh_run_all.ps1 'df -h /'"; exit 1
 }
+# an option it does not take, which PowerShell puts in the command
+if ($commandText -like '-*') { Write-Host "Unknown option: $commandText (help: ssh_run_all.ps1 -?)"; exit 1 }
 if (-not $List) { $List = Join-Path (Join-Path $HOME '.ssh') 'machines.txt' }
 $List = $List.Trim().Trim('"') -replace '^~', $HOME
 if (-not (Test-Path -LiteralPath $List -PathType Leaf)) {

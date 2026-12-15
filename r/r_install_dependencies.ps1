@@ -5,7 +5,7 @@
 # missing and asks before installing anything; what is already installed is left as it is.
 # R packages for Windows come ready built from CRAN, so unlike on Linux there are no system
 # packages to install first. The repository's own package is not installed:
-# r_install_all.ps1 installs it.
+# r_install_all.ps1 installs it. The exit code is 1 if a package could not be installed.
 #   r_install_dependencies.ps1 ~\Documents\GitHub\rwf
 #   r_install_dependencies.ps1                     the repository of the current folder
 
@@ -110,7 +110,7 @@ writeLines(as.character(missing), Sys.getenv("OUT"))
   if ($LASTEXITCODE -ne 0) { exit 1 }
   $missing_r = @(Get-Content -LiteralPath $list | Where-Object { $_ })
 } finally {
-  Remove-Item -LiteralPath $code, $list -ErrorAction SilentlyContinue
+  Remove-Temporary $code, $list
   if ($saved) { foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) } }
 }
 
@@ -127,7 +127,23 @@ if ($missing_r.Count -eq 0) {
     Write-Host ('  ' + (($row | ForEach-Object { $_.PadRight($width) }) -join '')).TrimEnd()
   }
   if (Test-Yes "Install them (into $library)?") {
-    & $rscript -e "pak::pkg_install(commandArgs(TRUE), ask = FALSE, lib = Sys.getenv('R_LIBS_USER'))" @missing_r
+    # pak leaves about 150 MB in R's temporary folder each time, so R gets one of its own here,
+    # which is deleted afterwards
+    $tmp = Join-Path ([IO.Path]::GetTempPath()) "r_pak_$PID"
+    $tmpdir = $env:TMPDIR
+    try {
+      $null = New-Item -ItemType Directory -Path $tmp -Force -ErrorAction Stop
+      $env:TMPDIR = $tmp
+      & $rscript -e "pak::pkg_install(commandArgs(TRUE), ask = FALSE, lib = Sys.getenv('R_LIBS_USER'))" @missing_r
+      $status = $LASTEXITCODE
+    } finally {
+      $env:TMPDIR = $tmpdir
+      Remove-Temporary $tmp
+    }
+    if ($status -ne 0) {
+      Write-Host 'Installing the R packages failed; the messages above say why' -ForegroundColor Red
+      exit 1
+    }
   }
 }
 

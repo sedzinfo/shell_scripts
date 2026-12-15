@@ -26,6 +26,11 @@ param(
 # the functions that several scripts share
 try { . "$PSScriptRoot/../lib/helpers.ps1" } catch { Write-Host $_; exit 1 }
 
+# an option it does not take stops it here: PowerShell puts it with the names of the apps
+foreach ($app in $Apps) {
+  if ($app -like '-*') { Write-Host "Unknown option: $app (help: r_manifest_update_all.ps1 -?)"; exit 1 }
+}
+
 # R is needed, so without it it stops
 $rscript = Find-Rscript
 if (-not $rscript) {

@@ -85,8 +85,9 @@ echo "Working out what is missing and what it needs (this takes a minute) ..."
 #   APT <package>    a system package that those need
 #   POST <command>   a command to run after the system packages (R CMD javareconf)
 #   UNKNOWN <why>    the system packages could not be worked out
-# Missing means: not in the libraries Shiny Server's user sees (yours is left out)
-env -u R_LIBS PACKAGES="$packages" PLATFORM="$platform" OUT="$tmp/plan" TMP_LIB="$tmp/pak" R_LIBS_USER=/nonexistent \
+# Missing means: not in the libraries Shiny Server's user sees (yours is left out).
+# TMPDIR: pak leaves about 80 MB in R's temporary folder, which is in $tmp and so deleted too
+env -u R_LIBS PACKAGES="$packages" PLATFORM="$platform" OUT="$tmp/plan" TMP_LIB="$tmp/pak" TMPDIR="$tmp" R_LIBS_USER=/nonexistent \
   Rscript --no-init-file -e '
   wanted <- strsplit(Sys.getenv("PACKAGES"), ",")[[1]]
   missing <- wanted[!nzchar(vapply(wanted, function(p) system.file(package = p), ""))]

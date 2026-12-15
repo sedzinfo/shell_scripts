@@ -80,9 +80,12 @@ foreach ($dir in Get-ChildItem -LiteralPath $Folder -Directory) {
     if ($after -eq $before) { $current++ } else { $pulled += $name }
   } else {
     # show what a reset would throw away, then ask (anything but y/yes means no)
-    Write-Host '    --- local commits that are not on GitHub:'
-    git -C $path log --oneline '@{u}..HEAD' | ForEach-Object { "    $_" }
-    # the heading only when there are any
+    # (each heading only when there are any)
+    $commits = @(git -C $path log --oneline '@{u}..HEAD')
+    if ($commits.Count -gt 0) {
+      Write-Host '    --- local commits that are not on GitHub:'
+      $commits | ForEach-Object { "    $_" }
+    }
     $changes = @(git -C $path status -s --untracked-files=no)
     if ($changes.Count -gt 0) {
       Write-Host '    --- uncommitted changes:'

@@ -68,9 +68,11 @@ for dir in "$root"/*; do
     fi
   else
     # show what a reset would throw away, then ask (anything but y/yes means no)
-    echo "    --- local commits that are not on GitHub:"
-    git -C "$dir" log --oneline "@{u}..HEAD" | sed 's/^/    /'
-    # the heading only when there are any
+    # (each heading only when there are any)
+    if [ -n "$(git -C "$dir" log --oneline "@{u}..HEAD")" ]; then
+      echo "    --- local commits that are not on GitHub:"
+      git -C "$dir" log --oneline "@{u}..HEAD" | sed 's/^/    /'
+    fi
     if [ -n "$(git -C "$dir" status -s --untracked-files=no)" ]; then
       echo "    --- uncommitted changes:"
       git -C "$dir" status -s --untracked-files=no | sed 's/^/    /'

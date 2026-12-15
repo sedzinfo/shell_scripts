@@ -265,9 +265,12 @@ cat("No problems\n")
 '@
 
 $code = Join-Path ([IO.Path]::GetTempPath()) "sites_check_$PID.R"
-[IO.File]::WriteAllText($code, $rCode)
 $mode = if ($NoApps) { 'no-apps' } else { 'apps' }
-& $rscript $code $Site $mode @Apps
-$status = $LASTEXITCODE
-Remove-Item -LiteralPath $code -ErrorAction SilentlyContinue
+try {
+  [IO.File]::WriteAllText($code, $rCode)
+  & $rscript $code $Site $mode @Apps
+  $status = $LASTEXITCODE
+} finally {
+  Remove-Temporary $code
+}
 exit $status

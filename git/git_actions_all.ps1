@@ -97,7 +97,7 @@ foreach ($owner in $names) {
   try {
     $kind = (Invoke-RestMethod -Uri "https://api.github.com/users/$owner" -Headers $headers -UseBasicParsing).type
   } catch {
-    Write-Host "GitHub user or organisation not found: $owner"
+    Write-Host "GitHub user or organization not found: $owner"
     exit 1
   }
   if ($kind -eq 'Organization') {

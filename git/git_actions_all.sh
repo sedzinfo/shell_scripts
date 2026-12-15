@@ -73,7 +73,7 @@ get_all() {
 repos=()
 for owner in "${owners[@]}"; do
   if ! kind=$(github_api "https://api.github.com/users/$owner") || ! kind=$(jq -r .type <<< "$kind"); then
-    echo "GitHub user or organisation not found: $owner"; exit 1
+    echo "GitHub user or organization not found: $owner"; exit 1
   fi
   if [ "$kind" = "Organization" ]; then
     url="https://api.github.com/orgs/$owner/repos?type=all"

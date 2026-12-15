@@ -166,8 +166,9 @@ try {
   Write-Host ''
   Write-Host "Total: $(Format-Size $total)"
   if ($DryRun) { Write-Host 'Dry run: nothing is deleted'; exit 0 }
-  if (-not $Yes -and -not (Test-Yes 'Delete them? Git asks origin first that it has them')) {
-    Write-Host 'Nothing deleted'; exit 0
+  if (-not $Yes) {
+    if ([Console]::IsInputRedirected) { Write-Host 'Not a terminal, so nothing can be asked: add -Yes to delete them'; exit 1 }
+    if (-not (Test-Yes 'Delete them? Git asks origin first that it has them')) { Write-Host 'Nothing deleted'; exit 0 }
   }
 
   $freed_total = 0; $pruned = @(); $failed = @()

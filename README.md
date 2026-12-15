@@ -44,7 +44,8 @@ When a program a script needs is missing (`lm-sensors`, `alsa-utils`, `pciutils`
 `curl`, `jq`, `fio`), the script says what it is for and asks before installing it with
 `sudo apt install`. Answer no and it goes on with what it can (`git_clone_all.sh`
 stops, since it cannot work without `curl` and `jq`). Graphics drivers such as
-NVIDIA's are never offered.
+NVIDIA's are never offered. On Windows, missing programs are installed without asking (see
+[Windows](#windows)).
 
 ## Which script does what
 
@@ -672,9 +673,9 @@ Dimensions for 'cv.pdf':
 - Centimeters:  21.00 x 29.70 cm
 ```
 
-It needs `pdfinfo`, from `poppler-utils` (the winget package `oschwartz10612.Poppler` on
-Windows), and offers to install it when it is missing. The exit code is 1 if the file is
-missing or `pdfinfo` cannot read it.
+It needs `pdfinfo`, from `poppler-utils`, and offers to install it when it is missing (on
+Windows it installs the winget package `oschwartz10612.Poppler`). The exit code is 1 if the
+file is missing or `pdfinfo` cannot read it.
 
 ## r_actions_all.sh
 
@@ -903,7 +904,8 @@ each one listed first and asked (`y`) before anything is installed:
 Packages already installed are not touched or upgraded. If R, the compilers or
 `pak` are missing, it offers to install them first. The repository's own
 package (for example rwf itself) is not installed here: at the end it says to
-run `r_install_all.sh rwf`, which installs it, and again after each change.
+run `r_install_all.sh rwf`, which installs it, and again after each change. The
+exit code is 1 if a package could not be installed.
 `r_install_dependencies_all.sh` installs what all the R packages need at once, for all users.
 
 ## r_install_dependencies_all.sh
@@ -1608,10 +1610,13 @@ What is different on Windows:
   `sites_check.ps1` (or `$env:SITE`).
 - The logs and working copies that the bash scripts keep in `~/.cache` go to
   `%LOCALAPPDATA%` (e.g. `%LOCALAPPDATA%\r_cmd_check_all`).
-- Missing programs are offered with `winget install` instead of `sudo apt install`. R is
-  found where its installer put it, even though it is not on the PATH.
-  `git_large_files_all.ps1` and `git_lfs_prune_all.ps1` use the git-lfs that comes with Git
-  for Windows, and say so when it is missing, without offering to install it.
+- Missing programs are installed with `winget install`, without asking; some of them make
+  Windows ask for administrator approval. The same goes for the R packages a script itself
+  needs, such as roxygen2 and pkgdown, which go into your R library. Without winget, the
+  script only says what is missing. R is found where its installer put it, even though it is
+  not on the PATH.
+- The scripts in `git\` fetch one repository at a time, not 8 (and `git_actions_all.ps1` asks
+  GitHub about one at a time), so they are slower.
 - `git_clone_all.ps1` needs only git, and clones over HTTPS, which git logs in to through the
   Git Credential Manager as GitHub Desktop does; `-Ssh` clones over SSH. For private
   repositories: `$env:GITHUB_TOKEN = 'ghp_...'; .\git\git_clone_all.ps1; Remove-Item Env:GITHUB_TOKEN`.
@@ -1646,7 +1651,7 @@ What is different on Windows:
   asks GitHub itself. A token for one run:
   `$env:GITHUB_TOKEN = 'ghp_...'; .\r\r_actions_all.ps1; Remove-Item Env:GITHUB_TOKEN`.
 - `r_cmd_check_all.ps1` (and so `git_push_checked_all.ps1`) builds packages with C/C++ code only with
-  Rtools installed; `-Manual` and `r_pdf_all.ps1` need LaTeX, which they offer as MiKTeX.
+  Rtools installed; `-Manual` and `r_pdf_all.ps1` need LaTeX, which they install as MiKTeX.
 - `r_document_all.ps1 -Check` links the big folders of its copy of a package with junctions,
   which need no administrator rights, copies the other files, and deletes the copy with `rd`.
 - `r_install_all.ps1` installs a package with C/C++ code only with Rtools installed. While
@@ -1673,7 +1678,8 @@ What is different on Windows:
 - `sites_check.ps1` installs the R packages it needs into your R library, and opens the apps
   in Microsoft Edge when Chrome is not installed.
 - `speed_disk.ps1` names the drives by the numbers `Get-Disk` shows (`speed_disk.ps1 0 1`).
-  fio comes from its [Windows installer](https://github.com/axboe/fio/releases). The test file
+  fio is installed with winget (`fio.fio`), or by you from its
+  [Windows installer](https://github.com/axboe/fio/releases). The test file
   goes in your temporary folder on the Windows drive and in a folder of its own on the others;
   reading a drive itself (a drive without a drive letter, or `-ReadOnly`) needs PowerShell run
   as administrator, and without it that drive is skipped.

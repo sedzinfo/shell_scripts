@@ -126,8 +126,13 @@ echo "${bold}Total: $(size "$total")${reset}"
 if [ $dry_run -eq 1 ]; then
   echo "Dry run: nothing is deleted"; exit 0
 fi
-if [ $yes -eq 0 ] && ! yes_no "Delete them? Git asks origin first that it has them"; then
-  echo "Nothing deleted"; exit 0
+if [ $yes -eq 0 ]; then
+  if [ ! -t 0 ]; then
+    echo "Not a terminal, so nothing can be asked: add --yes to delete them"; exit 1
+  fi
+  if ! yes_no "Delete them? Git asks origin first that it has them"; then
+    echo "Nothing deleted"; exit 0
+  fi
 fi
 
 freed_total=0; pruned=(); failed=()

@@ -32,6 +32,18 @@ function Install-Program([string]$package) {
   $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
 }
 
+# deletes the temporary files and folders of a script. After Ctrl+C the program that was using
+# one holds it for a moment more, and Windows does not delete it until then, so this tries
+# again, for up to 5 seconds
+function Remove-Temporary([string[]]$paths) {
+  foreach ($path in $paths) {
+    for ($i = 0; $i -lt 50 -and (Test-Path -LiteralPath $path); $i++) {
+      if ($i -gt 0) { Start-Sleep -Milliseconds 100 }
+      Remove-Item -LiteralPath $path -Recurse -Force -ErrorAction SilentlyContinue
+    }
+  }
+}
+
 # Rscript: on the PATH, or where the R installer put it, as it does not add R to the PATH
 function Find-Rscript {
   $command = Get-Command Rscript -ErrorAction SilentlyContinue

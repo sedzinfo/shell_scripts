@@ -6,6 +6,7 @@
 # packages that the .R/.Rmd/.qmd files load. It shows what is missing and asks
 # before installing anything; what is already installed is left as it is.
 # The repository's own package is not installed: r_install_all.sh installs it.
+# The exit code is 1 if a package could not be installed.
 #   r_install_dependencies.sh ~/GitHub/rwf
 #   r_install_dependencies.sh                the repository of the current folder
 
@@ -68,7 +69,10 @@ if [ -r /etc/os-release ]; then
 fi
 
 echo "=== Working out what $(basename "$repo") needs (this takes a minute)"
-list=$(mktemp); trap 'rm -f "$list"' EXIT
+# R's temporary files go in a folder that is deleted at the end: pak leaves about 80 MB there
+tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+export TMPDIR="$tmp"
+list="$tmp/list"
 # writes three kinds of lines to $list:
 #   R <package>                an R package that is not installed
 #   APT <package>              a system package the R packages need
@@ -149,7 +153,10 @@ else
   printf '  %s\n' "${missing_r[@]}" | column -c 80
   if yes_no "Install them (into $R_LIBS_USER)?"; then
     # system packages are handled above, so pak does not try to run sudo itself
-    Rscript -e 'options(pkg.sysreqs = FALSE); pak::pkg_install(commandArgs(TRUE), ask = FALSE, lib = Sys.getenv("R_LIBS_USER"))' "${missing_r[@]}"
+    if ! Rscript -e 'options(pkg.sysreqs = FALSE); pak::pkg_install(commandArgs(TRUE), ask = FALSE, lib = Sys.getenv("R_LIBS_USER"))' "${missing_r[@]}"; then
+      echo "${red}Installing the R packages failed; the messages above say why${reset}"
+      exit 1
+    fi
   fi
 fi
 
