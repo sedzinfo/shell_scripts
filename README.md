@@ -334,6 +334,11 @@ asks before it checks and pushes them (`--yes` does not ask, and without a
 terminal to ask in, it pushes nothing unless given `--yes`):
 
 ```text
+Commits to push, once the R packages they change pass the check:
+  repository                       branch       commits
+  worldbank                        main               1
+Check them and push the ones that pass? [y/N]: y
+
 worldbank  (main, 1 commit to push)
   bf3ff77 fix
   checking worldbank on a clean copy of the last commit
@@ -344,20 +349,20 @@ worldbank  (main, 1 commit to push)
 ```
 
 The check runs on a clean copy of the last commit (a git worktree in
-`~/.cache/git_push_checked_all`), exactly what is pushed, so uncommitted or
-untracked files neither help nor spoil it; they stay as they are and are not
-pushed. Only the commit that was listed is checked and pushed, to the branch's
-upstream: commits made while the checks run, or a switch to another branch,
-wait for the next run. Commits that change nothing that goes into a package (its site in
-`docs/`, or other files left out by `.Rbuildignore`) are pushed without a
-check, as are repositories without R packages.
+`~/.cache/git_push_checked_all`), exactly what is pushed, so uncommitted or untracked
+files (the uncommitted column of the list, shown when there are any) neither help nor
+spoil it; they stay as they are and are not pushed. Only the commit that was listed is
+checked and pushed, to the branch's upstream: commits made while the checks run, or a
+switch to another branch, wait for the next run. Commits that change nothing that goes
+into a package (its site in `docs/`, or other files left out by `.Rbuildignore`) are
+pushed without a check, as are repositories without R packages.
 
-A repository that is behind GitHub is not pushed (pull first, with
-`git_pull_all.sh`), and one without an upstream branch is skipped. A name that
-matches no repository stops it before anything is checked. At the end, a table
-of the repositories with commits to push and what happened to each. Nothing is
-committed; the exit code is 1 if any repository with commits to push was not
-pushed. Needs R and `r_cmd_check_all.sh` next to it.
+A repository that is behind GitHub is not pushed (pull first, with `git_pull_all.sh`), and
+one without an upstream branch is skipped. A name that matches no repository stops it
+before anything is checked. At the end, a summary table (repository, branch, commits,
+time, result) of what happened to each repository, where time is how long its check and
+push took. Nothing is committed; the exit code is 1 if any repository with commits to push
+was not pushed. Needs R and `r_cmd_check_all.sh` next to it.
 
 ## git_status_all.sh
 

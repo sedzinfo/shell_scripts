@@ -111,6 +111,10 @@ passes() {
   esac
 }
 
+# a row of the summary: repository, branch, number of commits, the time its check and push
+# took, and what happened
+line() { printf '%-32s %-12s %7s %7s %s' "$1" "$2" "$3" "$4" "$5"; }
+
 echo "Pushing what is not on GitHub yet in $root, after checking the R packages it changes"
 [ $strict -eq 1 ] && echo "Strict: notes also stop a push"
 [ $dry_run -eq 1 ] && echo "Dry run: nothing is pushed"
@@ -118,7 +122,7 @@ echo "Pushing what is not on GitHub yet in $root, after checking the R packages 
 # first, after a fetch, the repositories with commits to push, each with its last
 # commit, which is what is checked and pushed, and the branch on GitHub it goes to
 not_pushed=(); summary=(); nothing=0; found=()
-dirs=(); repos=(); branches=(); shas=(); upstreams=(); remotes=(); merges=(); aheads=()
+dirs=(); repos=(); branches=(); shas=(); upstreams=(); remotes=(); merges=(); aheads=(); uncommitted=()
 shopt -s dotglob
 # * and not */: the / would put sedzinfo after sedzinfo.github.io in the C locale
 for dir in "$root"/*; do
@@ -135,11 +139,11 @@ for dir in "$root"/*; do
   if [ -z "$remote" ] || [ "$remote" = . ] || [ -z "$merge" ]; then
     # without an upstream branch there is nowhere to push to
     [ -z "$branch" ] && reason="detached HEAD" || reason="no upstream branch (git push -u origin $branch the first time)"
-    summary+=("$(printf '%-32s %-10s %s' "$repo" "" "skipped: $reason")")
+    summary+=("$(line "$repo" "$branch" "" "" "skipped: $reason")")
     continue
   fi
   if ! git -C "$dir" fetch -q 2> /dev/null; then
-    not_pushed+=("$repo"); summary+=("$(printf '%-32s %-10s %s' "$repo" "" "skipped: fetch failed (no connection?)")")
+    not_pushed+=("$repo"); summary+=("$(line "$repo" "$branch" "" "" "skipped: fetch failed (no connection?)")")
     continue
   fi
   # after the fetch, as the branch may have been deleted on GitHub (with fetch.prune)
@@ -147,7 +151,7 @@ for dir in "$root"/*; do
   sha=$(git -C "$dir" rev-parse -q --verify HEAD)
   if [ -z "$upstream" ] || [ -z "$sha" ]; then
     [ -z "$sha" ] && reason="no commits yet" || reason="its branch is not on GitHub (deleted there?)"
-    summary+=("$(printf '%-32s %-10s %s' "$repo" "" "skipped: $reason")")
+    summary+=("$(line "$repo" "$branch" "" "" "skipped: $reason")")
     continue
   fi
   ahead=$(git -C "$dir" rev-list --count "$upstream..$sha")
@@ -157,11 +161,14 @@ for dir in "$root"/*; do
   fi
   if [ "$behind" -gt 0 ]; then
     not_pushed+=("$repo")
-    summary+=("$(printf '%-32s %-10s %s' "$repo" "" "not pushed: $(count "$behind" commit) on GitHub to pull first (git_pull_all.sh)")")
+    summary+=("$(line "$repo" "$branch" "$ahead" "" "not pushed: $(count "$behind" commit) on GitHub to pull first (git_pull_all.sh)")")
     continue
   fi
+  # the uncommitted files, which stay here
+  left=$(git -C "$dir" status --porcelain | wc -l)
   dirs+=("$dir"); repos+=("$repo"); branches+=("$branch"); shas+=("$sha")
   upstreams+=("$upstream"); remotes+=("$remote"); merges+=("$merge"); aheads+=("$ahead")
+  uncommitted+=("$((left))") # $(( )): without the spaces that BSD wc puts before the number
 done
 
 # a misspelled name would otherwise check and push nothing, quietly
@@ -177,9 +184,17 @@ fi
 if [ ${#dirs[@]} -gt 0 ]; then
   echo
   echo "Commits to push, once the R packages they change pass the check:"
+  # the titles of the columns, in grey; "uncommitted" (the files that stay here) only when
+  # there are some
+  titles=$(printf '%-32s %-12s %7s' repository branch commits)
+  for n in "${uncommitted[@]}"; do
+    [ "$n" -gt 0 ] && { titles+=$(printf ' %11s' uncommitted); break; }
+  done
+  echo "  ${grey}${titles}${reset}"
   for i in "${!dirs[@]}"; do
-    [ "${aheads[$i]}" -eq 1 ] && commits="1 commit" || commits="${aheads[$i]} commits"
-    printf '  %-32s %s\n' "${repos[$i]}" "${branches[$i]}, $commits"
+    printf '  %-32s %-12s %7s' "${repos[$i]}" "${branches[$i]}" "${aheads[$i]}"
+    [ "${uncommitted[$i]}" -gt 0 ] && printf ' %s%11s%s' "$grey" "${uncommitted[$i]}" "$reset"
+    echo
   done
   if [ $dry_run -eq 0 ] && [ $yes -eq 0 ]; then
     if [ ! -t 0 ]; then
@@ -201,8 +216,8 @@ for i in "${!dirs[@]}"; do
   if [ "$(git -C "$dir" rev-parse -q --verify HEAD)" != "$sha" ]; then
     echo "  ${yellow}HEAD has moved since the list: only ${sha:0:7}, as listed, is checked and pushed${reset}"
   fi
-  uncommitted=$(git -C "$dir" status --porcelain | wc -l)
-  [ "$uncommitted" -gt 0 ] && echo "  $(count "$uncommitted" "uncommitted file") left here, neither checked nor pushed"
+  left=$(git -C "$dir" status --porcelain | wc -l)
+  [ "$left" -gt 0 ] && echo "  $(count "$left" "uncommitted file") left here, neither checked nor pushed"
 
   # the R packages in the commit whose built package the new commits change; with
   # core.quotePath off, git writes a name with letters such as ö as it is
@@ -229,7 +244,7 @@ for i in "${!dirs[@]}"; do
       result="not pushed: could not make a clean copy ($out/$repo.worktree.log)"
       echo "  ${red}$result${reset}"
       remove_worktree
-      not_pushed+=("$repo"); summary+=("$(printf '%-32s %-10s %s' "$repo" "$(duration $((SECONDS - start)))" "$result")")
+      not_pushed+=("$repo"); summary+=("$(line "$repo" "${branches[$i]}" "${aheads[$i]}" "$(duration $((SECONDS - start)))" "$result")")
       continue
     fi
     # the copy has a .git file where a repository has a .git folder. R CMD build
@@ -262,7 +277,7 @@ for i in "${!dirs[@]}"; do
     if [ ${#failing[@]} -gt 0 ]; then
       result="not pushed: $(printf '%s, ' "${failing[@]}" | sed 's/, $//')"
       echo "  ${red}$result${reset}"
-      not_pushed+=("$repo"); summary+=("$(printf '%-32s %-10s %s' "$repo" "$(duration $((SECONDS - start)))" "$result")")
+      not_pushed+=("$repo"); summary+=("$(line "$repo" "${branches[$i]}" "${aheads[$i]}" "$(duration $((SECONDS - start)))" "$result")")
       continue
     fi
   else
@@ -281,13 +296,16 @@ for i in "${!dirs[@]}"; do
     tail -n 5 "$out/$repo.push.log" | sed 's/^/    /'
     not_pushed+=("$repo")
   fi
-  summary+=("$(printf '%-32s %-10s %s' "$repo" "$(duration $((SECONDS - start)))" "$result")")
+  summary+=("$(line "$repo" "${branches[$i]}" "${aheads[$i]}" "$(duration $((SECONDS - start)))" "$result")")
 done
 
 echo
 separator
 echo "${bold}Summary${reset}"
-[ ${#summary[@]} -gt 0 ] && printf '  %s\n' "${summary[@]}"
+if [ ${#summary[@]} -gt 0 ]; then
+  printf '  %s%-32s %-12s %7s %7s %s%s\n' "$grey" repository branch commits time result "$reset"
+  printf '  %s\n' "${summary[@]}"
+fi
 [ "$nothing" -gt 0 ] && echo "  Nothing to push in $(count "$nothing" repository)"
 if [ ${#not_pushed[@]} -gt 0 ]; then
   echo "${red}Not pushed: ${not_pushed[*]}${reset}"

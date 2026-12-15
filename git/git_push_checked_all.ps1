@@ -62,9 +62,10 @@ if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
   Write-Host 'git is needed: winget install Git.Git'; exit 1
 }
 
-# a line of the summary: repository, time, result
-function Format-Line([string]$repo, [string]$time, [string]$result) {
-  return '{0,-32} {1,-10} {2}' -f $repo, $time, $result
+# a row of the summary: repository, branch, number of commits, the time its check and push
+# took, and what happened
+function Format-Line([string]$repo, [string]$branch, [string]$commits, [string]$time, [string]$result) {
+  return '{0,-32} {1,-12} {2,7} {3,7} {4}' -f $repo, $branch, $commits, $time, $result
 }
 
 # the checks are those of r_cmd_check_all.ps1, in the r folder next to this git folder
@@ -208,12 +209,12 @@ foreach ($folder in Get-ChildItem -LiteralPath $Root -Directory | Sort-Object Na
   if (-not $remote -or $remote -eq '.' -or -not $merge) {
     # without an upstream branch there is nowhere to push to
     $reason = if (-not $branch) { 'detached HEAD' } else { "no upstream branch (git push -u origin $branch the first time)" }
-    $summary += Format-Line $repo '' "skipped: $reason"
+    $summary += Format-Line $repo $branch '' '' "skipped: $reason"
     continue
   }
   git -C $dir fetch -q 2> $null
   if ($LASTEXITCODE -ne 0) {
-    $not_pushed += $repo; $summary += Format-Line $repo '' 'skipped: fetch failed (no connection?)'
+    $not_pushed += $repo; $summary += Format-Line $repo $branch '' '' 'skipped: fetch failed (no connection?)'
     continue
   }
   # after the fetch, as the branch may have been deleted on GitHub (with fetch.prune)
@@ -221,7 +222,7 @@ foreach ($folder in Get-ChildItem -LiteralPath $Root -Directory | Sort-Object Na
   $sha = git -C $dir rev-parse -q --verify HEAD 2> $null
   if (-not $upstream -or -not $sha) {
     $reason = if (-not $sha) { 'no commits yet' } else { 'its branch is not on GitHub (deleted there?)' }
-    $summary += Format-Line $repo '' "skipped: $reason"
+    $summary += Format-Line $repo $branch '' '' "skipped: $reason"
     continue
   }
   $ahead = [int](git -C $dir rev-list --count "$upstream..$sha")
@@ -229,12 +230,13 @@ foreach ($folder in Get-ChildItem -LiteralPath $Root -Directory | Sort-Object Na
   if ($ahead -eq 0) { $nothing++; continue }
   if ($behind -gt 0) {
     $not_pushed += $repo
-    $summary += Format-Line $repo '' "not pushed: $(Format-Count $behind 'commit') on GitHub to pull first (git_pull_all.ps1)"
+    $summary += Format-Line $repo $branch $ahead '' "not pushed: $(Format-Count $behind 'commit') on GitHub to pull first (git_pull_all.ps1)"
     continue
   }
+  # with its uncommitted files, which stay here
   $todo += [pscustomobject]@{
     Dir = $dir; Repo = $repo; Branch = $branch; Sha = $sha; Upstream = $upstream
-    Remote = $remote; Merge = $merge; Ahead = $ahead
+    Remote = $remote; Merge = $merge; Ahead = $ahead; Uncommitted = @(git -C $dir status --porcelain).Count
   }
 }
 
@@ -249,9 +251,14 @@ if ($missing.Count -gt 0) {
 if ($todo.Count -gt 0) {
   Write-Host ''
   Write-Host 'Commits to push, once the R packages they change pass the check:'
+  # the titles of the columns, in gray; "uncommitted" (the files that stay here) only when
+  # there are some
+  $titles = '{0,-32} {1,-12} {2,7}' -f 'repository', 'branch', 'commits'
+  if (@($todo | Where-Object { $_.Uncommitted -gt 0 }).Count -gt 0) { $titles += ' {0,11}' -f 'uncommitted' }
+  Write-Host "  $titles" -ForegroundColor DarkGray
   foreach ($item in $todo) {
-    $commits = if ($item.Ahead -eq 1) { '1 commit' } else { "$($item.Ahead) commits" }
-    Write-Host ('  {0,-32} {1}' -f $item.Repo, "$($item.Branch), $commits")
+    Write-Host ('  {0,-32} {1,-12} {2,7}' -f $item.Repo, $item.Branch, $item.Ahead) -NoNewline
+    if ($item.Uncommitted -gt 0) { Write-Host (' {0,11}' -f $item.Uncommitted) -ForegroundColor DarkGray } else { Write-Host '' }
   }
   if (-not $DryRun -and -not $Yes) {
     if ([Console]::IsInputRedirected) { Write-Host 'Not a terminal, so nothing can be asked: add -Yes to push'; exit 1 }
@@ -304,7 +311,7 @@ try {
         $result = "not pushed: could not make a clean copy ($worktree_log)"
         Write-Host "  $result" -ForegroundColor Red
         Remove-Worktree
-        $not_pushed += $repo; $summary += Format-Line $repo (Get-Duration $start) $result
+        $not_pushed += $repo; $summary += Format-Line $repo $item.Branch $item.Ahead (Get-Duration $start) $result
         continue
       }
       # the copy has a .git file where a repository has a .git folder. R CMD build always
@@ -329,7 +336,7 @@ try {
       if ($failing.Count -gt 0) {
         $result = "not pushed: $($failing -join ', ')"
         Write-Host "  $result" -ForegroundColor Red
-        $not_pushed += $repo; $summary += Format-Line $repo (Get-Duration $start) $result
+        $not_pushed += $repo; $summary += Format-Line $repo $item.Branch $item.Ahead (Get-Duration $start) $result
         continue
       }
     } else {
@@ -354,7 +361,7 @@ try {
         $not_pushed += $repo
       }
     }
-    $summary += Format-Line $repo (Get-Duration $start) $result
+    $summary += Format-Line $repo $item.Branch $item.Ahead (Get-Duration $start) $result
   }
 } finally {
   Remove-Worktree
@@ -363,7 +370,10 @@ try {
 Write-Host ''
 Write-Host ('#' * 80)
 Write-Host 'Summary'
-$summary | ForEach-Object { Write-Host "  $_" }
+if ($summary.Count -gt 0) {
+  Write-Host ('  {0,-32} {1,-12} {2,7} {3,7} {4}' -f 'repository', 'branch', 'commits', 'time', 'result') -ForegroundColor DarkGray
+  $summary | ForEach-Object { Write-Host "  $_" }
+}
 if ($nothing -gt 0) { Write-Host "  Nothing to push in $(Format-Count $nothing 'repository')" }
 if ($not_pushed.Count -gt 0) {
   Write-Host "Not pushed: $($not_pushed -join ' ')" -ForegroundColor Red
