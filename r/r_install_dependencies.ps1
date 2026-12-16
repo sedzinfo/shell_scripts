@@ -68,7 +68,7 @@ if (-not (Test-Path -LiteralPath $description -PathType Leaf)) {
     Select-Object -First 1
 }
 
-Write-Host "=== Working out what $(Split-Path $Repo -Leaf) needs (this takes a minute)"
+Write-Banner "Working out what $(Split-Path $Repo -Leaf) needs (this takes a minute)"
 # the R code in a file, and the list it writes: one R package that is not installed per line
 $code = Join-Path ([IO.Path]::GetTempPath()) "r_install_dependencies_$PID.R"
 $list = Join-Path ([IO.Path]::GetTempPath()) "r_install_dependencies_$PID.txt"

@@ -60,7 +60,8 @@ try {
   $up = Get-Speed @()
   Write-Host "Download from ${address}: $Time seconds, $Streams connection(s)"
   $down = Get-Speed @('-R')
-  Write-Host ('#' * 80)
+  Write-Host ''
+  Write-Banner 'Summary'
   Write-Host "Upload:   $up Mbit/s"
   Write-Host "Download: $down Mbit/s"
 } finally {

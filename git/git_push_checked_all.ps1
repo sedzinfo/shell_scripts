@@ -272,9 +272,8 @@ try {
   foreach ($item in $todo) {
     $dir = $item.Dir; $repo = $item.Repo; $sha = $item.Sha; $upstream = $item.Upstream
     Write-Host ''
-    Write-Host ('#' * 80)
     $commits = if ($item.Ahead -eq 1) { '1 commit' } else { "$($item.Ahead) commits" }
-    Write-Host "$repo  ($($item.Branch), $commits to push)"
+    Write-Banner "$repo  ($($item.Branch), $commits to push)"
     git -C $dir log -n 5 --format='  %h %s' "$upstream..$sha"
     if ($item.Ahead -gt 5) { Write-Host '  ...' }
     $start = Get-Date
@@ -370,8 +369,7 @@ try {
 }
 
 Write-Host ''
-Write-Host ('#' * 80)
-Write-Host 'Summary'
+Write-Banner 'Summary'
 if ($summary.Count -gt 0) {
   Write-Host ('  {0,-32} {1,-12} {2,7} {3,7} {4}' -f 'repository', 'branch', 'commits', 'time', 'result') -ForegroundColor DarkGray
   $summary | ForEach-Object { Write-Host "  $_" }

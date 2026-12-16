@@ -37,12 +37,14 @@ while [ $# -gt 0 ]; do
 done
 
 # The machine Shiny Server goes on has no copy of lib/helpers.sh, as only this script is
-# sent there, so it has its own colors and question
+# sent there, so it has its own colors, banner and question
 if [ -t 1 ]; then
   red=$'\e[31m'; yellow=$'\e[33m'; green=$'\e[32m'; bold=$'\e[1m'; reset=$'\e[0m'
 else
   red=''; yellow=''; green=''; bold=''; reset=''
 fi
+# a title with a line of # above it, as banner in lib/helpers.sh
+banner() { printf '#%.0s' {1..80}; printf '\n%s\n' "$1"; }
 yes_no() {
   local answer
   read -r -p "$1 [y/N]: " answer
@@ -374,11 +376,13 @@ if [ ${#apt_packages[@]} -gt 0 ] || { [ "$origin" = posit ] && [ -n "$server" ];
   apt_get update || echo "${yellow}apt update reported errors (see above); going on${reset}"
 fi
 if [ ${#apt_packages[@]} -gt 0 ]; then
-  echo "${bold}apt install ${apt_packages[*]}${reset}"
+  echo
+  banner "${bold}apt install ${apt_packages[*]}${reset}"
   apt_get install "${apt_options[@]}" "${apt_packages[@]}" || failed "apt install"
 fi
 if [ ${#cran_packages[@]} -gt 0 ]; then
-  echo "${bold}R packages ${cran_packages[*]}, for all users${reset}"
+  echo
+  banner "${bold}R packages ${cran_packages[*]}, for all users${reset}"
   packages=$(printf "'%s', " "${cran_packages[@]}")
   # into the library of all users, as Shiny Server runs the apps as its own user (shiny); the
   # user agent tells Posit's package manager which ready-built packages fit this R
@@ -394,7 +398,8 @@ if [ ${#cran_packages[@]} -gt 0 ]; then
     failed "Installing the R packages"
 fi
 if [ "$origin" = posit ] && [ -n "$server" ]; then
-  echo "${bold}Shiny Server $newest from Posit${reset}"
+  echo
+  banner "${bold}Shiny Server $newest from Posit${reset}"
   deb="$tmp/shiny-server-$newest-amd64.deb"
   if command -v curl > /dev/null; then
     curl -fL --progress-bar -o "$deb" "$posit/shiny-server-$newest-amd64.deb"

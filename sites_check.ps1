@@ -62,6 +62,11 @@ more_apps <- args[-(1:2)]
 app_timeout <- 240  # seconds an app has to start: one asleep on Connect Cloud takes a minute or two
 problems <- character()
 line <- function(verdict, name, detail = "") cat(sprintf("  %-12s %-24s %s\n", verdict, name, detail))
+# a title with a line of # above it, as banner in lib/helpers.sh
+banner <- function(title) {
+  cat("\n", strrep("#", 80), "\n", title, "\n", sep = "")
+  return(invisible(NULL))
+}
 
 # the HTTP status of each address, after redirects; 0 when the server did not answer
 http_status <- function(urls) {
@@ -108,7 +113,7 @@ sitemaps <- unlist(lapply(sitemaps, function(sitemap) {
   if (is.null(xml) || !grepl("<sitemapindex", xml, fixed = TRUE)) return(sitemap)
   gsub("</?loc>", "", regmatches(xml, gregexpr("<loc>[^<]+</loc>", xml))[[1]])
 }))
-cat("Websites: ", site, " and the ", length(sitemaps), " sites of its robots.txt\n", sep = "")
+banner(title = paste0("Websites: ", site, " and the ", length(sitemaps), " sites of its robots.txt"))
 status <- http_status_retried(site)
 if (status == 200) line("ok", site) else {
   line("DOWN", site, if (status == 0) "no answer" else paste("HTTP", status))
@@ -157,8 +162,10 @@ apps <- c(app_links, more_apps)
 apps <- apps[!duplicated(apps)]
 if (with_apps && length(apps)) {
   given <- sum(!more_apps %in% app_links)
-  cat("\nApps: ", length(app_links), " linked from the websites",
-      if (given) paste0(" and ", given, " more given"), "\n", sep = "")
+  banner(title = paste0(
+    "Apps: ", length(app_links), " linked from the websites",
+    if (given) paste0(" and ", given, " more given")
+  ))
   chrome <- suppressMessages(tryCatch(chromote::find_chrome(), error = function(e) NULL))
   edge <- file.path(Sys.getenv("ProgramFiles(x86)"), "Microsoft", "Edge", "Application", "msedge.exe")
   if (is.null(chrome) && .Platform$OS.type == "windows" && file.exists(edge)) {
@@ -171,7 +178,7 @@ if (with_apps && length(apps)) {
     apps <- character()
   }
 } else if (with_apps) {
-  cat("\nApps: none linked from the websites\n")
+  banner(title = "Apps: none linked from the websites")
 }
 if (with_apps && length(apps)) {
   # the state of the app, found in the page or in a frame of the same site (shinyapps.io puts
@@ -255,7 +262,7 @@ if (with_apps && length(apps)) {
   }
 }
 
-cat("===============================\n")
+banner(title = "Summary")
 if (length(problems)) {
   cat("With a problem (", length(problems), "):\n", sep = "")
   cat(paste0("  ", problems, "\n"), sep = "")

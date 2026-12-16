@@ -120,7 +120,8 @@ trap 'rm -f "$log"' EXIT
 
 for name in "${apps[@]}"; do
   dir="$root/$name"
-  echo "=== $name"
+  echo
+  banner "${bold}$name${reset}"
   if [ ! -f "$dir/app.R" ]; then
     echo "    no app.R, skipped"
     failed+=("$name: no app.R")
@@ -145,7 +146,8 @@ for name in "${apps[@]}"; do
   fi
 done
 
-echo "==============================="
+echo
+banner "${bold}Summary${reset}"
 echo "Updated: ${#updated[@]}"
 [ ${#updated[@]} -gt 0 ] && printf '  %s\n' "${updated[@]}"
 echo "Unchanged: ${#unchanged[@]}"

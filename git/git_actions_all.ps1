@@ -129,7 +129,7 @@ if ($lines.Count -eq 0) { Write-Host 'No workflow runs found' }
 
 $failedRepos = @($failedRepos | Sort-Object -Unique)
 Write-Host ''
-Write-Host '==============================='
+Write-Banner 'Summary'
 Write-Host "Repositories with Actions: $($repos.Count - $noActions.Count - $unreadable.Count), without: $($noActions.Count)"
 if ($unreadable.Count -gt 0) {
   Write-Host "Could not read the runs of ($($unreadable.Count)):"

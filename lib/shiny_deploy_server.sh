@@ -19,6 +19,9 @@ if [ -t 1 ]; then
 else
   red=''; yellow=''; green=''; bold=''; reset=''
 fi
+# a title with a line of # above it, as banner in lib/helpers.sh, which that machine has no
+# copy of
+banner() { printf '#%.0s' {1..80}; printf '\n%s\n' "$1"; }
 
 step=$1
 shift
@@ -136,7 +139,8 @@ if [ "$bundle" != - ]; then
 fi
 
 if [ "$install" = 1 ] && [ "$packages" != - ]; then
-  echo "${bold}R packages $(words "$packages" | tr '\n' ' ')for all users${reset}"
+  echo
+  banner "${bold}R packages $(words "$packages" | tr '\n' ' ')for all users${reset}"
   release=$(. /etc/os-release 2> /dev/null && echo "${UBUNTU_CODENAME:-${VERSION_CODENAME:-}}")
   # ready built by Posit on a PC, compiled from CRAN's sources on a Pi (as in
   # shiny_server_install.sh)
@@ -165,7 +169,8 @@ if [ "$test" = 1 ] && [ "$apps" != - ]; then
     echo "${yellow}curl is missing, so the apps were not opened to see that they start${reset}"
     exit $status
   fi
-  echo "${bold}Opening each app, as a visitor would (an app may take a minute to start)${reset}"
+  echo
+  banner "${bold}Opening each app, as a visitor would (an app may take a minute to start)${reset}"
   tmp=$(mktemp -d)
   # all at once: each starts its own R
   for app in $(words "$apps"); do

@@ -27,6 +27,9 @@ if [ -t 1 ]; then
 else
   red=''; yellow=''; green=''; bold=''; reset=''
 fi
+# a title with a line of # above it, as banner in lib/helpers.sh, which that machine has no
+# copy of
+banner() { printf '#%.0s' {1..80}; printf '\n%s\n' "$1"; }
 yes_no() {
   local answer
   read -r -p "$1 [y/N]: " answer
@@ -192,7 +195,8 @@ trap 'kill $keep_sudo 2> /dev/null; rm -rf "$tmp"' EXIT
 
 status=0
 if [ ${#missing_apt[@]} -gt 0 ] && ! grep -q '^UNKNOWN ' "$tmp/plan"; then
-  echo "${bold}apt install ${missing_apt[*]}${reset}"
+  echo
+  banner "${bold}apt install ${missing_apt[*]}${reset}"
   # without questions, waiting up to 2 minutes while another program uses apt
   sudo env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=120 update ||
     echo "${yellow}apt update reported errors (see above); going on${reset}"
@@ -208,7 +212,8 @@ if [ ${#missing_apt[@]} -gt 0 ] && ! grep -q '^UNKNOWN ' "$tmp/plan"; then
   fi
 fi
 
-echo "${bold}R packages, into $lib${reset}"
+echo
+banner "${bold}R packages, into $lib${reset}"
 # for all users; the user agent tells Posit's package manager which ready-built packages fit
 # this R. A package that fails does not stop the others
 if ! printf '%s\n' "${missing_r[@]}" | sudo env -u R_LIBS R_LIBS_USER=/nonexistent Rscript --no-init-file -e "

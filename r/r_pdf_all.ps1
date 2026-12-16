@@ -148,8 +148,7 @@ foreach ($dir in $dirs) {
     $pdf = Join-Path $top "$name.pdf"
   }
   Write-Host ''
-  Write-Host ('#' * 80)
-  Write-Host "$name  ($label -> $(Get-Relative $pdf))"
+  Write-Banner "$name  ($label -> $(Get-Relative $pdf))"
 
   # written now, and not an older PDF left as it was: Rd2pdf does not fail when it cannot
   # replace one (such as one open in a viewer that locks it). A blank line R writes to its
@@ -196,8 +195,7 @@ foreach ($dir in $dirs) {
 }
 
 Write-Host ''
-Write-Host ('#' * 80)
-Write-Host 'Summary'
+Write-Banner 'Summary'
 $summary | ForEach-Object { Write-Host "  $_" }
 Write-Host ''
 if ($failed.Count -gt 0) {

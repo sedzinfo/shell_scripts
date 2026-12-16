@@ -275,14 +275,12 @@ foreach ($line in [IO.File]::ReadAllLines($File)) {
     if (-not $line -or $line.StartsWith('#')) { continue }
     $machine = ConvertFrom-MachineLine $line
     Write-Host ''
-    Write-Host ('#' * 80)
     $name = Resolve-Machine $machine
     if (-not $name) {
-      Write-Host "line ${lineNumber}: not a machine ssh understands: $line" -ForegroundColor Red
+      Write-Banner "line ${lineNumber}: not a machine ssh understands: $line" Red
       $unreachable += "line $lineNumber"; continue
     }
-    Write-Host $name -ForegroundColor Cyan -NoNewline
-    Write-Host "  ($line)"
+    Write-Banner $name Cyan "  ($line)"
     if ($machine.Skipped.Count -gt 0) { Write-Host "  left out, not needed for the key: $($machine.Skipped -join ' ')" }
     if ($machine.PortWarning) {
       Write-Host "  $($machine.PortWarning) is not a port for ssh, so this is port $(($name -split ':')[-1]): ssh takes the port with -p (lowercase)" -ForegroundColor Yellow
@@ -325,7 +323,7 @@ foreach ($line in [IO.File]::ReadAllLines($File)) {
     }
   }
 Write-Host ''
-Write-Host ('#' * 80)
+Write-Banner 'Summary'
 if ($already -gt 0) { Write-Host "Already without a password: $already" -ForegroundColor Green }
 if ($setUp -gt 0) { Write-Host "Without a password now: $setUp" -ForegroundColor Green }
 if ($asks.Count -gt 0) { Write-Host "Still ask for a password: $($asks -join ' ')" -ForegroundColor Yellow }

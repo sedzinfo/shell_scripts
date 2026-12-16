@@ -15,6 +15,10 @@ fi
 # (the repositories, packages, machines or steps)
 separator() { printf '#%.0s' {1..80}; printf '\n'; }
 
+# the title of one part of what a script shows (a repository, package, machine or step, or
+# the summary at the end), with a line of # above it
+banner() { separator; printf '%s\n' "$1"; }
+
 # a number of seconds as minutes and seconds, such as 3m07s
 duration() { printf '%dm%02ds' $(($1 / 60)) $(($1 % 60)); }
 

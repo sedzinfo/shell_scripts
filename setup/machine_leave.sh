@@ -86,7 +86,8 @@ not_on_github() {
 [ $check -eq 1 ] && echo "--check: only the report, nothing is removed"
 
 #####################################################################
-echo "${bold}1. Your repositories in $(short "$root")${reset}"
+echo
+banner "${bold}1. Your repositories in $(short "$root")${reset}"
 mine=(); others=(); links=()
 shopt -s dotglob
 # * and not */: the / would put sedzinfo after sedzinfo.github.io in the C locale
@@ -182,7 +183,7 @@ fi
 
 #####################################################################
 echo
-echo "${bold}2. SSH keys${reset}"
+banner "${bold}2. SSH keys${reset}"
 fingerprints=()
 # GitHub lists the public keys of every account at github.com/USER.keys, so a
 # key of this computer is yours when it is in that list
@@ -218,7 +219,7 @@ fi
 
 #####################################################################
 echo
-echo "${bold}3. GitHub logins kept by git and the GitHub CLI${reset}"
+banner "${bold}3. GitHub logins kept by git and the GitHub CLI${reset}"
 helpers=$(git config --get-regexp '^credential\..*helper$' | cut -d' ' -f2- | paste -sd ',' - | sed 's/,/, /g')
 if [ -z "$helpers" ]; then
   echo "  git keeps no passwords here (no credential helper)"
@@ -240,7 +241,7 @@ fi
 
 #####################################################################
 echo
-echo "${bold}4. Tokens and keys in settings and history files${reset}"
+banner "${bold}4. Tokens and keys in settings and history files${reset}"
 # GitHub tokens, variables named like a token, key or password (GITHUB_PAT,
 # COINMARKETCAP_APIKEY, ...) and the passwords of .netrc; PATH and the like are not
 names='([A-Za-z0-9]+_)*(TOKEN|PAT|APIKEY|KEY|SECRET|PASSWORD)(_[A-Za-z0-9]+)*[[:space:]]*='
@@ -271,7 +272,7 @@ done
 
 #####################################################################
 echo
-echo "${bold}5. Logins for deploying Shiny apps (rsconnect)${reset}"
+banner "${bold}5. Logins for deploying Shiny apps (rsconnect)${reset}"
 accounts=()
 for dcf in "${XDG_CONFIG_HOME:-$HOME/.config}"/R/rsconnect/accounts/*/*.dcf; do
   [ -f "$dcf" ] && accounts+=("$dcf")
@@ -287,7 +288,7 @@ done
 
 #####################################################################
 echo
-echo "${bold}What only you can do, on the websites${reset}"
+banner "${bold}What only you can do, on the websites${reset}"
 echo "  - Delete this computer's key from your GitHub account: https://github.com/settings/keys"
 for fingerprint in "${fingerprints[@]}"; do echo "      $fingerprint"; done
 echo "  - Sign out the other sessions: https://github.com/settings/sessions"

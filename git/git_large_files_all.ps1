@@ -256,8 +256,7 @@ try {
     }
 
     Write-Host ''
-    Write-Host ('#' * 80)
-    Write-Host "$repo  ($branch)"
+    Write-Banner "$repo  ($branch)"
     foreach ($finding in $findings | Sort-Object Bytes -Descending) {
       Write-Host ('  {0,10}  {1,-44} ' -f (Format-Size $finding.Bytes), $finding.Path) -NoNewline
       Write-Host $finding.Note -ForegroundColor $finding.Color
@@ -283,7 +282,7 @@ try {
   }
 
   Write-Host ''
-  Write-Host ('#' * 80)
+  Write-Banner 'Summary'
   if ($refused_repos.Count -gt 0) { Write-Host "GitHub would refuse: $($refused_repos -join ' ')" -ForegroundColor Red }
   if ($warned_repos.Count -gt 0) { Write-Host "Files over $(Format-Size $min) without LFS: $($warned_repos -join ' ')" -ForegroundColor Yellow }
   if ($pointer_repos.Count -gt 0) { Write-Host "LFS files not downloaded: $($pointer_repos -join ' ')" }

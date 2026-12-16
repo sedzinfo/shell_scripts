@@ -355,8 +355,7 @@ installed=(); failed=(); skipped=(); restart=0; relogin=0
 # one step: its name and what it installs, then (after a y) the function that installs it
 step() {  # name, what it installs, function
   echo
-  separator
-  echo "${bold}$1${reset}"
+  banner "${bold}$1${reset}"
   echo "$2" | fold -s -w 76 | sed 's/^/  /'
   [ $list -eq 1 ] && return
   if [ $yes -eq 1 ] || yes_no "Install?"; then
@@ -413,7 +412,7 @@ step "Security checks" "${security[*]}: a virus scanner, rootkit checks, and a c
 [ $list -eq 1 ] && exit 0
 
 echo
-separator
+banner "${bold}Summary${reset}"
 [ ${#installed[@]} -gt 0 ] && { echo "${green}Installed:${reset}"; printf '  %s\n' "${installed[@]}"; }
 [ ${#skipped[@]} -gt 0 ] && { echo "Skipped:"; printf '  %s\n' "${skipped[@]}"; }
 [ ${#failed[@]} -gt 0 ] && { echo "${red}Failed:${reset}"; printf '  %s\n' "${failed[@]}"; }

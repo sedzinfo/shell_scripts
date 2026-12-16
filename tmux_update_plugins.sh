@@ -176,7 +176,7 @@ update_plugin() {
   local links=() submodules=() edits=() repairs=()
   name=$(basename "$dir")
   if [ ! -d "$dir/.git" ]; then
-    echo "${bold}$name${reset}  not a git repository: not updated"
+    banner "${bold}$name${reset}  not a git repository: not updated"
     wrong=$(check_tmux_files "$dir")
     open=$(find "$dir" -perm -o+w ! -type l 2> /dev/null | wc -l)
     [ "$wrong" -gt 0 ] && repairs+=("$(plural "$wrong" "*.tmux file") not executable")
@@ -190,7 +190,7 @@ update_plugin() {
     fi
     skipped+=("$name"); return
   fi
-  echo "${bold}$name${reset}  ($(git -C "$dir" remote get-url origin 2> /dev/null))"
+  banner "${bold}$name${reset}  ($(git -C "$dir" remote get-url origin 2> /dev/null))"
 
   # what copying broke, told apart from edits: git's own list of what differs from
   # the last commit, ignoring file modes. A symlink (120000) that is gone or now a
@@ -302,10 +302,9 @@ process_plugins() {
     dir=${dir%/}
     [ -d "$dir" ] || continue   # no plugins at all
     echo
-    separator
     # a link to a plugin elsewhere (a working copy, say): repairs would change that
     if [ -L "$dir" ]; then
-      echo "${bold}$(basename "$dir")${reset}  a link to $(readlink -f "$dir"): left alone"
+      banner "${bold}$(basename "$dir")${reset}  a link to $(readlink -f "$dir"): left alone"
       skipped+=("$(basename "$dir")"); continue
     fi
     update_plugin "$dir"
@@ -336,13 +335,13 @@ else
       yes_no "Repair and update the plugins as above?" || { echo "Nothing was changed"; exit 0; }
     fi
     echo
-    echo "${bold}Repairing and updating${reset}"
+    banner "${bold}Repairing and updating${reset}"
     process_plugins
   fi
 fi
 
 echo
-separator
+banner "${bold}Summary${reset}"
 missing=()
 for name in "${wanted[@]}"; do
   [ -d "$plugins/$name" ] || missing+=("$name")

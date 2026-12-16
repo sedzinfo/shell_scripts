@@ -237,8 +237,7 @@ if (-not $Parallel) {
   if ([Console]::IsInputRedirected) { $first = @('-n') } else { $first = @('-t') }
   foreach ($machine in $machines) {
     Write-Host ''
-    Write-Host ('#' * 80)
-    Write-Host $machine.Name -ForegroundColor Cyan
+    Write-Banner $machine.Name Cyan
     $start = Get-Date
     # called directly, as only then the terminal is ssh's, so that what you type reaches it
     $arguments = @(Get-SshArguments $machine $first | ForEach-Object { Protect-Argument $_ })
@@ -274,8 +273,7 @@ if (-not $Parallel) {
   }
   foreach ($run in $running) {
     Write-Host ''
-    Write-Host ('#' * 80)
-    Write-Host $run.Machine.Name -ForegroundColor Cyan
+    Write-Banner $run.Machine.Name Cyan
     $printed = Read-Output $run.Log
     if ($printed) { Write-Host $printed.TrimEnd() }
     Write-Outcome $run.Machine $run.Process.ExitCode $run.Seconds
@@ -283,7 +281,7 @@ if (-not $Parallel) {
 }
 
 Write-Host ''
-Write-Host ('#' * 80)
+Write-Banner 'Summary'
 if ($ok.Count -gt 0) { Write-Host "Done on: $($ok -join ' ')" -ForegroundColor Green }
 if ($failed.Count -gt 0) { Write-Host "Failed on: $($failed -join ' ')" -ForegroundColor Red }
 if ($asks.Count -gt 0) { Write-Host "Ask for a password, skipped: $($asks -join ' ')" -ForegroundColor Yellow }

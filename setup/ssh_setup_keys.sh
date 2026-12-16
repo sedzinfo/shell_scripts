@@ -164,13 +164,12 @@ while IFS= read -r line <&3 || [ -n "$line" ]; do
   [ -z "$line" ] || [ "${line:0:1}" = "#" ] && continue
   parse_line "$line"
   echo
-  separator
   if [ -z "$destination" ] || ! resolved=$(ssh -G "${login_args[@]}" "$destination" 2> /dev/null); then
-    echo "${red}line $line_number: not a machine ssh understands: $line${reset}"
+    banner "${red}line $line_number: not a machine ssh understands: $line${reset}"
     unreachable+=("line $line_number"); continue
   fi
   machine=$(awk '$1 == "user" {u = $2} $1 == "hostname" {h = $2} $1 == "port" {p = $2} END {print u "@" h ":" p}' <<< "$resolved")
-  echo "${bold}$machine${reset}  ($line)"
+  banner "${bold}$machine${reset}  ($line)"
   [ ${#skipped_args[@]} -gt 0 ] && echo "  left out, not needed for the key: ${skipped_args[*]}"
   [ -n "$port_warning" ] && echo "  ${yellow}$port_warning is not a port for ssh, so this is port ${machine##*:}: ssh takes the port with -p (lowercase)${reset}"
   if [ -n "${seen[$machine]:-}" ]; then
@@ -215,7 +214,7 @@ while IFS= read -r line <&3 || [ -n "$line" ]; do
 done 3< "$file"
 
 echo
-separator
+banner "${bold}Summary${reset}"
 [ $already -gt 0 ] && echo "${green}Already without a password: $already${reset}"
 [ $set_up -gt 0 ] && echo "${green}Without a password now: $set_up${reset}"
 [ ${#asks[@]} -gt 0 ] && echo "${yellow}Still ask for a password: ${asks[*]}${reset}"

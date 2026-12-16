@@ -56,7 +56,6 @@ while :; do
   page=$((page + 1))
 done
 echo "Found $(count "${#repos[@]}" repository) of $user ($scope)"
-echo
 
 cloned=(); skipped=(); failed=()
 
@@ -67,16 +66,17 @@ for line in "${repos[@]}"; do
     skipped+=("$name")
     continue
   fi
-  echo "=== $name"
+  echo
+  banner "${bold}$name${reset}"
   if git clone "$ssh_url" "$root/$name"; then
     cloned+=("$name")
   else
     failed+=("$name")
   fi
-  echo
 done
 
-echo "==============================="
+echo
+banner "${bold}Summary${reset}"
 echo "Cloned: ${#cloned[@]}"
 [ ${#cloned[@]} -gt 0 ] && printf '  %s\n' "${cloned[@]}"
 echo "Already there, skipped: ${#skipped[@]}"

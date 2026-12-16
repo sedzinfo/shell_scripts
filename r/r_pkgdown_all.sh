@@ -99,8 +99,7 @@ for dir in "${dirs[@]}"; do
   destination=$(awk -F': *' '$1 == "destination" { gsub(/["'\'']/, "", $2); print $2; exit }' "$(config_of "$dir")")
   site=$(cd "$dir" && realpath -m "${destination:-docs}")
   echo
-  separator
-  echo "${bold}$name${reset}  ($label -> $(relative "$site"))"
+  banner "${bold}$name${reset}  ($label -> $(relative "$site"))"
   start=$SECONDS
 
   # pkgdown installs the package in a temporary library and builds in a new R process
@@ -136,8 +135,7 @@ for dir in "${dirs[@]}"; do
 done
 
 echo
-separator
-echo "${bold}Summary${reset}"
+banner "${bold}Summary${reset}"
 printf '  %s\n' "${summary[@]}"
 echo
 if [ ${#failed[@]} -gt 0 ]; then

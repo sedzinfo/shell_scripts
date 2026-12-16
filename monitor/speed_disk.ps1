@@ -186,6 +186,7 @@ function New-TestFile {
 }
 
 function Test-Drive($disk) {
+  Write-Host ''
   Write-Separator
   Write-Row "$($disk.Number)" (Format-Bytes $disk.Size) (Get-Description $disk)
   $place = if ($ReadOnly) { $null } else { Get-TestPlace $disk }
@@ -238,4 +239,3 @@ try {
 } finally {
   Remove-TestFile
 }
-Write-Separator

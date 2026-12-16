@@ -134,11 +134,6 @@ $pass = @()
 if ($rootGiven) { $pass += $Root }
 $pass += $onlyNames
 
-function Write-Banner([string]$text) {
-  Write-Host ''
-  Write-Host ('=' * 80)
-  Write-Host $text
-}
 # runs R CMD with its output in a log; the output R writes to its errors comes as error
 # records, which Windows PowerShell 5.1 would show as their type
 function Invoke-RCmd([string]$log, [string[]]$arguments) {
@@ -156,6 +151,7 @@ function Show-LogEnd([string]$log) {
 
 $result = [ordered]@{}
 foreach ($step in $steps) {
+  Write-Host ''
   Write-Banner "Step: $step"
   $status = 0
   switch ($step) {
@@ -208,6 +204,7 @@ foreach ($step in $steps) {
   $result[$step] = if ($status -eq -1) { 'none' } elseif ($status -eq 0) { 'ok' } else { 'failed' }
 }
 
+Write-Host ''
 Write-Banner 'Summary'
 $failed = $false
 foreach ($step in $steps) {

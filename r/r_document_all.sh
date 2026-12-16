@@ -157,8 +157,7 @@ for dir in "${dirs[@]}"; do
   recorded=$(awk -F': *' '$1 == "Config/roxygen2/version" || $1 == "RoxygenNote" { sub(/[ \t\r]+$/, "", $2); print $2; exit }' "$dir/DESCRIPTION")
   log="$out/${label//\//_}.log"
   echo
-  separator
-  echo "${bold}$name${reset}  ($label)"
+  banner "${bold}$name${reset}  ($label)"
   start=$SECONDS
 
   before=$(snapshot "$dir")
@@ -206,8 +205,7 @@ for dir in "${dirs[@]}"; do
 done
 
 echo
-separator
-echo "${bold}Summary${reset}"
+banner "${bold}Summary${reset}"
 printf '  %s\n' "${summary[@]}"
 echo
 if [ ${#failed[@]} -gt 0 ]; then

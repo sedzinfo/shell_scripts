@@ -68,7 +68,7 @@ if [ -r /etc/os-release ]; then
   [ -z "$platform" ] && [ "$ID" = "raspbian" ] && platform="debian-$VERSION_ID"
 fi
 
-echo "=== Working out what $(basename "$repo") needs (this takes a minute)"
+banner "Working out what $(basename "$repo") needs (this takes a minute)"
 # R's temporary files go in a folder that is deleted at the end: pak leaves about 80 MB there
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 export TMPDIR="$tmp"

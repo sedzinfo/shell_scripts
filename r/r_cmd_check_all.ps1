@@ -189,9 +189,8 @@ try {
     Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
     New-Item -ItemType Directory -Path $work -Force | Out-Null
     Write-Host ''
-    Write-Host ('#' * 80)
     $version = Get-Field (Join-Path $dir 'DESCRIPTION') 'Version'
-    Write-Host "$name $version  ($(Get-Relative $dir))"
+    Write-Banner "$name $version  ($(Get-Relative $dir))"
     $start = Get-Date
 
     # the tarball CRAN would get: .Rbuildignore applied, vignettes built
@@ -248,8 +247,7 @@ try {
 }
 
 Write-Host ''
-Write-Host ('#' * 80)
-Write-Host 'Summary'
+Write-Banner 'Summary'
 $summary | ForEach-Object { Write-Host "  $_" }
 Write-Host ''
 if ($with_errors.Count -gt 0) {

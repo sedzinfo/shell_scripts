@@ -22,6 +22,15 @@ function Format-Count([int]$n, [string]$word) {
   return "$n ${word}s"
 }
 
+# the title of one part of what a script shows (a repository, package, machine or step, or the
+# summary at the end), with a line of 80 # characters above it, as banner in helpers.sh. In
+# $color when one is given; $rest follows on the same line, in the usual color
+function Write-Banner([string]$title, [string]$color, [string]$rest) {
+  Write-Host ('#' * 80)
+  if ($color) { Write-Host $title -ForegroundColor $color -NoNewline } else { Write-Host $title -NoNewline }
+  Write-Host $rest
+}
+
 # installs a missing program with winget, without asking (its installer may ask for
 # administrator approval). A new program is on the PATH of new windows only: this one gets
 # it too. Nothing happens where winget is missing

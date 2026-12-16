@@ -162,7 +162,7 @@ foreach ($item in $toPush) {
 }
 
 Write-Host ''
-Write-Host 'Summary'
+Write-Banner 'Summary'
 if ($summary.Count -gt 0) {
   Write-Host ('  {0,-32} {1,-12} {2,7} {3}' -f 'repository', 'branch', 'commits', 'result') -ForegroundColor DarkGray
   foreach ($row in $summary) {

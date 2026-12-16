@@ -47,7 +47,8 @@ foreach ($dir in Get-ChildItem -LiteralPath $Folder -Directory) {
   # the branch, also in a repository without commits yet
   $branch = git -C $path symbolic-ref -q --short HEAD 2> $null
   if (-not $branch) { $branch = 'HEAD' }
-  Write-Host "=== $name ($branch)"
+  Write-Host ''
+  Write-Banner "$name  ($branch)"
 
   if ($branch -eq 'HEAD') {
     Write-Host '    detached HEAD, skipped'
@@ -63,7 +64,6 @@ foreach ($dir in Get-ChildItem -LiteralPath $Folder -Directory) {
   git -C $path fetch -q
   if ($LASTEXITCODE -ne 0) {
     $failed += "${name}: fetch failed (no connection?)"
-    Write-Host ''
     continue
   }
   git -C $path rev-parse -q --verify '@{u}' *> $null
@@ -109,10 +109,10 @@ foreach ($dir in Get-ChildItem -LiteralPath $Folder -Directory) {
       $failed += $name
     }
   }
-  Write-Host ''
 }
 
-Write-Host '==============================='
+Write-Host ''
+Write-Banner 'Summary'
 Write-Host "Pulled: $($pulled.Count)"
 $pulled | ForEach-Object { Write-Host "  $_" }
 Write-Host "Already up to date: $current"

@@ -99,7 +99,6 @@ while ($true) {
   $page++
 }
 Write-Host "Found $(if ($repos.Count -eq 1) { '1 repository' } else { '{0} repositories' -f $repos.Count }) of $User ($scope)"
-Write-Host ''
 
 $cloned = @(); $skipped = @(); $failed = @()
 
@@ -109,14 +108,15 @@ foreach ($repo in $repos) {
     $skipped += $name
     continue
   }
-  Write-Host "=== $name"
+  Write-Host ''
+  Write-Banner $name
   $address = if ($Ssh) { $repo.ssh_url } else { $repo.clone_url }
   git clone $address (Join-Path $Folder $name)
   if ($LASTEXITCODE -eq 0) { $cloned += $name } else { $failed += $name }
-  Write-Host ''
 }
 
-Write-Host '==============================='
+Write-Host ''
+Write-Banner 'Summary'
 Write-Host "Cloned: $($cloned.Count)"
 $cloned | ForEach-Object { Write-Host "  $_" }
 Write-Host "Already there, skipped: $($skipped.Count)"

@@ -180,8 +180,7 @@ for dir in "$root"/*; do
   fi
 
   echo
-  separator
-  echo "${bold}$repo${reset}  ($branch)"
+  banner "${bold}$repo${reset}  ($branch)"
   [ ${#findings[@]} -gt 0 ] && printf '%s\n' "${findings[@]}" | sort -t $'\t' -k1,1nr | cut -f 2-
   [ -n "$lfs_note" ] && echo "  $lfs_note"
   for hint in "${hints[@]}"; do echo "    $hint"; done
@@ -205,7 +204,7 @@ if [ $checked -eq 0 ]; then
   echo "No git repositories${only[*]:+ named ${only[*]}} in $root"; exit 1
 fi
 echo
-separator
+banner "${bold}Summary${reset}"
 [ ${#refused_repos[@]} -gt 0 ] && echo "${red}GitHub would refuse: ${refused_repos[*]}${reset}"
 [ ${#warned_repos[@]} -gt 0 ] && echo "${yellow}Files over $(mb "$min") without LFS: ${warned_repos[*]}${reset}"
 [ ${#pointer_repos[@]} -gt 0 ] && echo "LFS files not downloaded: ${pointer_repos[*]}"

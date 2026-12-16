@@ -63,7 +63,6 @@ ask_folder
 root=$(cd "$root" && pwd)
 here=$(cd "$(dirname "$0")" && pwd)
 
-banner() { printf '\n%s%s%s\n' "$bold" "$(printf '=%.0s' {1..80})" "$reset"; printf '%s%s%s\n' "$bold" "$1" "$reset"; }
 command -v R > /dev/null || { echo "R is needed (sudo apt install r-base-core)"; exit 1; }
 
 # the packages: every folder with a DESCRIPTION, as the step scripts find them
@@ -109,7 +108,8 @@ pass+=("${only[@]}")
 
 declare -A result=()
 for step in "${steps[@]}"; do
-  banner "Step: $step"
+  echo
+  banner "${bold}Step: $step${reset}"
   case "$step" in
     # with bash, so that a step runs also where git left out the executable bit of its script
     document)  bash "$here/r_document_all.sh" "${pass[@]}" --yes ;;
@@ -153,7 +153,8 @@ for step in "${steps[@]}"; do
   [ $? -eq 0 ] && result[$step]="ok" || result[$step]="failed"
 done
 
-banner "Summary"
+echo
+banner "${bold}Summary${reset}"
 failed=0
 for step in "${steps[@]}"; do
   case "${result[$step]}" in

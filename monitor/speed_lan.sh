@@ -67,6 +67,7 @@ up=$(speed_test)
 echo "Download from $host: $seconds seconds, $streams connection(s)"
 down=$(speed_test -R)
 
-separator
+echo
+banner "${bold}Summary${reset}"
 echo "Upload:   ${up:-failed} Mbit/s"
 echo "Download: ${down:-failed} Mbit/s"

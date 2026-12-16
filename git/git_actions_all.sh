@@ -134,7 +134,7 @@ done
 
 mapfile -t failed_repos < <(printf '%s\n' "${failed_repos[@]}" | grep -v '^$' | sort -fu)
 echo
-echo "==============================="
+banner "${bold}Summary${reset}"
 echo "Repositories with Actions: $(( ${#repos[@]} - ${#no_actions[@]} - ${#unreadable[@]} )), without: ${#no_actions[@]}"
 if [ ${#unreadable[@]} -gt 0 ]; then
   echo "Could not read the runs of (${#unreadable[@]}):"

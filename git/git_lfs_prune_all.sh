@@ -139,8 +139,7 @@ freed_total=0; pruned=(); failed=()
 for i in "${!prune_dirs[@]}"; do
   dir=${prune_dirs[$i]}; repo=${prune_repos[$i]}; media=${prune_media[$i]}
   echo
-  separator
-  echo "${bold}$repo${reset}  asking origin, then deleting..."
+  banner "${bold}$repo${reset}  asking origin, then deleting..."
   before=$(folder_bytes "$media")
   output=$(git -C "$dir" lfs prune --verify-remote 2>&1)
   status=$?
@@ -165,7 +164,7 @@ for i in "${!prune_dirs[@]}"; do
 done
 
 echo
-separator
+banner "${bold}Summary${reset}"
 [ ${#pruned[@]} -gt 0 ] && echo "${green}Freed $(size "$freed_total") in ${pruned[*]}${reset}"
 [ ${#failed[@]} -gt 0 ] && echo "${red}Not pruned: ${failed[*]}${reset}"
 [ ${#failed[@]} -eq 0 ]

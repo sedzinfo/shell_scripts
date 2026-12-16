@@ -152,8 +152,7 @@ outcome() {
 if [ $parallel -eq 0 ]; then
   for i in "${!lines[@]}"; do
     echo
-    separator
-    echo "${bold}${labels[$i]}${reset}"
+    banner "${bold}${labels[$i]}${reset}"
     start=$SECONDS
     # in a terminal the command can ask you things; otherwise it reads nothing
     if [ -t 0 ]; then
@@ -180,15 +179,14 @@ else
   done
   for i in "${!lines[@]}"; do
     echo
-    separator
-    echo "${bold}${labels[$i]}${reset}"
+    banner "${bold}${labels[$i]}${reset}"
     cat "$(log_of "${labels[$i]}")"
     outcome "$i" "${status_of[$i]}" "${seconds_of[$i]}"
   done
 fi
 
 echo
-separator
+banner "${bold}Summary${reset}"
 [ ${#ok[@]} -gt 0 ] && echo "${green}Done on: ${ok[*]}${reset}"
 [ ${#failed[@]} -gt 0 ] && echo "${red}Failed on: ${failed[*]}${reset}"
 [ ${#asks[@]} -gt 0 ] && echo "${yellow}Ask for a password, skipped: ${asks[*]}${reset}"

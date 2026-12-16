@@ -34,7 +34,8 @@ for dir in "$root"/*; do
   name=$(basename "$dir")
   # the branch, also in a repository without commits yet
   branch=$(git -C "$dir" symbolic-ref -q --short HEAD) || branch=HEAD
-  echo "=== $name ($branch)"
+  echo
+  banner "${bold}$name${reset}  ($branch)"
 
   if [ "$branch" = "HEAD" ]; then
     echo "    detached HEAD, skipped"
@@ -51,7 +52,7 @@ for dir in "$root"/*; do
   [ -n "$fetch_said" ] && printf '%s\n' "$fetch_said" >&2
   if [ "$fetched" -eq 0 ]; then
     failed+=("$name: fetch failed (no connection?)")
-    echo; continue
+    continue
   fi
   if ! git -C "$dir" rev-parse -q --verify "@{u}" > /dev/null; then
     echo "    its branch is not on GitHub (deleted there?), skipped"
@@ -93,10 +94,10 @@ for dir in "$root"/*; do
       failed+=("$name")
     fi
   fi
-  echo
 done
 
-echo "==============================="
+echo
+banner "${bold}Summary${reset}"
 echo "Pulled: ${#pulled[@]}"
 [ ${#pulled[@]} -gt 0 ] && printf '  %s\n' "${pulled[@]}"
 echo "Already up to date: $current"

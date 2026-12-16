@@ -207,9 +207,8 @@ fi
 for i in "${!dirs[@]}"; do
   dir=${dirs[$i]}; repo=${repos[$i]}; sha=${shas[$i]}; upstream=${upstreams[$i]}
   echo
-  separator
   [ "${aheads[$i]}" -eq 1 ] && commits="1 commit" || commits="${aheads[$i]} commits"
-  echo "${bold}$repo${reset}  (${branches[$i]}, $commits to push)"
+  banner "${bold}$repo${reset}  (${branches[$i]}, $commits to push)"
   git -C "$dir" log --format='  %h %s' "$upstream..$sha" | head -n 5
   [ "${aheads[$i]}" -gt 5 ] && echo "  ..."
   start=$SECONDS
@@ -305,8 +304,7 @@ for i in "${!dirs[@]}"; do
 done
 
 echo
-separator
-echo "${bold}Summary${reset}"
+banner "${bold}Summary${reset}"
 if [ ${#summary[@]} -gt 0 ]; then
   printf '  %s%-32s %-12s %7s %7s %s%s\n' "$grey" repository branch commits time result "$reset"
   printf '  %s\n' "${summary[@]}"

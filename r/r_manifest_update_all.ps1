@@ -143,7 +143,8 @@ $updated = @(); $unchanged = @(); $failed = @(); $not_pushed = @()
 
 foreach ($name in $Apps) {
   $dir = Join-Path $Root $name
-  Write-Host "=== $name"
+  Write-Host ''
+  Write-Banner $name
   if (-not (Test-Path -LiteralPath (Join-Path $dir 'app.R'))) {
     Write-Host '    no app.R, skipped'
     $failed += "${name}: no app.R"
@@ -173,7 +174,8 @@ foreach ($name in $Apps) {
   }
 }
 
-Write-Host '==============================='
+Write-Host ''
+Write-Banner 'Summary'
 Write-Host "Updated: $($updated.Count)"
 $updated | ForEach-Object { Write-Host "  $_" }
 Write-Host "Unchanged: $($unchanged.Count)"

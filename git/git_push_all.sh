@@ -159,7 +159,7 @@ for i in "${!dirs[@]}"; do
 done
 
 echo
-echo "${bold}Summary${reset}"
+banner "${bold}Summary${reset}"
 if [ ${#summary[@]} -gt 0 ]; then
   printf '  %s%-32s %-12s %7s %s%s\n' "$grey" repository branch commits result "$reset"
   printf '  %s\n' "${summary[@]}"

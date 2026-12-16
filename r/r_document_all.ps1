@@ -218,8 +218,7 @@ try {
     $recorded = Get-Field $description 'Config/roxygen2/version', 'RoxygenNote'
     $log = Join-Path $out (($label -replace '[\\/:]', '_') + '.log')
     Write-Host ''
-    Write-Host ('#' * 80)
-    Write-Host "$name  ($label)"
+    Write-Banner "$name  ($label)"
     $start = Get-Date
 
     $before = Get-Snapshot $dir
@@ -285,8 +284,7 @@ try {
 }
 
 Write-Host ''
-Write-Host ('#' * 80)
-Write-Host 'Summary'
+Write-Banner 'Summary'
 $summary | ForEach-Object { Write-Host "  $_" }
 Write-Host ''
 if ($failed.Count -gt 0) {

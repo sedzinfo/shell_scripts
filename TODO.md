@@ -22,11 +22,14 @@
   only a stand-in for it), of `speed_lan.ps1` (no machine has iperf3) and of the scripts that
   change a machine (only their `-Check`); and installing a program with winget (only that
   winget has the eight packages the scripts ask for).
-- `git_status_all.ps1` takes 74 seconds for 24 repositories on MS-7D86, 40 with `-NoFetch`.
-  Starting git takes 0.2 seconds there, each repository needs 7 git commands or more, and they
-  are fetched one after the other. One `git status --porcelain=v2 --branch --show-stash` gives
-  the branch, the commits to push and to pull, the changed files and the stashes: 6 seconds
-  for all 24. `machine_leave.ps1` already fetches all the repositories at once.
+- `git_status_all.ps1` took 74 seconds for 24 repositories on MS-7D86, 40 with `-NoFetch`, as
+  starting git takes 0.2 seconds there. Since 2026-12-16 it fetches 8 repositories at a time
+  and asks git about 8 at a time, with fewer commands: on user-Vostro-3710 (Linux, PowerShell
+  7) 8.6 seconds for 26 repositories, 0.6 with `-NoFetch`, and the same output as the `.sh`.
+  Time it again on MS-7D86.
+- `git_pull_all.ps1` and `git_push_all.ps1` still fetch one repository at a time; their bash
+  versions fetch 8 at a time. `Invoke-FetchAll` in `lib/helpers.ps1` could do it for them, as
+  `fetch_all` does for the bash scripts.
 
 ## Texts and comments
 
@@ -34,6 +37,21 @@
   the folder, the others are packages" is an old comment, and the one after it says otherwise.
   Decide whether to delete it.
 - `setup/machine_new.sh` has `licence` in three texts it shows (American: license).
+- `ssh_run_all.sh` ends with "What each machine printed: <folder>"; `ssh_run_all.ps1` does not
+  say where it keeps what each machine printed (2026-12-16).
+
+## ssh_setup_keys
+
+- In `ssh_setup_keys.sh`, a "cannot reach it" line ends with the `\r` that ssh puts at the end
+  of some messages: nothing shows in a terminal, but a file or the mail of cron gets a `^M`.
+  The `.ps1` has none (2026-12-16).
+
+## r_install_dependencies
+
+- For a package with no dependencies at all, `r_install_dependencies.sh` cannot work out the
+  system packages: pak stops with "`refs` must be a character vector without `NA`, but it is
+  NULL", and the script says "System packages: not known" (seen with a test package,
+  2026-12-16). Real packages have dependencies, so this only matters for an empty one.
 
 ## Fewer scripts
 

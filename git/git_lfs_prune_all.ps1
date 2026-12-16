@@ -174,8 +174,7 @@ try {
   $freed_total = 0; $pruned = @(); $failed = @()
   foreach ($item in $to_prune) {
     Write-Host ''
-    Write-Host ('#' * 80)
-    Write-Host "$($item.Repo)  asking origin, then deleting..."
+    Write-Banner "$($item.Repo)  asking origin, then deleting..."
     $before = Get-FolderSize $item.Media
     $output = @(git -C $item.Dir lfs prune --verify-remote 2>&1 | ForEach-Object { "$_" -split "`r" })
     $status = $LASTEXITCODE
@@ -199,7 +198,7 @@ try {
   }
 
   Write-Host ''
-  Write-Host ('#' * 80)
+  Write-Banner 'Summary'
   if ($pruned.Count -gt 0) { Write-Host "Freed $(Format-Size $freed_total) in $($pruned -join ' ')" -ForegroundColor Green }
   if ($failed.Count -gt 0) { Write-Host "Not pruned: $($failed -join ' ')" -ForegroundColor Red }
 } finally {

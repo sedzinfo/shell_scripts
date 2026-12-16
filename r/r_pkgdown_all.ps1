@@ -132,8 +132,7 @@ foreach ($dir in $dirs) {
   if (-not $destination) { $destination = 'docs' }
   $site = [IO.Path]::GetFullPath([IO.Path]::Combine($dir, $destination)).TrimEnd('\', '/')
   Write-Host ''
-  Write-Host ('#' * 80)
-  Write-Host "$name  ($label -> $(Get-Relative $site))"
+  Write-Banner "$name  ($label -> $(Get-Relative $site))"
   $start = Get-Date
 
   # pkgdown installs the package in a temporary library and builds in a new R process. R's
@@ -189,8 +188,7 @@ foreach ($dir in $dirs) {
 }
 
 Write-Host ''
-Write-Host ('#' * 80)
-Write-Host 'Summary'
+Write-Banner 'Summary'
 $summary | ForEach-Object { Write-Host "  $_" }
 Write-Host ''
 if ($failed.Count -gt 0) {

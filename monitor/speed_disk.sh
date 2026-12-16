@@ -168,6 +168,7 @@ write_test_file() {
 test_drive() {
 	local name=$1 folder="" target how buffered="" readonly_option=() write_option=()
 	local test label reading writing block depth
+	echo
 	separator
 	row "$name" "$(lsblk -dn -o SIZE "/dev/$name" | tr -d ' ')" "$(describe "$name")"
 	direct=1
@@ -225,4 +226,3 @@ echo "${#drives[@]} drive(s), $seconds seconds per test; Ctrl+C stops and delete
 for name in "${drives[@]}"; do
 	test_drive "$name"
 done
-separator

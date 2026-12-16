@@ -103,8 +103,7 @@ for dir in "${dirs[@]}"; do
     pdf="$(git -C "$dir" rev-parse --show-toplevel 2> /dev/null || echo "$dir")/$name.pdf"
   fi
   echo
-  separator
-  echo "${bold}$name${reset}  ($label -> $(relative "$pdf"))"
+  banner "${bold}$name${reset}  ($label -> $(relative "$pdf"))"
 
   # written now, and not an older PDF left as it was: Rd2pdf does not fail when it cannot
   # replace one (such as one open in a viewer that locks it)
@@ -134,8 +133,7 @@ for dir in "${dirs[@]}"; do
 done
 
 echo
-separator
-echo "${bold}Summary${reset}"
+banner "${bold}Summary${reset}"
 printf '  %s\n' "${summary[@]}"
 echo
 if [ ${#failed[@]} -gt 0 ]; then

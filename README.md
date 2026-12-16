@@ -1616,8 +1616,9 @@ What is different on Windows:
   needs, such as roxygen2 and pkgdown, which go into your R library. Without winget, the
   script only says what is missing. R is found where its installer put it, even though it is
   not on the PATH.
-- The scripts in `git\` fetch one repository at a time, not 8 (and `git_actions_all.ps1` asks
-  GitHub about one at a time), so they are slower.
+- `git_pull_all.ps1` and `git_push_all.ps1` fetch one repository at a time, not 8 as their bash
+  versions do, and `git_actions_all.ps1` asks GitHub about one repository at a time, so they
+  are slower. `git_status_all.ps1` fetches 8 at a time, as `git_status_all.sh` does.
 - `git_clone_all.ps1` needs only git, and clones over HTTPS, which git logs in to through the
   Git Credential Manager as GitHub Desktop does; `-Ssh` clones over SSH. For private
   repositories: `$env:GITHUB_TOKEN = 'ghp_...'; .\git\git_clone_all.ps1; Remove-Item Env:GITHUB_TOKEN`.

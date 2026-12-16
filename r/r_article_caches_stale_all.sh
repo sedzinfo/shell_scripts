@@ -300,8 +300,7 @@ stale_left=0; cleaned=0; failed=(); stale_of=(); unread=()
 for i in "${!dirs[@]}"; do
   dir=${dirs[$i]}
   echo
-  separator
-  echo "${bold}$(relative "$dir")${reset}"
+  banner "${bold}$(relative "$dir")${reset}"
   if ! output=$(analyse "$dir" "$first" ""); then
     echo "  ${red}could not be read:${reset}"; echo "$output" | tail -n 5 | sed 's/^/    /'
     failed+=("$(relative "$dir")"); unread[$i]=1; continue
@@ -354,7 +353,7 @@ if [ "$mode" = clean ]; then
 fi
 
 echo
-separator
+banner "${bold}Summary${reset}"
 [ $cleaned -eq 1 ] && caches="1 cache" || caches="$cleaned caches"
 [ $cleaned -gt 0 ] && echo "${green}Deleted $caches; their articles are touched, so pkgdown::build_site(lazy = TRUE) rebuilds them${reset}"
 [ $stale_left -eq 1 ] && stale="1 stale cache" || stale="$stale_left stale caches"

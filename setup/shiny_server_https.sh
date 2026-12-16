@@ -51,12 +51,14 @@ if ! [[ "$https_port" =~ ^[0-9]+$ ]] || [ "$https_port" -lt 1 ] || [ "$https_por
 fi
 
 # The machine with Shiny Server has no copy of lib/helpers.sh, as only this script is sent
-# there, so it has its own colors and question
+# there, so it has its own colors, banner and question
 if [ -t 1 ]; then
   red=$'\e[31m'; yellow=$'\e[33m'; green=$'\e[32m'; bold=$'\e[1m'; reset=$'\e[0m'
 else
   red=''; yellow=''; green=''; bold=''; reset=''
 fi
+# a title with a line of # above it, as banner in lib/helpers.sh
+banner() { printf '#%.0s' {1..80}; printf '\n%s\n' "$1"; }
 yes_no() {
   local answer
   read -r -p "$1 [y/N]: " answer
@@ -377,7 +379,8 @@ write_site() {
 sudo mkdir -p "$webroot/.well-known/acme-challenge"
 if [ $certificate -eq 0 ]; then
   write_site 0
-  echo "${bold}The certificate for $name, from Let's Encrypt${reset}"
+  echo
+  banner "${bold}The certificate for $name, from Let's Encrypt${reset}"
   # a file of its own, fetched through the name first, as Let's Encrypt will; a failed check
   # there counts towards its limits (5 an hour)
   token=check-$$-$RANDOM

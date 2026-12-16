@@ -339,8 +339,7 @@ $staleLeft = 0; $cleaned = 0; $failed = @(); $staleOf = @{}; $unread = @{}
 try {
   foreach ($dir in $dirs) {
     Write-Host ''
-    Write-Host ('#' * 80)
-    Write-Host (Get-Relative $dir) -ForegroundColor Cyan
+    Write-Banner (Get-Relative $dir) Cyan
     $output = Invoke-Analysis $dir $first @()
     if ($LASTEXITCODE -ne 0) {
       Write-Host '  could not be read:' -ForegroundColor Red
@@ -402,7 +401,7 @@ try {
 }
 
 Write-Host ''
-Write-Host ('#' * 80)
+Write-Banner 'Summary'
 if ($cleaned -eq 1) { $caches = '1 cache' } else { $caches = "$cleaned caches" }
 if ($staleLeft -eq 1) { $stale = '1 stale cache' } else { $stale = "$staleLeft stale caches" }
 if ($cleaned -gt 0) { Write-Host "Deleted $caches; their articles are touched, so pkgdown::build_site(lazy = TRUE) rebuilds them" -ForegroundColor Green }

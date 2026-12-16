@@ -54,10 +54,6 @@ function Write-Note([string]$name, [string]$note, [string]$color) {
   if ($color) { Write-Host $note -ForegroundColor $color } else { Write-Host $note }
 }
 
-function Write-Title([string]$title) {
-  Write-Host $title -ForegroundColor White
-}
-
 # git credential with its input from a file through cmd's <, which passes it on as it is:
 # Windows PowerShell can put a byte order mark in front of what it pipes to a program,
 # and git then does not understand the first line
@@ -144,7 +140,8 @@ function Get-NotOnGitHub([string]$dir) {
 if ($Check) { Write-Host '-Check: only the report, nothing is removed' }
 
 #####################################################################
-Write-Title "1. Your repositories in $(Get-Short $Folder)"
+Write-Host ''
+Write-Banner "1. Your repositories in $(Get-Short $Folder)" White
 $mine = @(); $others = @(); $links = @()
 foreach ($d in Get-ChildItem -LiteralPath $Folder -Directory) {
   if (-not (Test-Path -LiteralPath (Join-Path $d.FullName '.git'))) { continue }
@@ -252,7 +249,7 @@ if ($safe.Count -gt 0 -and (Test-Yes "Delete the $($safe.Count) repositories tha
 
 #####################################################################
 Write-Host ''
-Write-Title '2. SSH keys'
+Write-Banner '2. SSH keys' White
 $fingerprints = @()
 # GitHub lists the public keys of every account at github.com/USER.keys, so a key of this
 # computer is yours when it is in that list
@@ -299,7 +296,7 @@ if ($null -eq $github_keys) {
 
 #####################################################################
 Write-Host ''
-Write-Title '3. GitHub logins kept by git, GitHub Desktop and the GitHub CLI'
+Write-Banner '3. GitHub logins kept by git, GitHub Desktop and the GitHub CLI' White
 $helpers = @(git config --get-regexp '^credential\..*helper$' | ForEach-Object { ($_ -split '\s+', 2)[1] })
 if ($helpers.Count -eq 0) {
   Write-Host '  git keeps no passwords here (no credential helper)'
@@ -338,7 +335,7 @@ if (-not (Get-Command gh -ErrorAction SilentlyContinue)) {
 
 #####################################################################
 Write-Host ''
-Write-Title '4. Tokens and keys in settings and history files'
+Write-Banner '4. Tokens and keys in settings and history files' White
 # GitHub tokens, variables named like a token, key or password (GITHUB_PAT,
 # COINMARKETCAP_APIKEY, ...) and the passwords of .netrc; PATH and the like are not
 $names = '([A-Za-z0-9]+_)*(TOKEN|PAT|APIKEY|KEY|SECRET|PASSWORD)(_[A-Za-z0-9]+)*\s*='
@@ -410,7 +407,7 @@ if (-not $found) { Write-Host '  none found' }
 
 #####################################################################
 Write-Host ''
-Write-Title '5. Logins for deploying Shiny apps (rsconnect)'
+Write-Banner '5. Logins for deploying Shiny apps (rsconnect)' White
 # where R keeps the settings of packages (tools::R_user_dir), on Windows in AppData\Roaming
 $config = if ($env:R_USER_CONFIG_DIR) { $env:R_USER_CONFIG_DIR } else { Join-Path $env:APPDATA 'R\config' }
 $accounts = @(Get-ChildItem -Path (Join-Path $config 'R\rsconnect\accounts\*\*.dcf') -File -ErrorAction SilentlyContinue)
@@ -426,7 +423,7 @@ foreach ($dcf in $accounts) {
 
 #####################################################################
 Write-Host ''
-Write-Title 'What only you can do, on the websites'
+Write-Banner 'What only you can do, on the websites' White
 Write-Host "  - Delete this computer's key from your GitHub account: https://github.com/settings/keys"
 foreach ($fingerprint in $fingerprints) { Write-Host "      $fingerprint" }
 Write-Host '  - Sign out the other sessions: https://github.com/settings/sessions'

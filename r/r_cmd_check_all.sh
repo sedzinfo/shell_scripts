@@ -126,9 +126,8 @@ for name in "${names[@]}"; do
   rm -rf "$work"
   mkdir -p "$work"
   echo
-  separator
   version=$(awk -F': *' '$1 == "Version" { sub(/[ \t\r]+$/, "", $2); print $2; exit }' "$dir/DESCRIPTION")
-  echo "${bold}$name $version${reset}  ($(relative "$dir"))"
+  banner "${bold}$name $version${reset}  ($(relative "$dir"))"
   start=$SECONDS
 
   # the tarball CRAN would get: .Rbuildignore applied, vignettes built
@@ -160,8 +159,7 @@ for name in "${names[@]}"; do
 done
 
 echo
-separator
-echo "${bold}Summary${reset}"
+banner "${bold}Summary${reset}"
 printf '  %s\n' "${summary[@]}"
 echo
 if [ ${#with_errors[@]} -gt 0 ]; then
