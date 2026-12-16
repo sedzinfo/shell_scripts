@@ -106,10 +106,14 @@ pass=()
 [ $root_given -eq 1 ] && pass+=("$root")
 pass+=("${only[@]}")
 
-declare -A result=()
+# each step leaves in this file how many packages succeeded, failed and had nothing to do
+# (totals in lib/helpers.sh), for the table at the end
+export TOTALS_FILE="$out/totals"
+failed=0; declare -A numbers=()
 for step in "${steps[@]}"; do
   echo
   banner "${bold}Step: $step${reset}"
+  : > "$TOTALS_FILE"
   case "$step" in
     # with bash, so that a step runs also where git left out the executable bit of its script
     document)  bash "$here/r_document_all.sh" "${pass[@]}" --yes ;;
@@ -118,21 +122,24 @@ for step in "${steps[@]}"; do
     pdf)       bash "$here/r_pdf_all.sh" "${pass[@]}" --yes ;;
     manifests)
       if [ ${#only[@]} -gt 0 ] && [ ${#apps[@]} -eq 0 ]; then
-        echo "None of these packages is a Shiny app with a manifest.json"; result[$step]="none"; continue
-      fi
-      # written only: without --no-push it would commit and push each manifest
-      ROOT="$root" bash "$here/r_manifest_update_all.sh" "${apps[@]}" --yes --no-push ;;
+        echo "None of these packages is a Shiny app with a manifest.json"
+        echo
+        totals packages 0 0 ${#dirs[@]}
+      else
+        # written only: without --no-push it would commit and push each manifest
+        ROOT="$root" bash "$here/r_manifest_update_all.sh" "${apps[@]}" --yes --no-push
+      fi ;;
     install|tarball)
-      status=0
+      good=0; bad=0
       for dir in "${dirs[@]}"; do
         name=$(field "$dir" Package); label="$(relative "$dir")"
         log="$out/${step}_${label//\//_}.log"
         if [ "$step" = install ]; then
           printf '  %-32s ' "$label"
           if R CMD INSTALL "$dir" > "$log" 2>&1; then
-            echo "${green}installed $(field "$dir" Version)${reset}"
+            echo "${green}installed $(field "$dir" Version)${reset}"; good=$((good + 1))
           else
-            echo "${red}failed${reset}, the end of $log:"; tail -n 8 "$log" | sed 's/^/    /'; status=1
+            echo "${red}failed${reset}, the end of $log:"; tail -n 8 "$log" | sed 's/^/    /'; bad=$((bad + 1))
           fi
         else
           # at the top of the repository, as generate_package.R and the build-tarball
@@ -142,29 +149,23 @@ for step in "${steps[@]}"; do
           rm -f "$top/${name}"_*.tar.gz
           if (cd "$top" && R CMD build --resave-data "$dir") > "$log" 2>&1; then
             tarball=$(ls "$top/${name}"_*.tar.gz 2> /dev/null | head -n 1)
-            echo "${green}$(relative "$tarball")${reset} ($(du -h "$tarball" | cut -f1))"
+            echo "${green}$(relative "$tarball")${reset} ($(du -h "$tarball" | cut -f1))"; good=$((good + 1))
           else
-            echo "${red}failed${reset}, the end of $log:"; tail -n 8 "$log" | sed 's/^/    /'; status=1
+            echo "${red}failed${reset}, the end of $log:"; tail -n 8 "$log" | sed 's/^/    /'; bad=$((bad + 1))
           fi
         fi
       done
-      ( exit $status ) ;;
+      echo
+      totals packages "$good" "$bad" 0
+      [ "$bad" -eq 0 ] ;;
   esac
-  [ $? -eq 0 ] && result[$step]="ok" || result[$step]="failed"
+  [ $? -eq 0 ] || failed=1
+  numbers[$step]=$(cat "$TOTALS_FILE")
 done
 
 echo
 banner "${bold}Summary${reset}"
-failed=0
-for step in "${steps[@]}"; do
-  case "${result[$step]}" in
-    ok)     printf '  %-10s %s\n' "$step" "${green}ok${reset}" ;;
-    none)   printf '  %-10s %s\n' "$step" "nothing to do" ;;
-    *)      printf '  %-10s %s\n' "$step" "${red}failed${reset} (see its report above)"; failed=1 ;;
-  esac
-done
 # the repositories with changes to commit (the tarball and the PDF may be ignored by git)
-echo
 declare -A seen=()
 for dir in "${dirs[@]}"; do
   top=$(top_of "$dir"); [ -n "${seen[$top]}" ] && continue; seen[$top]=1
@@ -172,4 +173,17 @@ for dir in "${dirs[@]}"; do
   [ "$changed" -gt 0 ] && echo "  ${yellow}$(relative "$top")${reset}: $changed changed file(s) to commit"
 done
 echo "Logs of install and tarball in $out"
+echo
+# the table of totals, with a line for each step
+printf '  %sstep        packages   succeeded   failed   nothing done%s\n' "$grey" "$reset"
+for step in "${steps[@]}"; do
+  read -r good bad nothing <<< "${numbers[$step]}"
+  if [ -n "$nothing" ]; then
+    printf '  %-9s   %8d   %s   %s   %12d\n' "$step" $((good + bad + nothing)) \
+      "$(number "$good" 9 "$green")" "$(number "$bad" 6 "$red")" "$nothing"
+  else
+    # it ended before it came to the packages, as pkgdown does when none has a _pkgdown.yml
+    printf '  %-9s   %s\n' "$step" "${red}failed${reset} (see its report above)"
+  fi
+done
 exit $failed

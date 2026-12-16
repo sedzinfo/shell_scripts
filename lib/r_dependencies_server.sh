@@ -23,13 +23,24 @@ done
 packages=$1
 
 if [ -t 1 ]; then
-  red=$'\e[31m'; yellow=$'\e[33m'; green=$'\e[32m'; bold=$'\e[1m'; reset=$'\e[0m'
+  red=$'\e[31m'; yellow=$'\e[33m'; green=$'\e[32m'; grey=$'\e[90m'; bold=$'\e[1m'; reset=$'\e[0m'
 else
-  red=''; yellow=''; green=''; bold=''; reset=''
+  red=''; yellow=''; green=''; grey=''; bold=''; reset=''
 fi
 # a title with a line of # above it, as banner in lib/helpers.sh, which that machine has no
 # copy of
 banner() { printf '#%.0s' {1..80}; printf '\n%s\n' "$1"; }
+# the table at the end, as number and totals in lib/helpers.sh
+number() {
+  if [ "$1" -gt 0 ]; then printf '%s%*d%s' "$3" "$2" "$1" "$reset"; else printf '%*d' "$2" "$1"; fi
+}
+totals() {  # packages, succeeded, failed, nothing done, [would install]
+  local second=${5:-succeeded} last='nothing done'
+  [ -n "${5:-}" ] && last='nothing to do'
+  printf '  %s%s   %s   failed   %s%s\n' "$grey" "$1" "$second" "$last" "$reset"
+  printf '  %*d   %s   %s   %*d\n' ${#1} $(($2 + $3 + $4)) \
+    "$(number "$2" ${#second} "$green")" "$(number "$3" 6 "$red")" ${#last} "$4"
+}
 yes_no() {
   local answer
   read -r -p "$1 [y/N]: " answer
@@ -157,8 +168,15 @@ while read -r kind name; do
   missing_apt+=("$name")
 done < "$tmp/plan"
 
+# for the table at the end: the packages that are there already, for which nothing is done
+present=$(($(tr ',' '\n' <<< "$packages" | grep -c .) - ${#missing_r[@]}))
+would=""; [ $check -eq 1 ] && would="would install"
 if [ ${#missing_r[@]} -eq 0 ]; then
-  echo "${green}Nothing to install: every R package is in the library of all users${reset}"; exit 0
+  echo "${green}Nothing to install: every R package is in the library of all users${reset}"
+  echo
+  banner "${bold}Summary${reset}"
+  totals packages 0 0 $present "$would"
+  exit 0
 fi
 echo "R packages to install into $lib (${#missing_r[@]}):"
 printf '  %s\n' "${missing_r[@]}" | column -c 88
@@ -176,7 +194,11 @@ else
 fi
 
 if [ $check -eq 1 ]; then
-  echo "Nothing was installed (--check)"; exit 0
+  echo "Nothing was installed (--check)"
+  echo
+  banner "${bold}Summary${reset}"
+  totals packages ${#missing_r[@]} 0 $present "$would"
+  exit 0
 fi
 if [ $yes -eq 0 ]; then
   if [ ! -t 0 ]; then
@@ -193,7 +215,7 @@ while kill -0 $$ 2> /dev/null; do sudo -n -v; sleep 60; done > /dev/null 2>&1 &
 keep_sudo=$!
 trap 'kill $keep_sudo 2> /dev/null; rm -rf "$tmp"' EXIT
 
-status=0
+status=0; apt_failed=0
 if [ ${#missing_apt[@]} -gt 0 ] && ! grep -q '^UNKNOWN ' "$tmp/plan"; then
   echo
   banner "${bold}apt install ${missing_apt[*]}${reset}"
@@ -208,14 +230,14 @@ if [ ${#missing_apt[@]} -gt 0 ] && ! grep -q '^UNKNOWN ' "$tmp/plan"; then
       sudo $command
     done
   else
-    echo "${red}apt install failed; the R packages that need these will fail too${reset}"; status=1
+    echo "${red}apt install failed; the R packages that need these will fail too${reset}"; status=1; apt_failed=1
   fi
 fi
 
 echo
 banner "${bold}R packages, into $lib${reset}"
 # for all users; the user agent tells Posit's package manager which ready-built packages fit
-# this R. A package that fails does not stop the others
+# this R. A package that fails does not stop the others; those that did are in $tmp/failed
 if ! printf '%s\n' "${missing_r[@]}" | sudo env -u R_LIBS R_LIBS_USER=/nonexistent Rscript --no-init-file -e "
   options(repos = c(CRAN = '$repos'), HTTPUserAgent = sprintf('R/%s R (%s)', getRversion(),
     paste(getRversion(), R.version[['platform']], R.version[['arch']], R.version[['os']])))
@@ -224,13 +246,21 @@ if ! printf '%s\n' "${missing_r[@]}" | sudo env -u R_LIBS R_LIBS_USER=/nonexiste
   dir.create(lib, recursive = TRUE, showWarnings = FALSE)
   install.packages(packages, lib = lib, Ncpus = max(1L, parallel::detectCores() - 1L))
   missing <- packages[!nzchar(vapply(packages, function(p) system.file(package = p), ''))]
+  writeLines(missing, '$tmp/failed')
   if (length(missing)) {
     message('Not installed: ', paste(missing, collapse = ', '), ' (the messages above say why)')
     quit(status = 1)
   }"; then
   status=1
 fi
-if [ $status -eq 0 ]; then
-  echo "${green}Installed: ${#missing_r[@]} R packages for all users${reset}"
-fi
+# all of them, when R ended before it could tell
+failed=("${missing_r[@]}")
+[ -f "$tmp/failed" ] && mapfile -t failed < "$tmp/failed"
+
+echo
+banner "${bold}Summary${reset}"
+[ ${#failed[@]} -gt 0 ] && echo "${red}Not installed: ${failed[*]}${reset}"
+[ $apt_failed -eq 1 ] && echo "${red}System packages could not be installed${reset}"
+[ $status -ne 0 ] && echo
+totals packages $((${#missing_r[@]} - ${#failed[@]})) ${#failed[@]} $present
 exit $status

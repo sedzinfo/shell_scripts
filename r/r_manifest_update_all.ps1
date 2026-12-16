@@ -176,25 +176,26 @@ foreach ($name in $Apps) {
 
 Write-Host ''
 Write-Banner 'Summary'
-Write-Host "Updated: $($updated.Count)"
-$updated | ForEach-Object { Write-Host "  $_" }
-Write-Host "Unchanged: $($unchanged.Count)"
+if ($updated.Count -gt 0) { Write-Host 'Updated:'; $updated | ForEach-Object { Write-Host "  $_" }; Write-Host '' }
 if ($not_deployed.Count -gt 0) {
   Write-Host 'Apps without a manifest.json, not touched (to make one: r_manifest_update_all.ps1 NAME):'
   $not_deployed | ForEach-Object { Write-Host "  $_" }
+  Write-Host ''
 }
 if ($NoPush -and $updated.Count -gt 0) {
   Write-Host 'Commit and push each updated manifest.json for Posit Connect to use it.'
+  Write-Host ''
 } elseif ($not_pushed.Count -gt 0) {
   Write-Host 'Updated but not pushed (the reason is above), to commit and push yourself:'
   $not_pushed | ForEach-Object { Write-Host "  $_" }
+  Write-Host ''
 }
-if ($failed.Count -gt 0) {
-  Write-Host "Failed ($($failed.Count)):"
-  $failed | ForEach-Object { Write-Host "  $_" }
-  exit 1
-}
-if ($not_pushed.Count -gt 0) { exit 1 }
+if ($failed.Count -gt 0) { Write-Host 'Failed:'; $failed | ForEach-Object { Write-Host "  $_" }; Write-Host '' }
+# an app failed, too, when its manifest could not be pushed; nothing was done for the ones whose
+# manifest did not change or that have none
+$bad = $failed.Count + $not_pushed.Count
+Write-Totals 'apps' ($updated.Count - $not_pushed.Count) $bad ($unchanged.Count + $not_deployed.Count)
+if ($bad -gt 0) { exit 1 }
 # without it the exit code would be that of the last git command (git diff --quiet: 1 when
 # a manifest changed), which a script that runs this one, such as r_prepare_all.ps1, reads
 exit 0

@@ -119,9 +119,12 @@ echo "Pushing what is not on GitHub yet in $root, after checking the R packages 
 [ $strict -eq 1 ] && echo "Strict: notes also stop a push"
 [ $dry_run -eq 1 ] && echo "Dry run: nothing is pushed"
 
+# for the table at the end: pushed counts, in a dry run, the ones that it would push, and nothing
+# the ones with nothing to push or nowhere to push to
+not_pushed=(); summary=(); pushed=0; nothing=0
 # first, after a fetch, the repositories with commits to push, each with its last
 # commit, which is what is checked and pushed, and the branch on GitHub it goes to
-not_pushed=(); summary=(); nothing=0; found=()
+found=()
 dirs=(); repos=(); branches=(); shas=(); upstreams=(); remotes=(); merges=(); aheads=(); uncommitted=()
 shopt -s dotglob
 # * and not */: the / would put sedzinfo after sedzinfo.github.io in the C locale
@@ -139,7 +142,7 @@ for dir in "$root"/*; do
   if [ -z "$remote" ] || [ "$remote" = . ] || [ -z "$merge" ]; then
     # without an upstream branch there is nowhere to push to
     [ -z "$branch" ] && reason="detached HEAD" || reason="no upstream branch (git push -u origin $branch the first time)"
-    summary+=("$(line "$repo" "$branch" "" "" "skipped: $reason")")
+    summary+=("$(line "$repo" "$branch" "" "" "skipped: $reason")"); nothing=$((nothing + 1))
     continue
   fi
   if ! git -C "$dir" fetch -q 2> /dev/null; then
@@ -151,7 +154,7 @@ for dir in "$root"/*; do
   sha=$(git -C "$dir" rev-parse -q --verify HEAD)
   if [ -z "$upstream" ] || [ -z "$sha" ]; then
     [ -z "$sha" ] && reason="no commits yet" || reason="its branch is not on GitHub (deleted there?)"
-    summary+=("$(line "$repo" "$branch" "" "" "skipped: $reason")")
+    summary+=("$(line "$repo" "$branch" "" "" "skipped: $reason")"); nothing=$((nothing + 1))
     continue
   fi
   ahead=$(git -C "$dir" rev-list --count "$upstream..$sha")
@@ -289,10 +292,10 @@ for i in "${!dirs[@]}"; do
   fi
 
   if [ $dry_run -eq 1 ]; then
-    result="would push$checked"
+    result="would push$checked"; pushed=$((pushed + 1))
     echo "  ${green}$result${reset}"
   elif git -C "$dir" push -q "${remotes[$i]}" "$sha:${merges[$i]}" > "$out/$repo.push.log" 2>&1; then
-    result="pushed$checked"
+    result="pushed$checked"; pushed=$((pushed + 1))
     echo "  ${green}$result${reset}"
   else
     result="push failed (see $out/$repo.push.log)"
@@ -308,9 +311,9 @@ banner "${bold}Summary${reset}"
 if [ ${#summary[@]} -gt 0 ]; then
   printf '  %s%-32s %-12s %7s %7s %s%s\n' "$grey" repository branch commits time result "$reset"
   printf '  %s\n' "${summary[@]}"
+  [ ${#not_pushed[@]} -gt 0 ] && echo "${red}Not pushed: ${not_pushed[*]}${reset}"
+  echo
 fi
-[ "$nothing" -gt 0 ] && echo "  Nothing to push in $(count "$nothing" repository)"
-if [ ${#not_pushed[@]} -gt 0 ]; then
-  echo "${red}Not pushed: ${not_pushed[*]}${reset}"
-fi
+would=""; [ $dry_run -eq 1 ] && would="would push"
+totals repositories "$pushed" ${#not_pushed[@]} "$nothing" "$would"
 [ ${#not_pushed[@]} -eq 0 ]

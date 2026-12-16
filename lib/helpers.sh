@@ -30,6 +30,26 @@ count() {
   else echo "$1 ${2}s"; fi
 }
 
+# a number in a table, right-aligned in $2 characters, and in the color $3 unless it is 0
+number() {
+  if [ "$1" -gt 0 ]; then printf '%s%*d%s' "$3" "$2" "$1" "$reset"; else printf '%*d' "$2" "$1"; fi
+}
+
+# the table at the end of a script that works through several things, such as repositories:
+# how many there were, how many succeeded, how many failed (they make the exit code 1), and
+# for how many nothing was done, as there was nothing to do. A dry run gives a fifth argument,
+# such as "would push": the title for the ones it would have done something to.
+# r_prepare_all.sh sets TOTALS_FILE, to read the numbers of the scripts it runs
+totals() {  # repositories, succeeded, failed, nothing done, [would push]
+  local second=${5:-succeeded} last='nothing done'
+  [ -n "${5:-}" ] && last='nothing to do'
+  printf '  %s%s   %s   failed   %s%s\n' "$grey" "$1" "$second" "$last" "$reset"
+  # each number ends where its title ends
+  printf '  %*d   %s   %s   %*d\n' ${#1} $(($2 + $3 + $4)) \
+    "$(number "$2" ${#second} "$green")" "$(number "$3" 6 "$red")" ${#last} "$4"
+  if [ -n "${TOTALS_FILE:-}" ]; then echo "$2 $3 $4" > "$TOTALS_FILE"; fi
+}
+
 # asks a question; anything but y or yes is no
 yes_no() {
   local answer

@@ -215,8 +215,13 @@ done 3< "$file"
 
 echo
 banner "${bold}Summary${reset}"
-[ $already -gt 0 ] && echo "${green}Already without a password: $already${reset}"
-[ $set_up -gt 0 ] && echo "${green}Without a password now: $set_up${reset}"
 [ ${#asks[@]} -gt 0 ] && echo "${yellow}Still ask for a password: ${asks[*]}${reset}"
 [ ${#unreachable[@]} -gt 0 ] && echo "${red}Could not reach: ${unreachable[*]}${reset}"
+[ $((${#asks[@]} + ${#unreachable[@]})) -gt 0 ] && echo
+# nothing was done for the machines that already logged in without a password
+if [ $check -eq 1 ]; then
+  totals machines ${#asks[@]} ${#unreachable[@]} "$already" "would set up"
+else
+  totals machines "$set_up" $((${#asks[@]} + ${#unreachable[@]})) "$already"
+fi
 [ ${#asks[@]} -eq 0 ] && [ ${#unreachable[@]} -eq 0 ]

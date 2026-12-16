@@ -220,8 +220,13 @@ if [ ${#missing[@]} -gt 0 ]; then
 fi
 echo "Each app is at ${url}<app>/${public:+ and ${public}<app>/}"
 
+would=""; [ $check -eq 1 ] && would="would copy"
 if [ ${#to_copy[@]} -eq 0 ] && [ ${#missing[@]} -eq 0 ]; then
-  echo "${green}Nothing to copy: the apps there are the same as here${reset}"; exit 0
+  echo "${green}Nothing to copy: the apps there are the same as here${reset}"
+  echo
+  banner "${bold}Summary${reset}"
+  totals apps 0 0 ${#apps[@]} "$would"
+  exit 0
 fi
 
 tmp=$(mktemp -d)
@@ -241,7 +246,11 @@ fi
 
 if [ $check -eq 1 ]; then
   [ ${#to_copy[@]} -gt 0 ] && echo "It would copy ${#to_copy[@]} app(s), $size packed"
-  echo "Nothing was copied (--check)"; exit 0
+  echo "Nothing was copied (--check)"
+  echo
+  banner "${bold}Summary${reset}"
+  totals apps ${#to_copy[@]} 0 $((${#apps[@]} - ${#to_copy[@]})) "$would"
+  exit 0
 fi
 install=0
 if [ $yes -eq 0 ]; then
@@ -271,7 +280,8 @@ if [ "$bundle" != - ]; then
   fi
 fi
 
-# in place there, with a terminal there when there is one here, so that sudo can ask there
+# in place there, with a terminal there when there is one here, so that sudo can ask there. The
+# part there ends with the summary
 pairs=()
 for app in "${to_copy[@]}"; do pairs+=("$app=${hash[$app]}"); done
 missing_list=-
@@ -283,5 +293,5 @@ code=$?
 if [ $code -eq 255 ]; then
   echo "${red}ssh could not log in to ${machine_words[*]}, or lost the connection${reset}"; exit 1
 fi
-[ $code -eq 0 ] && echo "${green}Done: ${url}<app>/${reset}"
+[ $code -eq 0 ] && { echo; echo "${green}Done: ${url}<app>/${reset}"; }
 exit $code

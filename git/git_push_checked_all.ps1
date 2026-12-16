@@ -191,9 +191,12 @@ Write-Host "Pushing what is not on GitHub yet in $Root, after checking the R pac
 if ($Strict) { Write-Host 'Strict: notes also stop a push' }
 if ($DryRun) { Write-Host 'Dry run: nothing is pushed' }
 
+# for the table at the end: $pushed counts, in a dry run, the ones that it would push, and
+# $nothing the ones with nothing to push or nowhere to push to
+$not_pushed = @(); $summary = @(); $pushed = 0; $nothing = 0
 # first, after a fetch, the repositories with commits to push, each with its last commit,
 # which is what is checked and pushed, and the branch on GitHub it goes to
-$not_pushed = @(); $summary = @(); $nothing = 0; $found = @(); $todo = @()
+$found = @(); $todo = @()
 foreach ($folder in Get-ChildItem -LiteralPath $Root -Directory | Sort-Object Name) {
   $dir = $folder.FullName
   if (-not (Test-Path -LiteralPath (Join-Path $dir '.git'))) { continue }
@@ -211,7 +214,7 @@ foreach ($folder in Get-ChildItem -LiteralPath $Root -Directory | Sort-Object Na
   if (-not $remote -or $remote -eq '.' -or -not $merge) {
     # without an upstream branch there is nowhere to push to
     $reason = if (-not $branch) { 'detached HEAD' } else { "no upstream branch (git push -u origin $branch the first time)" }
-    $summary += Format-Line $repo $branch '' '' "skipped: $reason"
+    $summary += Format-Line $repo $branch '' '' "skipped: $reason"; $nothing++
     continue
   }
   git -C $dir fetch -q 2> $null
@@ -224,7 +227,7 @@ foreach ($folder in Get-ChildItem -LiteralPath $Root -Directory | Sort-Object Na
   $sha = git -C $dir rev-parse -q --verify HEAD 2> $null
   if (-not $upstream -or -not $sha) {
     $reason = if (-not $sha) { 'no commits yet' } else { 'its branch is not on GitHub (deleted there?)' }
-    $summary += Format-Line $repo $branch '' '' "skipped: $reason"
+    $summary += Format-Line $repo $branch '' '' "skipped: $reason"; $nothing++
     continue
   }
   $ahead = [int](git -C $dir rev-list --count "$upstream..$sha")
@@ -346,14 +349,14 @@ try {
 
     $push_log = Join-Path $out "$repo.push.log"
     if ($DryRun) {
-      $result = "would push$checked"
+      $result = "would push$checked"; $pushed++
       Write-Host "  $result" -ForegroundColor Green
     } else {
       $output = git -C $dir push -q $item.Remote "${sha}:$($item.Merge)" 2>&1 | ForEach-Object { if ($_ -is [System.Management.Automation.ErrorRecord]) { $_.Exception.Message } else { "$_" } }
       $status = $LASTEXITCODE
       [IO.File]::WriteAllText($push_log, (@($output) -join [Environment]::NewLine) + [Environment]::NewLine)
       if ($status -eq 0) {
-        $result = "pushed$checked"
+        $result = "pushed$checked"; $pushed++
         Write-Host "  $result" -ForegroundColor Green
       } else {
         $result = "push failed (see $push_log)"
@@ -373,10 +376,10 @@ Write-Banner 'Summary'
 if ($summary.Count -gt 0) {
   Write-Host ('  {0,-32} {1,-12} {2,7} {3,7} {4}' -f 'repository', 'branch', 'commits', 'time', 'result') -ForegroundColor DarkGray
   $summary | ForEach-Object { Write-Host "  $_" }
+  if ($not_pushed.Count -gt 0) { Write-Host "Not pushed: $($not_pushed -join ' ')" -ForegroundColor Red }
+  Write-Host ''
 }
-if ($nothing -gt 0) { Write-Host "  Nothing to push in $(Format-Count $nothing 'repository')" }
-if ($not_pushed.Count -gt 0) {
-  Write-Host "Not pushed: $($not_pushed -join ' ')" -ForegroundColor Red
-  exit 1
-}
+$would = if ($DryRun) { 'would push' } else { '' }
+Write-Totals 'repositories' $pushed $not_pushed.Count $nothing $would
+if ($not_pushed.Count -gt 0) { exit 1 }
 exit 0

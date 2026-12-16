@@ -194,16 +194,21 @@ Write-Host ''
 if ($failed.Count -gt 0) {
   Write-Host "Failed in $($failed.Count):" -ForegroundColor Red
   $failed | ForEach-Object { Write-Host "  $_" }
+  Write-Host ''
 }
 if ($example_errors.Count -gt 0) {
   Write-Host 'Examples with errors (the help page shows the error):' -ForegroundColor Yellow
   $example_errors | ForEach-Object { Write-Host "  $_" }
+  Write-Host ''
 }
 if ($to_commit.Count -gt 0) {
   Write-Host "Changed sites, to commit and push for GitHub Pages: $(($to_commit | Sort-Object -Unique) -join ' ')"
   if ($NoExamples) {
     Write-Host '  built with -NoExamples, so their help pages show no examples: build again without it before committing' -ForegroundColor Yellow
   }
+  Write-Host ''
 }
+# nothing was done for the ones without a _pkgdown.yml
+Write-Totals 'packages' ($dirs.Count - $failed.Count) $failed.Count $no_config.Count
 if ($failed.Count -gt 0) { exit 1 }
 exit 0

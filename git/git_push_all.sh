@@ -68,7 +68,9 @@ fetch_all "${to_fetch[@]}"
 # a row of the summary: repository, branch, number of commits, and what happened
 line() { printf '%-32s %-12s %7s %s' "$1" "$2" "$3" "$4"; }
 
-not_pushed=(); summary=(); nothing=0
+# for the table at the end: pushed counts, in a dry run, the ones that it would push, and nothing
+# the ones with nothing to push or nowhere to push to
+not_pushed=(); summary=(); pushed=0; nothing=0
 dirs=(); repos=(); branches=(); shas=(); upstreams=(); remotes=(); merges=(); aheads=(); uncommitted=()
 for dir in "${folders[@]}"; do
   repo=$(basename "$dir")
@@ -80,7 +82,7 @@ for dir in "${folders[@]}"; do
   if [ -z "$remote" ] || [ "$remote" = . ] || [ -z "$merge" ]; then
     # without an upstream branch there is nowhere to push to
     [ -z "$branch" ] && reason="detached HEAD" || reason="no upstream branch (git push -u origin $branch the first time)"
-    summary+=("$(line "$repo" "$branch" "" "skipped: $reason")")
+    summary+=("$(line "$repo" "$branch" "" "skipped: $reason")"); nothing=$((nothing + 1))
     continue
   fi
   fetch_result "$dir"
@@ -93,7 +95,7 @@ for dir in "${folders[@]}"; do
   sha=$(git -C "$dir" rev-parse -q --verify HEAD)
   if [ -z "$upstream" ] || [ -z "$sha" ]; then
     [ -z "$sha" ] && reason="no commits yet" || reason="its branch is not on GitHub (deleted there?)"
-    summary+=("$(line "$repo" "$branch" "" "skipped: $reason")")
+    summary+=("$(line "$repo" "$branch" "" "skipped: $reason")"); nothing=$((nothing + 1))
     continue
   fi
   ahead=$(git -C "$dir" rev-list --count "$upstream..$sha")
@@ -145,11 +147,12 @@ for i in "${!dirs[@]}"; do
   target="${remotes[$i]}/${merges[$i]#refs/heads/}"
   if [ $dry_run -eq 1 ]; then
     summary+=("$(line "$repo" "${branches[$i]}" "${aheads[$i]}" "would push to $target")")
-    continue
+    pushed=$((pushed + 1)); continue
   fi
   # the commit that was listed, to the branch on GitHub; git prints why when it fails
   if output=$(git -C "$dir" push -q "${remotes[$i]}" "$sha:${merges[$i]}" 2>&1); then
     summary+=("$(line "$repo" "${branches[$i]}" "${aheads[$i]}" "${green}pushed${reset} to $target")")
+    pushed=$((pushed + 1))
   else
     not_pushed+=("$repo")
     # why, without git's lines that say only that it failed (To ..., hints)
@@ -163,10 +166,10 @@ banner "${bold}Summary${reset}"
 if [ ${#summary[@]} -gt 0 ]; then
   printf '  %s%-32s %-12s %7s %s%s\n' "$grey" repository branch commits result "$reset"
   printf '  %s\n' "${summary[@]}"
+  [ $dry_run -eq 1 ] && echo "Dry run: nothing was pushed"
+  [ ${#not_pushed[@]} -gt 0 ] && echo "${red}Not pushed: ${not_pushed[*]}${reset}"
+  echo
 fi
-[ "$nothing" -gt 0 ] && echo "  Nothing to push in $(count "$nothing" repository)"
-[ $dry_run -eq 1 ] && echo "Dry run: nothing was pushed"
-if [ ${#not_pushed[@]} -gt 0 ]; then
-  echo "${red}Not pushed: ${not_pushed[*]}${reset}"
-fi
+would=""; [ $dry_run -eq 1 ] && would="would push"
+totals repositories "$pushed" ${#not_pushed[@]} "$nothing" "$would"
 [ ${#not_pushed[@]} -eq 0 ]

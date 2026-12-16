@@ -118,7 +118,7 @@ for dir in "${mine[@]}"; do
 done
 wait
 
-safe=(); kept=0
+safe=(); kept=()
 for dir in "${mine[@]}"; do
   name=$(basename "$dir")
   if [ -e "$unreachable/$name" ]; then
@@ -127,7 +127,7 @@ for dir in "${mine[@]}"; do
     reasons=$(not_on_github "$dir" | paste -sd ',' - | sed 's/,/, /g')
   fi
   if [ -n "$reasons" ]; then
-    kept=$((kept + 1))
+    kept+=("$name")
     printf '  %-30s %s\n' "$name" "${red}${reasons}${reset}"
     continue
   fi
@@ -144,11 +144,11 @@ for dir in "${mine[@]}"; do
     printf '  %-30s %s\n' "" "${yellow}not in git, deleted with it: ${ignored[*]:0:10}${more}${reset}"
   fi
 done
-local_only=0
+local_only=()
 for dir in "${others[@]}"; do
   url=$(git -C "$dir" config --get remote.origin.url)
   if [ -z "$url" ]; then
-    local_only=$((local_only + 1))
+    local_only+=("$(basename "$dir")")
     printf '  %-30s %s\n' "$(basename "$dir")" "${red}only on this computer (no remote), left alone${reset}"
   else
     # git@github.com:owner/name.git or https://github.com/owner/name.git -> github.com/owner
@@ -160,8 +160,8 @@ for dir in "${links[@]}"; do
   printf '  %-30s %s\n' "$(basename "$dir")" "${yellow}a link to $(short "$(readlink -f "$dir")"), left alone${reset}"
 done
 
-if [ $kept -gt 0 ]; then
-  echo "  ${red}$kept not completely on GitHub: commit, push or drop the stash, then run this again. They are not deleted.${reset}"
+if [ ${#kept[@]} -gt 0 ]; then
+  echo "  ${red}${#kept[@]} not completely on GitHub: commit, push or drop the stash, then run this again. They are not deleted.${reset}"
 fi
 unreached=$(ls -A "$unreachable" | wc -l)
 if [ "$unreached" -gt 0 ] && [ "$unreached" -eq ${#mine[@]} ]; then
@@ -170,13 +170,17 @@ if [ "$unreached" -gt 0 ] && [ "$unreached" -eq ${#mine[@]} ]; then
 elif [ "$unreached" -gt 0 ]; then
   echo "  A repository GitHub does not answer for may have been renamed or deleted there."
 fi
+deleted=0; undeleted=()
 if [ ${#safe[@]} -gt 0 ] && yes_no "Delete the ${#safe[@]} repositories that are completely on GitHub from this computer?"; then
   for dir in "${safe[@]}"; do
+    name=$(basename "$dir")
     # anything new since the check above keeps the repository
     if [ -n "$(not_on_github "$dir")" ]; then
-      echo "  $(basename "$dir"): changed since the check, kept"
+      echo "  $name: changed since the check, kept"; kept+=("$name")
     elif rm -rf -- "$dir"; then
-      echo "  $(basename "$dir"): deleted"
+      echo "  $name: deleted"; deleted=$((deleted + 1))
+    else
+      echo "  ${red}$name: not completely deleted${reset}"; undeleted+=("$name")
     fi
   done
 fi
@@ -300,5 +304,17 @@ if [ ${#accounts[@]} -gt 0 ]; then
 fi
 echo "  - Sign out of GitHub and your other accounts in the browsers, and delete saved passwords"
 echo "  - Your own files outside $(short "$root"), such as in Desktop, Documents and Downloads"
-[ $kept -gt 0 ] || [ $local_only -gt 0 ] && exit 1
-exit 0
+
+#####################################################################
+echo
+banner "${bold}Summary${reset}"
+[ ${#kept[@]} -gt 0 ] && echo "${red}Not completely on GitHub: ${kept[*]}${reset}"
+[ ${#local_only[@]} -gt 0 ] && echo "${red}Only on this computer: ${local_only[*]}${reset}"
+[ ${#undeleted[@]} -gt 0 ] && echo "${red}Not completely deleted: ${undeleted[*]}${reset}"
+failed=$((${#kept[@]} + ${#local_only[@]} + ${#undeleted[@]}))
+[ $failed -gt 0 ] && echo
+# nothing was done for the ones that are not yours, the links, and the ones you did not delete
+would=""
+[ $check -eq 1 ] && { would="would delete"; deleted=${#safe[@]}; }
+totals repositories "$deleted" "$failed" $((${#mine[@]} + ${#others[@]} + ${#links[@]} - deleted - failed)) "$would"
+[ $failed -eq 0 ]

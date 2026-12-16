@@ -192,4 +192,6 @@ banner "${bold}Summary${reset}"
 [ ${#asks[@]} -gt 0 ] && echo "${yellow}Ask for a password, skipped: ${asks[*]}${reset}"
 [ ${#unreachable[@]} -gt 0 ] && echo "${red}Could not reach: ${unreachable[*]}${reset}"
 echo "What each machine printed: $logs"
+echo
+totals machines ${#ok[@]} $((${#failed[@]} + ${#asks[@]} + ${#unreachable[@]})) 0
 [ ${#failed[@]} -eq 0 ] && [ ${#unreachable[@]} -eq 0 ] && [ ${#asks[@]} -eq 0 ]

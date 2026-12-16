@@ -98,11 +98,8 @@ done
 
 echo
 banner "${bold}Summary${reset}"
-echo "Pulled: ${#pulled[@]}"
-[ ${#pulled[@]} -gt 0 ] && printf '  %s\n' "${pulled[@]}"
-echo "Already up to date: $current"
-if [ ${#failed[@]} -gt 0 ]; then
-  echo "Not pulled (${#failed[@]}):"
-  printf '  %s\n' "${failed[@]}"
-  exit 1
-fi
+[ ${#pulled[@]} -gt 0 ] && { echo "Pulled:"; printf '  %s\n' "${pulled[@]}"; echo; }
+[ ${#failed[@]} -gt 0 ] && { echo "Not pulled:"; printf '  %s\n' "${failed[@]}"; echo; }
+# nothing was done for the ones that were already up to date
+totals repositories ${#pulled[@]} ${#failed[@]} "$current"
+[ ${#failed[@]} -eq 0 ]

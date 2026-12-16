@@ -15,13 +15,21 @@
 # The exit code is 1 if something failed.
 
 if [ -t 1 ]; then
-  red=$'\e[31m'; yellow=$'\e[33m'; green=$'\e[32m'; bold=$'\e[1m'; reset=$'\e[0m'
+  red=$'\e[31m'; yellow=$'\e[33m'; green=$'\e[32m'; grey=$'\e[90m'; bold=$'\e[1m'; reset=$'\e[0m'
 else
-  red=''; yellow=''; green=''; bold=''; reset=''
+  red=''; yellow=''; green=''; grey=''; bold=''; reset=''
 fi
 # a title with a line of # above it, as banner in lib/helpers.sh, which that machine has no
 # copy of
 banner() { printf '#%.0s' {1..80}; printf '\n%s\n' "$1"; }
+# the table at the end, as number and totals in lib/helpers.sh
+number() {
+  if [ "$1" -gt 0 ]; then printf '%s%*d%s' "$3" "$2" "$1" "$reset"; else printf '%*d' "$2" "$1"; fi
+}
+totals() {  # apps, succeeded, failed, nothing done
+  printf '  %s%s   succeeded   failed   nothing done%s\n' "$grey" "$1" "$reset"
+  printf '  %*d   %s   %s   %12d\n' ${#1} $(($2 + $3 + $4)) "$(number "$2" 9 "$green")" "$(number "$3" 6 "$red")" "$4"
+}
 
 step=$1
 shift
@@ -96,6 +104,8 @@ bundle=$1; install=$2; packages=$3; test=$4; apps=$5
 shift 5
 status=0
 failed() { echo "${red}$1${reset}"; status=1; }
+# the apps put in place, and those that were not or that do not start
+copied=(); bad=()
 
 # sudo where you cannot write in the folder of the apps (/srv/shiny-server belongs to root)
 run=()
@@ -126,18 +136,19 @@ if [ "$bundle" != - ]; then
     printf '%s\n' "${pair#*=}" | "${run[@]}" tee "$staging/$app/.deploy_hash" > /dev/null
     "${run[@]}" touch "$staging/$app/restart.txt"
     if [ -e "$site/$app" ] && ! "${run[@]}" mv "$site/$app" "$staging/$app.old"; then
-      failed "  $app: the old folder could not be moved away, so it stays"; continue
+      failed "  $app: the old folder could not be moved away, so it stays"; bad+=("$app"); continue
     fi
     if "${run[@]}" mv "$staging/$app" "$site/$app"; then
-      echo "  copied   $app"
+      echo "  copied   $app"; copied+=("$app")
     else
-      failed "  $app: could not be put in $site"
+      failed "  $app: could not be put in $site"; bad+=("$app")
       # the old one back
       [ -e "$staging/$app.old" ] && "${run[@]}" mv "$staging/$app.old" "$site/$app"
     fi
   done
 fi
 
+packages_failed=0
 if [ "$install" = 1 ] && [ "$packages" != - ]; then
   echo
   banner "${bold}R packages $(words "$packages" | tr '\n' ' ')for all users${reset}"
@@ -160,15 +171,13 @@ if [ "$install" = 1 ] && [ "$packages" != - ]; then
     install.packages(packages, lib = lib)
     missing <- packages[!nzchar(vapply(packages, function(p) system.file(package = p, lib.loc = lib), ''))]
     if (length(missing)) stop('not installed: ', paste(missing, collapse = ', '))"; then
-    failed "Installing the R packages failed; the messages above say why"
+    failed "Installing the R packages failed; the messages above say why"; packages_failed=1
   fi
 fi
 
-if [ "$test" = 1 ] && [ "$apps" != - ]; then
-  if ! command -v curl > /dev/null; then
-    echo "${yellow}curl is missing, so the apps were not opened to see that they start${reset}"
-    exit $status
-  fi
+if [ "$test" = 1 ] && [ "$apps" != - ] && ! command -v curl > /dev/null; then
+  echo "${yellow}curl is missing, so the apps were not opened to see that they start${reset}"
+elif [ "$test" = 1 ] && [ "$apps" != - ]; then
   echo
   banner "${bold}Opening each app, as a visitor would (an app may take a minute to start)${reset}"
   tmp=$(mktemp -d)
@@ -185,6 +194,7 @@ if [ "$test" = 1 ] && [ "$apps" != - ]; then
       echo "  ${green}starts${reset}   $app"
     else
       failed "  does not start ($([ "$code" = 000 ] && echo "no answer in 5 minutes" || echo "HTTP $code")): $app"
+      [[ " ${bad[*]} " == *" $app "* ]] || bad+=("$app")
       # the end of its newest log, which says why
       log=$(ls -t "$log_dir/$app"-shiny-*.log 2> /dev/null | head -n 1)
       if [ -n "$log" ] && [ -r "$log" ]; then
@@ -196,4 +206,16 @@ if [ "$test" = 1 ] && [ "$apps" != - ]; then
   done
   rm -rf "$tmp"
 fi
+
+echo
+banner "${bold}Summary${reset}"
+[ ${#bad[@]} -gt 0 ] && echo "${red}Failed: ${bad[*]}${reset}"
+[ $packages_failed -eq 1 ] && echo "${red}R packages could not be installed${reset}"
+[ $status -ne 0 ] && echo
+good=0
+for app in "${copied[@]}"; do
+  [[ " ${bad[*]} " == *" $app "* ]] || good=$((good + 1))
+done
+# nothing was done for the ones that did not change
+totals apps $good ${#bad[@]} $(($(words "$apps" | wc -w) - good - ${#bad[@]}))
 exit $status

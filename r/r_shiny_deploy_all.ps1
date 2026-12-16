@@ -276,8 +276,13 @@ $also = ''
 if ($public) { $also = " and ${public}<app>/" }
 Write-Host "Each app is at ${url}<app>/$also"
 
+$would = if ($Check) { 'would copy' } else { '' }
 if ($toCopy.Count -eq 0 -and $missing.Count -eq 0) {
-  Write-Host 'Nothing to copy: the apps there are the same as here' -ForegroundColor Green; exit 0
+  Write-Host 'Nothing to copy: the apps there are the same as here' -ForegroundColor Green
+  Write-Host ''
+  Write-Banner 'Summary'
+  Write-Totals 'apps' 0 0 $apps.Count $would
+  exit 0
 }
 
 $tmp = Join-Path ([IO.Path]::GetTempPath()) ('r_shiny_deploy.' + [IO.Path]::GetRandomFileName())
@@ -296,7 +301,11 @@ try {
 
   if ($Check) {
     if ($toCopy.Count -gt 0) { Write-Host "It would copy $($toCopy.Count) app(s), $size packed" }
-    Write-Host 'Nothing was copied (-Check)'; exit 0
+    Write-Host 'Nothing was copied (-Check)'
+    Write-Host ''
+    Write-Banner 'Summary'
+    Write-Totals 'apps' $toCopy.Count 0 ($apps.Count - $toCopy.Count) $would
+    exit 0
   }
   $install = 0
   if (-not $Yes) {
@@ -328,7 +337,7 @@ try {
   }
 
   # in place there, with a terminal there when this window is one, so that sudo can ask there.
-  # Called directly, so that what you type reaches ssh
+  # Called directly, so that what you type reaches ssh. The part there ends with the summary
   $pairs = @(foreach ($app in $toCopy) { "$app=$($hash[$app])" })
   $missingList = '-'
   if ($missing.Count -gt 0) { $missingList = $missing -join ',' }
@@ -341,7 +350,7 @@ try {
   if ($code -eq 255) {
     Write-Host "ssh could not log in to $($Machine[0]), or lost the connection" -ForegroundColor Red; exit 1
   }
-  if ($code -eq 0) { Write-Host "Done: ${url}<app>/" -ForegroundColor Green }
+  if ($code -eq 0) { Write-Host ''; Write-Host "Done: ${url}<app>/" -ForegroundColor Green }
   exit $code
 } finally {
   Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue

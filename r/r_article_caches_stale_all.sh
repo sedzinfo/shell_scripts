@@ -273,7 +273,12 @@ done < <(package_files "$root")
 # packages without cached articles have no stale caches, so that is no failure (and a
 # build after this, in a fresh clone, still runs)
 if [ ${#dirs[@]} -eq 0 ] && [ $matched -gt 0 ]; then
-  echo "No cached articles in the R packages${only[*]:+ named ${only[*]}} of $root"; exit 0
+  echo "No cached articles in the R packages${only[*]:+ named ${only[*]}} of $root"
+  echo
+  banner "${bold}Summary${reset}"
+  [ "$mode" = report ] && found=stale || found=""
+  totals packages 0 0 $matched "$found"
+  exit 0
 elif [ ${#dirs[@]} -eq 0 ]; then
   echo "No R packages${only[*]:+ named ${only[*]}} in $root"; exit 1
 fi
@@ -297,6 +302,9 @@ analyse() { R_ARTICLE_CACHES_DELETE=$3 Rscript "$program" "$1" "$2" 2>&1; }
 # each package in stale_of
 first=$mode; [ "$mode" = clean ] && first=report
 stale_left=0; cleaned=0; failed=(); stale_of=(); unread=()
+# for the table at the end: how many stale caches each package has, and whether caches of it
+# were deleted or recorded
+stale_in=(); changed=()
 for i in "${!dirs[@]}"; do
   dir=${dirs[$i]}
   echo
@@ -307,6 +315,7 @@ for i in "${!dirs[@]}"; do
   fi
   while IFS=$'\t' read -r status article cached_at uses details; do
     [ -n "$article" ] || continue
+    [ "$mode" = accept ] && changed[$i]=1
     printf '  %-44s ' "$article"
     [ "$uses" = 1 ] && functions="1 function" || functions="$uses functions"
     case "$status" in
@@ -322,10 +331,12 @@ for i in "${!dirs[@]}"; do
       *)           echo "$status $details" ;;
     esac
   done <<< "$output"
+  stale_in[$i]=$(grep -c . <<< "${stale_of[$i]:-}")
 done
 
 # --clean: the question, then the stale caches deleted (only the ones listed), and the
 # fingerprint recorded in the others
+delete=0
 if [ "$mode" = clean ]; then
   delete=1
   if [ $stale_left -gt 0 ] && [ $yes -eq 0 ]; then
@@ -344,6 +355,7 @@ if [ "$mode" = clean ]; then
         if [[ "$status" == *+cleaned ]]; then
           echo "  ${green}cache deleted${reset}: $(relative "${dirs[$i]}")/$article"
           cleaned=$((cleaned + 1)); stale_left=$((stale_left - 1))
+          stale_in[$i]=$((stale_in[i] - 1)); changed[$i]=1
         fi
       done <<< "$output"
     done
@@ -360,4 +372,18 @@ banner "${bold}Summary${reset}"
 [ $stale_left -gt 0 ] && echo "${yellow}$stale: r_article_caches_stale_all.sh --clean deletes them${reset}"
 [ ${#failed[@]} -gt 0 ] && echo "${red}Could not be read: ${failed[*]}${reset}"
 [ $stale_left -eq 0 ] && [ $cleaned -eq 0 ] && [ ${#failed[@]} -eq 0 ] && echo "${green}No stale caches${reset}"
+echo
+# the table counts the packages. A package fails when it could not be read, or when a stale
+# cache of it could not be deleted; when none was to be deleted, the stale ones have a column
+with_stale=0; good=0
+for i in "${!dirs[@]}"; do
+  if [ "${stale_in[$i]:-0}" -gt 0 ]; then with_stale=$((with_stale + 1))
+  elif [ -n "${changed[$i]:-}" ]; then good=$((good + 1)); fi
+done
+nothing=$((matched - with_stale - good - ${#failed[@]}))
+if [ "$mode" = accept ] || [ $delete -eq 1 ]; then
+  totals packages $good $((with_stale + ${#failed[@]})) $nothing
+else
+  totals packages $with_stale ${#failed[@]} $nothing stale
+fi
 [ $stale_left -eq 0 ] && [ ${#failed[@]} -eq 0 ]

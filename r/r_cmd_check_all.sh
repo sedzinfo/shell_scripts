@@ -44,7 +44,7 @@ command -v R > /dev/null || exit 1
 # the packages, one folder per package name: a package found twice (a mirror
 # repository, e.g. crypto and golemcrypto) is checked in the folder named after it
 declare -A folder_of=()
-duplicates=()
+duplicates=(); duplicate_names=()
 while IFS= read -r description; do
   dir=$(dirname "$description")
   # a name R would not take is skipped, as it names the folder that each check deletes
@@ -55,9 +55,10 @@ while IFS= read -r description; do
     folder_of[$name]=$dir
   elif [ "$(basename "$dir")" = "$name" ]; then
     duplicates+=("$(relative "${folder_of[$name]}") (the same package as $(relative "$dir"))")
-    folder_of[$name]=$dir
+    duplicate_names+=("$name"); folder_of[$name]=$dir
   else
     duplicates+=("$(relative "$dir") (the same package as $(relative "${folder_of[$name]}"))")
+    duplicate_names+=("$name")
   fi
 done < <(package_files "$root")
 
@@ -70,6 +71,10 @@ done
 if [ ${#names[@]} -eq 0 ]; then
   echo "No R packages${only[*]:+ named ${only[*]}} in $root"; exit 1
 fi
+# the copies of these packages only
+for i in "${!duplicates[@]}"; do
+  [[ " ${names[*]} " == *" ${duplicate_names[$i]} "* ]] || unset "duplicates[$i]"
+done
 
 out="${XDG_CACHE_HOME:-$HOME/.cache}/r_cmd_check_all"
 check_args=()
@@ -173,4 +178,7 @@ if [ ${#with_notes[@]} -gt 0 ]; then
 fi
 passed=$(( ${#names[@]} - ${#with_errors[@]} - ${#with_warnings[@]} - ${#with_notes[@]} ))
 [ $passed -gt 0 ] && echo "${green}OK: $passed${reset}"
+echo
+# only errors make a package fail; nothing was done for its copies in other folders
+totals packages $((${#names[@]} - ${#with_errors[@]})) ${#with_errors[@]} ${#duplicates[@]}
 [ ${#with_errors[@]} -eq 0 ]

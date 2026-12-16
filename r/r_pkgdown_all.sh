@@ -141,14 +141,19 @@ echo
 if [ ${#failed[@]} -gt 0 ]; then
   echo "${red}Failed in ${#failed[@]}:${reset}"
   printf '  %s\n' "${failed[@]}"
+  echo
 fi
 if [ ${#example_errors[@]} -gt 0 ]; then
   echo "${yellow}Examples with errors (the help page shows the error):${reset}"
   printf '  %s\n' "${example_errors[@]}"
+  echo
 fi
 if [ ${#to_commit[@]} -gt 0 ]; then
   echo "Changed sites, to commit and push for GitHub Pages: $(printf '%s\n' "${to_commit[@]}" | sort -u | tr '\n' ' ')"
   [ "$examples" = FALSE ] &&
     echo "${yellow}  built with --no-examples, so their help pages show no examples: build again without it before committing${reset}"
+  echo
 fi
+# nothing was done for the ones without a _pkgdown.yml
+totals packages $((${#dirs[@]} - ${#failed[@]})) ${#failed[@]} ${#no_config[@]}
 [ ${#failed[@]} -eq 0 ]

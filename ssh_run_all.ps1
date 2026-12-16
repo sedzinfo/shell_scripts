@@ -287,5 +287,8 @@ if ($failed.Count -gt 0) { Write-Host "Failed on: $($failed -join ' ')" -Foregro
 if ($asks.Count -gt 0) { Write-Host "Ask for a password, skipped: $($asks -join ' ')" -ForegroundColor Yellow }
 if ($unreachable.Count -gt 0) { Write-Host "Could not reach: $($unreachable -join ' ')" -ForegroundColor Red }
 if ($Parallel) { Write-Host "What each machine printed: $logs" }
-if ($failed.Count -gt 0 -or $unreachable.Count -gt 0 -or $asks.Count -gt 0) { exit 1 }
+Write-Host ''
+$bad = $failed.Count + $asks.Count + $unreachable.Count
+Write-Totals 'machines' $ok.Count $bad 0
+if ($bad -gt 0) { exit 1 }
 exit 0

@@ -147,4 +147,7 @@ if [ ${#written[@]} -gt 0 ]; then
     echo "${#written[@]} PDF(s) written in their repositories; commit them, or let the build-tarball workflows rebuild them on push."
   fi
 fi
+echo
+# nothing was done for the copies of a package whose manual is in the --to folder already
+totals packages ${#written[@]} ${#failed[@]} $((${#dirs[@]} - ${#written[@]} - ${#failed[@]}))
 [ ${#failed[@]} -eq 0 ]

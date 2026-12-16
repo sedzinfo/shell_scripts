@@ -149,74 +149,83 @@ function Show-LogEnd([string]$log) {
   Get-Content -LiteralPath $log -Tail 8 | ForEach-Object { Write-Host "    $_" }
 }
 
-$result = [ordered]@{}
-foreach ($step in $steps) {
-  Write-Host ''
-  Write-Banner "Step: $step"
-  $status = 0
-  switch ($step) {
-    'document' { & (Join-Path $PSScriptRoot 'r_document_all.ps1') @pass -Yes; $status = $LASTEXITCODE }
-    'check' { & (Join-Path $PSScriptRoot 'r_cmd_check_all.ps1') @pass; $status = $LASTEXITCODE }
-    'pkgdown' { & (Join-Path $PSScriptRoot 'r_pkgdown_all.ps1') @pass -Yes; $status = $LASTEXITCODE }
-    'pdf' { & (Join-Path $PSScriptRoot 'r_pdf_all.ps1') @pass -Yes; $status = $LASTEXITCODE }
-    'manifests' {
-      if ($onlyNames.Count -gt 0 -and $apps.Count -eq 0) {
-        Write-Host 'None of these packages is a Shiny app with a manifest.json'
-        $status = -1
-      } else {
-        # written only: without -NoPush it would commit and push each manifest
-        & (Join-Path $PSScriptRoot 'r_manifest_update_all.ps1') @apps -Root $Root -Yes -NoPush; $status = $LASTEXITCODE
-      }
-    }
-    'install' {
-      foreach ($dir in $dirs) {
-        $label = Get-Relative $dir
-        $log = Join-Path $out ('install_' + ($label -replace '[\\/]', '_') + '.log')
-        Write-Host ('  {0,-32}' -f $label) -NoNewline
-        if ((Invoke-RCmd $log @('INSTALL', $dir)) -eq 0) {
-          Write-Host " installed $(Get-Field (Join-Path $dir 'DESCRIPTION') 'Version')" -ForegroundColor Green
+# each step leaves in this file how many packages succeeded, failed and had nothing to do
+# (Write-Totals in lib\helpers.ps1), for the table at the end. The variable is taken away
+# afterwards, as a script shares it with the PowerShell window it runs in
+$env:TOTALS_FILE = Join-Path $out 'totals'
+$failed = $false; $numbers = @{}
+try {
+  foreach ($step in $steps) {
+    Write-Host ''
+    Write-Banner "Step: $step"
+    [IO.File]::WriteAllText($env:TOTALS_FILE, '')
+    $status = 0
+    switch ($step) {
+      'document' { & (Join-Path $PSScriptRoot 'r_document_all.ps1') @pass -Yes; $status = $LASTEXITCODE }
+      'check' { & (Join-Path $PSScriptRoot 'r_cmd_check_all.ps1') @pass; $status = $LASTEXITCODE }
+      'pkgdown' { & (Join-Path $PSScriptRoot 'r_pkgdown_all.ps1') @pass -Yes; $status = $LASTEXITCODE }
+      'pdf' { & (Join-Path $PSScriptRoot 'r_pdf_all.ps1') @pass -Yes; $status = $LASTEXITCODE }
+      'manifests' {
+        if ($onlyNames.Count -gt 0 -and $apps.Count -eq 0) {
+          Write-Host 'None of these packages is a Shiny app with a manifest.json'
+          Write-Host ''
+          Write-Totals 'packages' 0 0 $dirs.Count
         } else {
-          Show-LogEnd $log; $status = 1
+          # written only: without -NoPush it would commit and push each manifest
+          & (Join-Path $PSScriptRoot 'r_manifest_update_all.ps1') @apps -Root $Root -Yes -NoPush; $status = $LASTEXITCODE
         }
       }
-    }
-    'tarball' {
-      foreach ($dir in $dirs) {
-        $label = Get-Relative $dir
-        $name = Get-Field (Join-Path $dir 'DESCRIPTION') 'Package'
-        $log = Join-Path $out ('tarball_' + ($label -replace '[\\/]', '_') + '.log')
-        # at the top of the repository, as generate_package.R and the build-tarball workflows
-        # put it, replacing the tarballs of older versions
-        $top = Get-Top $dir
-        Write-Host ('  {0,-32}' -f $label) -NoNewline
-        Get-ChildItem -LiteralPath $top -Filter "${name}_*.tar.gz" -File -ErrorAction SilentlyContinue | Remove-Item -Force
-        Push-Location -LiteralPath $top
-        try { $code = Invoke-RCmd $log @('build', '--resave-data', $dir) } finally { Pop-Location }
-        $tarball = Get-ChildItem -LiteralPath $top -Filter "${name}_*.tar.gz" -File -ErrorAction SilentlyContinue | Select-Object -First 1
-        if ($code -eq 0 -and $tarball) {
-          Write-Host (' {0} ({1:0}K)' -f (Get-Relative $tarball.FullName), ($tarball.Length / 1KB)) -ForegroundColor Green
-        } else {
-          Show-LogEnd $log; $status = 1
+      'install' {
+        $good = 0; $bad = 0
+        foreach ($dir in $dirs) {
+          $label = Get-Relative $dir
+          $log = Join-Path $out ('install_' + ($label -replace '[\\/]', '_') + '.log')
+          Write-Host ('  {0,-32}' -f $label) -NoNewline
+          if ((Invoke-RCmd $log @('INSTALL', $dir)) -eq 0) {
+            Write-Host " installed $(Get-Field (Join-Path $dir 'DESCRIPTION') 'Version')" -ForegroundColor Green; $good++
+          } else {
+            Show-LogEnd $log; $bad++
+          }
         }
+        Write-Host ''
+        Write-Totals 'packages' $good $bad 0
+        $status = $bad
+      }
+      'tarball' {
+        $good = 0; $bad = 0
+        foreach ($dir in $dirs) {
+          $label = Get-Relative $dir
+          $name = Get-Field (Join-Path $dir 'DESCRIPTION') 'Package'
+          $log = Join-Path $out ('tarball_' + ($label -replace '[\\/]', '_') + '.log')
+          # at the top of the repository, as generate_package.R and the build-tarball workflows
+          # put it, replacing the tarballs of older versions
+          $top = Get-Top $dir
+          Write-Host ('  {0,-32}' -f $label) -NoNewline
+          Get-ChildItem -LiteralPath $top -Filter "${name}_*.tar.gz" -File -ErrorAction SilentlyContinue | Remove-Item -Force
+          Push-Location -LiteralPath $top
+          try { $code = Invoke-RCmd $log @('build', '--resave-data', $dir) } finally { Pop-Location }
+          $tarball = Get-ChildItem -LiteralPath $top -Filter "${name}_*.tar.gz" -File -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($code -eq 0 -and $tarball) {
+            Write-Host (' {0} ({1:0}K)' -f (Get-Relative $tarball.FullName), ($tarball.Length / 1KB)) -ForegroundColor Green; $good++
+          } else {
+            Show-LogEnd $log; $bad++
+          }
+        }
+        Write-Host ''
+        Write-Totals 'packages' $good $bad 0
+        $status = $bad
       }
     }
+    if ($status -ne 0) { $failed = $true }
+    $numbers[$step] = [IO.File]::ReadAllText($env:TOTALS_FILE)
   }
-  $result[$step] = if ($status -eq -1) { 'none' } elseif ($status -eq 0) { 'ok' } else { 'failed' }
+} finally {
+  Remove-Item Env:TOTALS_FILE -ErrorAction SilentlyContinue
 }
 
 Write-Host ''
 Write-Banner 'Summary'
-$failed = $false
-foreach ($step in $steps) {
-  Write-Host ('  {0,-10} ' -f $step) -NoNewline
-  switch ($result[$step]) {
-    'ok' { Write-Host 'ok' -ForegroundColor Green }
-    'none' { Write-Host 'nothing to do' }
-    default { Write-Host 'failed' -ForegroundColor Red -NoNewline; Write-Host ' (see its report above)'; $failed = $true }
-  }
-}
 # the repositories with changes to commit (the tarball and the PDF may be ignored by git)
-Write-Host ''
 $seen = @{}
 foreach ($dir in $dirs) {
   $top = Get-Top $dir
@@ -226,5 +235,22 @@ foreach ($dir in $dirs) {
   if ($changed -gt 0) { Write-Host "  $(Get-Relative $top): $changed changed file(s) to commit" -ForegroundColor Yellow }
 }
 Write-Host "Logs of install and tarball in $out"
+Write-Host ''
+# the table of totals, with a line for each step
+Write-Host '  step        packages   succeeded   failed   nothing done' -ForegroundColor DarkGray
+foreach ($step in $steps) {
+  Write-Host ('  {0,-9}   ' -f $step) -NoNewline
+  if ($numbers[$step]) {
+    $good, $bad, $nothing = [int[]]($numbers[$step] -split ' ')
+    Write-Host ('{0,8}   ' -f ($good + $bad + $nothing)) -NoNewline
+    Write-Number $good 9 'Green'
+    Write-Host '   ' -NoNewline
+    Write-Number $bad 6 'Red'
+    Write-Host ('   {0,12}' -f $nothing)
+  } else {
+    # it ended before it came to the packages, as pkgdown does when none has a _pkgdown.yml
+    Write-Host 'failed' -ForegroundColor Red -NoNewline; Write-Host ' (see its report above)'
+  }
+}
 if ($failed) { exit 1 }
 exit 0

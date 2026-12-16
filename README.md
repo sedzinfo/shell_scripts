@@ -34,6 +34,21 @@ mail of cron the text is plain. A script that takes a folder and names (of
 repositories or packages) takes the folder as a path, such as `~/GitHub`, `.` or
 `../work`: a plain word is a name, even when a folder of that name is where it runs.
 
+A script that works through several things, such as repositories, packages or machines, ends
+with a table of how many succeeded, how many failed and for how many nothing was done, with
+the names of what failed above it:
+
+```text
+Summary
+  repositories   succeeded   failed   nothing done
+            24           3        1             20
+```
+
+The exit code is 1 when anything failed. Nothing is done for what needs nothing, such as a
+repository that is up to date, and for what the script skips. With `--dry-run` or `--check`
+the second column is what it would do, such as *would push*. The scripts that only report,
+such as `git_status_all.sh` and `r_actions_all.sh`, have no such table.
+
 A script started from the file manager (a double-click, then *Run in Terminal*; on Windows,
 *Run with PowerShell*) runs in a window of its own, which would close as soon as the script
 ends. There it waits for Enter first, so that you can read what it did; on Linux, Ctrl+C
@@ -576,7 +591,8 @@ your GitHub account (it shows the fingerprint), sign out the other sessions,
 revoke tokens, and the token of shinyapps.io. Run it before deleting the key on
 GitHub, as it needs GitHub to check the repositories. Running `--check` a few
 days before shows what still needs a commit or a push; the exit code is 1
-while any repository is not completely on GitHub, including one without a remote.
+while any repository is not completely on GitHub, including one without a remote,
+or when one could not be deleted completely.
 
 ## machine_new.sh
 
@@ -803,7 +819,7 @@ rrlpm 0.1.0  (rrlpm)
 
 At the end, a table of all packages (version, time, result) and the lists of
 the ones with errors and with warnings. The exit code is 1 if any package has
-errors.
+errors; one with only warnings or notes counts as succeeded.
 
 The repositories are not changed: everything is built and checked in
 `~/.cache/r_cmd_check_all/<package>`, where the full logs stay until the next run.
@@ -981,6 +997,7 @@ offers to install it). The exit code is 1 if any app has a problem.
 r_manifest_update_all.sh              # every app in ~/GitHub that has a manifest.json
 r_manifest_update_all.sh golemirt     # only the apps named (also makes a first manifest)
 r_manifest_update_all.sh --yes        # without asking first
+r_manifest_update_all.sh --no-push    # only writes them: no commit, no push
 ROOT=~/Projects r_manifest_update_all.sh
 ```
 
@@ -993,8 +1010,14 @@ deployed with its secrets), and says whether the manifest was **updated** or
 **unchanged**. It fails for an app that uses a package not installed here, as
 `writeManifest()` would quietly leave the package out; the message says which
 (install it in R and run again). Apps with an `app.R` but no `manifest.json` are
-listed but not touched. Nothing is committed: commit and push the updated
-`manifest.json` files for Posit Connect to use them.
+listed but not touched.
+
+Posit Connect reads the manifest on GitHub, so each one that changed is committed on
+its own and pushed, but only when that pushes nothing else: the branch must track one
+on GitHub and have no commits that are not pushed yet. A branch behind GitHub first
+catches up, fast-forward only. Your other changes stay as they are. With `--no-push`
+the manifests are only written. The exit code is 1 if an app failed or its manifest
+could not be pushed.
 
 The versions written are the ones installed on the computer it runs on, so run
 it where the apps work.
@@ -1128,11 +1151,20 @@ packages and the steps and asks once, first; the steps then run with `--yes`, an
 also with `--no-push`, so the manifests are written but not committed. With package
 names, only the named apps that already have a `manifest.json` get a new one (a first
 manifest is made with `r_manifest_update_all.sh <app>`). A step that fails does not stop
-the others. At the end, a summary of the steps and the repositories with changes to commit;
-the exit code is 1 if any step failed. The logs of install and tarball are in
-`~/.cache/r_prepare_all`. Not done here: the packages a repository needs
-(`r_install_dependencies.sh`), stale article caches (`r_article_caches_stale_all.sh --clean`, before
-`pkgdown`), committing and pushing (`git_push_checked_all.sh` pushes once R CMD check passes).
+the others. At the end it lists the repositories with changes to commit, and the table has a
+row for each step; the exit code is 1 if any step failed:
+
+```text
+  step        packages   succeeded   failed   nothing done
+  document           6           2        1              3
+  install            6           5        1              0
+  check              6           4        1              1
+```
+
+The logs of install and tarball are in `~/.cache/r_prepare_all`. Not done here: the packages a
+repository needs (`r_install_dependencies.sh`), stale article caches
+(`r_article_caches_stale_all.sh --clean`, before `pkgdown`), committing and pushing
+(`git_push_checked_all.sh` pushes once R CMD check passes).
 
 ## r_shiny_deploy_all.sh
 

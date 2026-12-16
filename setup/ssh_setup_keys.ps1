@@ -324,9 +324,15 @@ foreach ($line in [IO.File]::ReadAllLines($File)) {
   }
 Write-Host ''
 Write-Banner 'Summary'
-if ($already -gt 0) { Write-Host "Already without a password: $already" -ForegroundColor Green }
-if ($setUp -gt 0) { Write-Host "Without a password now: $setUp" -ForegroundColor Green }
 if ($asks.Count -gt 0) { Write-Host "Still ask for a password: $($asks -join ' ')" -ForegroundColor Yellow }
 if ($unreachable.Count -gt 0) { Write-Host "Could not reach: $($unreachable -join ' ')" -ForegroundColor Red }
-if ($asks.Count -gt 0 -or $unreachable.Count -gt 0) { exit 1 }
+$bad = $asks.Count + $unreachable.Count
+if ($bad -gt 0) { Write-Host '' }
+# nothing was done for the machines that already logged in without a password
+if ($Check) {
+  Write-Totals 'machines' $asks.Count $unreachable.Count $already 'would set up'
+} else {
+  Write-Totals 'machines' $setUp $bad $already
+}
+if ($bad -gt 0) { exit 1 }
 exit 0

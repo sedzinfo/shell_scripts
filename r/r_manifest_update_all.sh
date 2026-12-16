@@ -148,22 +148,22 @@ done
 
 echo
 banner "${bold}Summary${reset}"
-echo "Updated: ${#updated[@]}"
-[ ${#updated[@]} -gt 0 ] && printf '  %s\n' "${updated[@]}"
-echo "Unchanged: ${#unchanged[@]}"
+[ ${#updated[@]} -gt 0 ] && { echo "Updated:"; printf '  %s\n' "${updated[@]}"; echo; }
 if [ ${#not_deployed[@]} -gt 0 ]; then
   echo "Apps without a manifest.json, not touched (to make one: r_manifest_update_all.sh NAME):"
   printf '  %s\n' "${not_deployed[@]}"
+  echo
 fi
 if [ $push -eq 0 ] && [ ${#updated[@]} -gt 0 ]; then
   echo "Commit and push each updated manifest.json for Posit Connect to use it."
+  echo
 elif [ ${#not_pushed[@]} -gt 0 ]; then
   echo "Updated but not pushed (the reason is above), to commit and push yourself:"
   printf '  %s\n' "${not_pushed[@]}"
+  echo
 fi
-if [ ${#failed[@]} -gt 0 ]; then
-  echo "Failed (${#failed[@]}):"
-  printf '  %s\n' "${failed[@]}"
-  exit 1
-fi
-[ ${#not_pushed[@]} -eq 0 ]
+[ ${#failed[@]} -gt 0 ] && { echo "Failed:"; printf '  %s\n' "${failed[@]}"; echo; }
+# an app failed, too, when its manifest could not be pushed; nothing was done for the ones whose
+# manifest did not change or that have none
+totals apps $((${#updated[@]} - ${#not_pushed[@]})) $((${#failed[@]} + ${#not_pushed[@]})) $((${#unchanged[@]} + ${#not_deployed[@]}))
+[ ${#failed[@]} -eq 0 ] && [ ${#not_pushed[@]} -eq 0 ]

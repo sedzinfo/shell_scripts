@@ -209,7 +209,7 @@ if ($Check) {
 }
 if ($no_roxygen.Count -gt 0) { Write-Host "Skipped, no roxygen comments: $($no_roxygen -join ' ')" }
 
-$failed = @(); $out_of_date = @(); $to_commit = @(); $summary = @()
+$failed = @(); $out_of_date = @(); $to_commit = @(); $summary = @(); $updated = 0
 try {
   foreach ($dir in $dirs) {
     $label = Get-Relative $dir
@@ -259,7 +259,7 @@ try {
           Write-Host "    written with roxygen2 $recorded, this is ${installed}: some differences may only be layout"
         }
       } else {
-        $result = "updated $(Format-Count $count 'file')"
+        $result = "updated $(Format-Count $count 'file')"; $updated++
         $top = git -C $dir rev-parse --show-toplevel 2> $null
         if ($top) { $to_commit += Split-Path -Leaf $top }
         Write-Host "  $result" -ForegroundColor Green -NoNewline
@@ -290,16 +290,23 @@ Write-Host ''
 if ($failed.Count -gt 0) {
   Write-Host "Failed in $($failed.Count):" -ForegroundColor Red
   $failed | ForEach-Object { Write-Host "  $_" }
+  Write-Host ''
 }
 if ($out_of_date.Count -gt 0) {
   Write-Host "Out of date in $($out_of_date.Count):" -ForegroundColor Yellow -NoNewline
   Write-Host " $($out_of_date -join ' ')"
   $folders = $out_of_date | ForEach-Object { ($_ -split '[\\/]')[-1] }
   Write-Host "  r_document_all.ps1 $($folders -join ' ') updates them; git diff then shows what changed"
+  Write-Host ''
 }
 $to_commit = @($to_commit | Sort-Object -Unique)
 if ($to_commit.Count -gt 0) {
   Write-Host "Changed, to commit and push: $($to_commit -join ' ')"
+  Write-Host ''
 }
+# nothing was done for the ones that are up to date or have no roxygen comments
+$would = if ($Check) { 'out of date' } else { '' }
+$changes = $updated + $out_of_date.Count
+Write-Totals 'packages' $changes $failed.Count ($dirs.Count - $changes - $failed.Count + $no_roxygen.Count) $would
 if ($failed.Count -gt 0 -or $out_of_date.Count -gt 0) { exit 1 }
 exit 0

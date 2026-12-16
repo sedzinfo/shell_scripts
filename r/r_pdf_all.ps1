@@ -209,5 +209,8 @@ if ($written.Count -gt 0) {
     Write-Host "$($written.Count) PDF(s) written in their repositories; commit them, or let the build-tarball workflows rebuild them on push."
   }
 }
+Write-Host ''
+# nothing was done for the copies of a package whose manual is in the -To folder already
+Write-Totals 'packages' $written.Count $failed.Count ($dirs.Count - $written.Count - $failed.Count)
 if ($failed.Count -gt 0) { exit 1 }
 exit 0

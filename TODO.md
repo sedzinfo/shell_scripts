@@ -22,11 +22,6 @@
   only a stand-in for it), of `speed_lan.ps1` (no machine has iperf3) and of the scripts that
   change a machine (only their `-Check`); and installing a program with winget (only that
   winget has the eight packages the scripts ask for).
-- `git_status_all.ps1` took 74 seconds for 24 repositories on MS-7D86, 40 with `-NoFetch`, as
-  starting git takes 0.2 seconds there. Since 2026-12-16 it fetches 8 repositories at a time
-  and asks git about 8 at a time, with fewer commands: on user-Vostro-3710 (Linux, PowerShell
-  7) 8.6 seconds for 26 repositories, 0.6 with `-NoFetch`, and the same output as the `.sh`.
-  Time it again on MS-7D86.
 - `git_pull_all.ps1` and `git_push_all.ps1` still fetch one repository at a time; their bash
   versions fetch 8 at a time. `Invoke-FetchAll` in `lib/helpers.ps1` could do it for them, as
   `fetch_all` does for the bash scripts.
@@ -37,8 +32,34 @@
   the folder, the others are packages" is an old comment, and the one after it says otherwise.
   Decide whether to delete it.
 - `setup/machine_new.sh` has `licence` in three texts it shows (American: license).
-- `ssh_run_all.sh` ends with "What each machine printed: <folder>"; `ssh_run_all.ps1` does not
-  say where it keeps what each machine printed (2026-12-16).
+
+## The table at the end
+
+- Added 2026-12-16 (`totals` in `lib/helpers.sh`, `Write-Totals` in `lib/helpers.ps1`). Not run
+  for real with it yet: `machine_new.sh` as a whole, `ssh_setup_keys` on a machine that still
+  asks for a password, and `r_shiny_deploy_all` and `r_install_dependencies_all` where sudo is
+  needed.
+- In `r_prepare_all`, `pkgdown` shows as failed, and the exit code is 1, when none of the packages
+  named has a `_pkgdown.yml`; so does `document` when none has roxygen comments. Nothing went
+  wrong then: `r_pkgdown_all` and `r_document_all` end with 1 when they find nothing to do. All the
+  packages have both now. Decide whether those two should count them as "nothing done" instead.
+
+## A tag named like the branch
+
+- In a repository with a tag `main` and a branch `main`, `git_pull_all`, `git_push_all`,
+  `git_push_checked_all` and `r_manifest_update_all` read the branch as `heads/main`, say that it
+  has no upstream branch, and skip it; `git_status_all` reads it right. No repository has such a
+  tag now (2026-12-16). `git symbolic-ref HEAD` without `--short`, and `refs/heads/` taken off,
+  always gives the name.
+
+## The bash scripts in Git Bash
+
+- On Windows the `.ps1` versions do this right, so it matters only for running the `.sh` ones
+  there (2026-12-16):
+  - `r_document_all.sh` says "up to date" for packages whose help pages are out of date:
+    `changed_files` expects two spaces after the checksum, and `md5sum` writes ` *` there.
+  - `r_manifest_update_all.sh` fails for every app: `Rscript` on Windows runs only the first line
+    of the code after `-e`, and crashes when that line is empty, as it is there.
 
 ## ssh_setup_keys
 

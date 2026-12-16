@@ -117,11 +117,8 @@ foreach ($repo in $repos) {
 
 Write-Host ''
 Write-Banner 'Summary'
-Write-Host "Cloned: $($cloned.Count)"
-$cloned | ForEach-Object { Write-Host "  $_" }
-Write-Host "Already there, skipped: $($skipped.Count)"
-if ($failed.Count -gt 0) {
-  Write-Host "Failed ($($failed.Count)):"
-  $failed | ForEach-Object { Write-Host "  $_" }
-  exit 1
-}
+if ($cloned.Count -gt 0) { Write-Host 'Cloned:'; $cloned | ForEach-Object { Write-Host "  $_" }; Write-Host '' }
+if ($failed.Count -gt 0) { Write-Host 'Failed:'; $failed | ForEach-Object { Write-Host "  $_" }; Write-Host '' }
+# nothing was done for the ones that are already there
+Write-Totals 'repositories' $cloned.Count $failed.Count $skipped.Count
+if ($failed.Count -gt 0) { exit 1 }

@@ -179,12 +179,12 @@ foreach ($fetch in $fetches) {
 }
 foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name]) }
 
-$safe = @(); $kept = 0
+$safe = @(); $kept = @()
 foreach ($dir in $mine) {
   $name = Split-Path $dir -Leaf
   $reasons = if ($unreachable[$dir]) { 'could not reach GitHub to compare' } else { Get-NotOnGitHub $dir }
   if ($reasons) {
-    $kept++
+    $kept += $name
     Write-Note $name $reasons 'Red'
     continue
   }
@@ -198,11 +198,11 @@ foreach ($dir in $mine) {
     Write-Note '' "not in git, deleted with it: $(($ignored | Select-Object -First 10) -join ' ')$more" 'Yellow'
   }
 }
-$local_only = 0
+$local_only = @()
 foreach ($dir in $others) {
   $url = git -C $dir config --get remote.origin.url
   if (-not $url) {
-    $local_only++
+    $local_only += Split-Path $dir -Leaf
     Write-Note (Split-Path $dir -Leaf) 'only on this computer (no remote), left alone' 'Red'
   } else {
     # git@github.com:owner/name.git or https://github.com/owner/name.git -> github.com/owner
@@ -215,8 +215,8 @@ foreach ($dir in $links) {
   Write-Note (Split-Path $dir -Leaf) "a link to $((Get-Item -LiteralPath $dir).Target), left alone" 'Yellow'
 }
 
-if ($kept -gt 0) {
-  Write-Host "  $kept not completely on GitHub: commit, push or drop the stash, then run this again. They are not deleted." -ForegroundColor Red
+if ($kept.Count -gt 0) {
+  Write-Host "  $($kept.Count) not completely on GitHub: commit, push or drop the stash, then run this again. They are not deleted." -ForegroundColor Red
 }
 if ($unreachable.Count -gt 0 -and $unreachable.Count -eq $mine.Count) {
   Write-Host '  GitHub could not be reached at all: check the internet connection; for repositories cloned'
@@ -224,6 +224,7 @@ if ($unreachable.Count -gt 0 -and $unreachable.Count -eq $mine.Count) {
 } elseif ($unreachable.Count -gt 0) {
   Write-Host '  A repository GitHub does not answer for may have been renamed or deleted there.'
 }
+$deleted = 0; $undeleted = @()
 if ($safe.Count -gt 0 -and (Test-Yes "Delete the $($safe.Count) repositories that are completely on GitHub from this computer?")) {
   # out of the folders first, as Windows does not delete a folder that a program is in
   Push-Location -LiteralPath $HOME
@@ -233,15 +234,16 @@ if ($safe.Count -gt 0 -and (Test-Yes "Delete the $($safe.Count) repositories tha
     # anything new since the check above keeps the repository
     if (Get-NotOnGitHub $dir) {
       Write-Host "  ${name}: changed since the check, kept"
-      continue
+      $kept += $name; continue
     }
     # rd and not Remove-Item, which in Windows PowerShell follows the links (junctions) that
     # renv makes to its cache, and would delete the packages of every project there
     cmd /c rd /s /q "`"$dir`"" 2> $null
     if (Test-Path -LiteralPath $dir) {
       Write-Host "  ${name}: not completely deleted, a program may have one of its files open" -ForegroundColor Red
+      $undeleted += $name
     } else {
-      Write-Host "  ${name}: deleted"
+      Write-Host "  ${name}: deleted"; $deleted++
     }
   }
   Pop-Location -ErrorAction SilentlyContinue
@@ -435,5 +437,18 @@ if ($accounts.Count -gt 0) {
 }
 Write-Host '  - Sign out of GitHub and your other accounts in the browsers, and delete saved passwords'
 Write-Host "  - Your own files outside $(Get-Short $Folder), such as in Desktop, Documents and Downloads"
-if ($kept -gt 0 -or $local_only -gt 0) { exit 1 }
+
+#####################################################################
+Write-Host ''
+Write-Banner 'Summary' White
+if ($kept.Count -gt 0) { Write-Host "Not completely on GitHub: $($kept -join ' ')" -ForegroundColor Red }
+if ($local_only.Count -gt 0) { Write-Host "Only on this computer: $($local_only -join ' ')" -ForegroundColor Red }
+if ($undeleted.Count -gt 0) { Write-Host "Not completely deleted: $($undeleted -join ' ')" -ForegroundColor Red }
+$bad = $kept.Count + $local_only.Count + $undeleted.Count
+if ($bad -gt 0) { Write-Host '' }
+# nothing was done for the ones that are not yours, the links, and the ones you did not delete
+$would = ''
+if ($Check) { $would = 'would delete'; $deleted = $safe.Count }
+Write-Totals 'repositories' $deleted $bad ($mine.Count + $others.Count + $links.Count - $deleted - $bad) $would
+if ($bad -gt 0) { exit 1 }
 exit 0

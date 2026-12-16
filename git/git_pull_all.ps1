@@ -113,11 +113,8 @@ foreach ($dir in Get-ChildItem -LiteralPath $Folder -Directory) {
 
 Write-Host ''
 Write-Banner 'Summary'
-Write-Host "Pulled: $($pulled.Count)"
-$pulled | ForEach-Object { Write-Host "  $_" }
-Write-Host "Already up to date: $current"
-if ($failed.Count -gt 0) {
-  Write-Host "Not pulled ($($failed.Count)):"
-  $failed | ForEach-Object { Write-Host "  $_" }
-  exit 1
-}
+if ($pulled.Count -gt 0) { Write-Host 'Pulled:'; $pulled | ForEach-Object { Write-Host "  $_" }; Write-Host '' }
+if ($failed.Count -gt 0) { Write-Host 'Not pulled:'; $failed | ForEach-Object { Write-Host "  $_" }; Write-Host '' }
+# nothing was done for the ones that were already up to date
+Write-Totals 'repositories' $pulled.Count $failed.Count $current
+if ($failed.Count -gt 0) { exit 1 }

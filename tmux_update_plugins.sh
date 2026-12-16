@@ -151,6 +151,9 @@ if [ ${#configs[@]} -gt 0 ]; then
 fi
 
 updated=(); current=(); skipped=(); failed=(); cannot_run=(); changes=0
+# for the table at the end: the plugins repaired or updated (in a dry run, those that would
+# be), those that failed, and the others
+good=0; bad=0; nothing=0
 
 # how many files and folders anyone can write to, as words
 writable() { [ "$1" -eq 1 ] && echo "1 file or folder anyone could write to" || echo "$1 files and folders anyone could write to"; }
@@ -186,7 +189,7 @@ update_plugin() {
     elif [ ${#repairs[@]} -gt 0 ]; then
       check_tmux_files "$dir" fix > /dev/null
       chmod -R go-w "$dir"
-      echo "  ${green}repaired: $(IFS=,; echo "${repairs[*]}" | sed 's/,/, /g')${reset}"
+      echo "  ${green}repaired: $(IFS=,; echo "${repairs[*]}" | sed 's/,/, /g')${reset}"; changes=$((changes + 1))
     fi
     skipped+=("$name"); return
   fi
@@ -245,7 +248,7 @@ update_plugin() {
       done < <(repositories "$dir")
       check_tmux_files "$dir" fix > /dev/null
       chmod -R go-w "$dir"
-      echo "  ${green}repaired: $(IFS=,; echo "${repairs[*]}" | sed 's/,/, /g')${reset}"
+      echo "  ${green}repaired: $(IFS=,; echo "${repairs[*]}" | sed 's/,/, /g')${reset}"; changes=$((changes + 1))
     fi
   fi
 
@@ -290,22 +293,24 @@ update_plugin() {
   fi
   echo "  ${green}updated $before -> $(git -C "$dir" rev-parse --short HEAD), $(count "$behind" "new commit")${reset}"
   git -C "$dir" log --format='    %cs %s' --max-count=5 "$before..HEAD"
-  updated+=("$name")
+  updated+=("$name"); changes=$((changes + 1))
 }
 
-# every plugin repaired and updated; with dry_run=1, what would be done, counted in changes
+# every plugin repaired and updated; with dry_run=1, what would be done; counted in changes
 process_plugins() {
-  local dir wrong
+  local dir name wrong changes_before
   updated=(); current=(); skipped=(); failed=(); cannot_run=(); changes=0
+  good=0; bad=0; nothing=0
   check_folders
   for dir in "$plugins"/*/; do
     dir=${dir%/}
     [ -d "$dir" ] || continue   # no plugins at all
+    name=$(basename "$dir"); changes_before=$changes
     echo
     # a link to a plugin elsewhere (a working copy, say): repairs would change that
     if [ -L "$dir" ]; then
-      banner "${bold}$(basename "$dir")${reset}  a link to $(readlink -f "$dir"): left alone"
-      skipped+=("$(basename "$dir")"); continue
+      banner "${bold}$name${reset}  a link to $(readlink -f "$dir"): left alone"
+      skipped+=("$name"); nothing=$((nothing + 1)); continue
     fi
     update_plugin "$dir"
     # whatever happened above, every script of the plugin must be able to run
@@ -315,9 +320,12 @@ process_plugins() {
         echo "  can run: all $(plural "$(count_scripts "$dir")" script)"
       else
         echo "  ${red}$(plural "$wrong" file) still with the wrong permissions${reset}"
-        cannot_run+=("$(basename "$dir")")
+        cannot_run+=("$name")
       fi
     fi
+    if [[ " ${failed[*]} ${cannot_run[*]} " == *" $name "* ]]; then bad=$((bad + 1))
+    elif [ $changes -gt $changes_before ]; then good=$((good + 1))
+    else nothing=$((nothing + 1)); fi
   done
 }
 
@@ -360,4 +368,7 @@ fi
 if [ $dry_run -eq 0 ] && [ ${#updated[@]} -gt 0 ] && tmux info > /dev/null 2>&1; then
   echo "tmux is running: tmux source-file ${configs[0]:-~/.tmux.conf} loads the updated plugins"
 fi
+echo
+would=""; [ $dry_run -eq 1 ] && would="would update"
+totals plugins "$good" "$bad" "$nothing" "$would"
 [ ${#failed[@]} -eq 0 ] && [ ${#cannot_run[@]} -eq 0 ]

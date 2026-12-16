@@ -118,13 +118,22 @@ if [ $checked -eq 0 ]; then
   echo "No git repositories${only[*]:+ named ${only[*]}} in $root"; exit 1
 fi
 [ $nothing -gt 0 ] && [ ${#prune_dirs[@]} -gt 0 ] && echo "  nothing to free in $(count "$nothing" "other repository")"
+would=""; [ $dry_run -eq 1 ] && would="would prune"
 if [ ${#prune_dirs[@]} -eq 0 ]; then
-  echo "${green}Nothing to free${reset}"; exit 0
+  echo "${green}Nothing to free${reset}"
+  echo
+  banner "${bold}Summary${reset}"
+  totals repositories 0 0 "$checked" "$would"
+  exit 0
 fi
 echo
 echo "${bold}Total: $(size "$total")${reset}"
 if [ $dry_run -eq 1 ]; then
-  echo "Dry run: nothing is deleted"; exit 0
+  echo "Dry run: nothing is deleted"
+  echo
+  banner "${bold}Summary${reset}"
+  totals repositories ${#prune_dirs[@]} 0 $((checked - ${#prune_dirs[@]})) "$would"
+  exit 0
 fi
 if [ $yes -eq 0 ]; then
   if [ ! -t 0 ]; then
@@ -167,4 +176,7 @@ echo
 banner "${bold}Summary${reset}"
 [ ${#pruned[@]} -gt 0 ] && echo "${green}Freed $(size "$freed_total") in ${pruned[*]}${reset}"
 [ ${#failed[@]} -gt 0 ] && echo "${red}Not pruned: ${failed[*]}${reset}"
+echo
+# nothing was done for the ones with nothing to free, and for the ones skipped or kept above
+totals repositories ${#pruned[@]} ${#failed[@]} $((checked - ${#pruned[@]} - ${#failed[@]}))
 [ ${#failed[@]} -eq 0 ]

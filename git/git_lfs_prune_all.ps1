@@ -161,11 +161,20 @@ try {
   if ($nothing -gt 0 -and $to_prune.Count -gt 0) { Write-Host "  nothing to free in $(Format-Count $nothing 'other repository')" }
   if ($to_prune.Count -eq 0) {
     Write-Host 'Nothing to free' -ForegroundColor Green
+    Write-Host ''
+    Write-Banner 'Summary'
+    Write-Totals 'repositories' 0 0 $repositories.Count $(if ($DryRun) { 'would prune' })
     exit 0
   }
   Write-Host ''
   Write-Host "Total: $(Format-Size $total)"
-  if ($DryRun) { Write-Host 'Dry run: nothing is deleted'; exit 0 }
+  if ($DryRun) {
+    Write-Host 'Dry run: nothing is deleted'
+    Write-Host ''
+    Write-Banner 'Summary'
+    Write-Totals 'repositories' $to_prune.Count 0 ($repositories.Count - $to_prune.Count) 'would prune'
+    exit 0
+  }
   if (-not $Yes) {
     if ([Console]::IsInputRedirected) { Write-Host 'Not a terminal, so nothing can be asked: add -Yes to delete them'; exit 1 }
     if (-not (Test-Yes 'Delete them? Git asks origin first that it has them')) { Write-Host 'Nothing deleted'; exit 0 }
@@ -201,6 +210,9 @@ try {
   Write-Banner 'Summary'
   if ($pruned.Count -gt 0) { Write-Host "Freed $(Format-Size $freed_total) in $($pruned -join ' ')" -ForegroundColor Green }
   if ($failed.Count -gt 0) { Write-Host "Not pruned: $($failed -join ' ')" -ForegroundColor Red }
+  Write-Host ''
+  # nothing was done for the ones with nothing to free, and for the ones skipped or kept above
+  Write-Totals 'repositories' $pruned.Count $failed.Count ($repositories.Count - $pruned.Count - $failed.Count)
 } finally {
   try { [Console]::OutputEncoding = $encoding } catch { }
 }

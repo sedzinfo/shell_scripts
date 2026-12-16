@@ -77,11 +77,8 @@ done
 
 echo
 banner "${bold}Summary${reset}"
-echo "Cloned: ${#cloned[@]}"
-[ ${#cloned[@]} -gt 0 ] && printf '  %s\n' "${cloned[@]}"
-echo "Already there, skipped: ${#skipped[@]}"
-if [ ${#failed[@]} -gt 0 ]; then
-  echo "Failed (${#failed[@]}):"
-  printf '  %s\n' "${failed[@]}"
-  exit 1
-fi
+[ ${#cloned[@]} -gt 0 ] && { echo "Cloned:"; printf '  %s\n' "${cloned[@]}"; echo; }
+[ ${#failed[@]} -gt 0 ] && { echo "Failed:"; printf '  %s\n' "${failed[@]}"; echo; }
+# nothing was done for the ones that are already there
+totals repositories ${#cloned[@]} ${#failed[@]} ${#skipped[@]}
+[ ${#failed[@]} -eq 0 ]

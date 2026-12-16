@@ -91,10 +91,10 @@ foreach ($description in $descriptions) {
   if (-not $folder_of.ContainsKey($name)) {
     $folder_of[$name] = $dir
   } elseif ((Split-Path -Leaf $dir) -ceq $name) {
-    $duplicates += "$(Get-Relative $folder_of[$name]) (the same package as $(Get-Relative $dir))"
+    $duplicates += [pscustomobject]@{ Name = $name; Text = "$(Get-Relative $folder_of[$name]) (the same package as $(Get-Relative $dir))" }
     $folder_of[$name] = $dir
   } else {
-    $duplicates += "$(Get-Relative $dir) (the same package as $(Get-Relative $folder_of[$name]))"
+    $duplicates += [pscustomobject]@{ Name = $name; Text = "$(Get-Relative $dir) (the same package as $(Get-Relative $folder_of[$name]))" }
   }
 }
 
@@ -111,6 +111,8 @@ if ($selected.Count -eq 0) {
   if ($only.Count -gt 0) { Write-Host "No R packages named $($only -join ' ') in $Root" } else { Write-Host "No R packages in $Root" }
   exit 1
 }
+# the copies of these packages only
+$duplicates = @($duplicates | Where-Object { $selected -ccontains $_.Name })
 
 # XDG_CACHE_HOME first, as git_push_checked_all.ps1 uses it to give the checks their own folder
 $cache = if ($env:XDG_CACHE_HOME) { $env:XDG_CACHE_HOME } elseif ($env:LOCALAPPDATA) { $env:LOCALAPPDATA } else { Join-Path $HOME '.cache' }
@@ -171,7 +173,7 @@ function Invoke-R([string]$folder, [string]$log, [string[]]$arguments) {
 }
 
 Write-Host "Checking $($selected.Count) package(s) of $Root; logs in $out"
-foreach ($dup in $duplicates) { Write-Host "Skipped $dup" }
+foreach ($dup in $duplicates) { Write-Host "Skipped $($dup.Text)" }
 
 # locally a missing suggested package is a note, not an error, and the tests marked
 # skip_on_cran() run, as with devtools::check(); -AsCran keeps CRAN's rules. The variables
@@ -263,6 +265,10 @@ if ($with_notes.Count -gt 0) {
 }
 if ($with_ok.Count -gt 0) { Write-Host "OK: $($with_ok.Count)" -ForegroundColor Green }
 $unchecked = @($selected | Where-Object { $with_ok + $with_errors + $with_warnings + $with_notes -notcontains $_ })
-if ($unchecked.Count -gt 0) { Write-Host "Not checked: $($unchecked -join ' ')" -ForegroundColor Red; exit 1 }
-if ($with_errors.Count -gt 0) { exit 1 }
+if ($unchecked.Count -gt 0) { Write-Host "Not checked: $($unchecked -join ' ')" -ForegroundColor Red }
+Write-Host ''
+# only errors make a package fail; nothing was done for its copies in other folders
+$bad = $with_errors.Count + $unchecked.Count
+Write-Totals 'packages' ($selected.Count - $bad) $bad $duplicates.Count
+if ($bad -gt 0) { exit 1 }
 exit 0

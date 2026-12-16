@@ -103,6 +103,7 @@ for dir in "${dirs[@]}"; do
 done
 
 echo
+banner "${bold}Summary${reset}"
 if [ ${#failed[@]} -gt 0 ]; then
   echo "${red}Failed in ${#failed[@]}:${reset} ${failed[*]}"
   for top in "${needs[@]}"; do
@@ -112,4 +113,7 @@ fi
 echo "Installed $((${#dirs[@]} - ${#failed[@]})) of ${#dirs[@]} into $lib; logs in $out"
 echo "An R session that had loaded one of them keeps the old version until R is restarted"
 echo "(in RStudio: Session > Restart R)."
+echo
+# nothing was done for the copies of a package in other folders
+totals packages $((${#dirs[@]} - ${#failed[@]})) ${#failed[@]} ${#skipped[@]}
 [ ${#failed[@]} -eq 0 ]

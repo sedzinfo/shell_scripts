@@ -69,7 +69,9 @@ function Format-Row([string]$repo, [string]$branch, [string]$commits, [string]$r
   return [pscustomobject]@{ Cells = '{0,-32} {1,-12} {2,7} ' -f $repo, $branch, $commits; Lead = $lead; Color = $color; Rest = $rest }
 }
 
-$notPushed = @(); $summary = @(); $nothing = 0; $toPush = @()
+# for the table at the end: $pushed counts, in a dry run, the ones that it would push, and
+# $nothing the ones with nothing to push or nowhere to push to
+$notPushed = @(); $summary = @(); $pushed = 0; $nothing = 0; $toPush = @()
 foreach ($folder in $folders) {
   $dir = $folder.FullName; $repo = $folder.Name
   # the branch (also in a repository without commits yet) and where it is pushed to
@@ -81,7 +83,7 @@ foreach ($folder in $folders) {
   if (-not $remote -or $remote -eq '.' -or -not $merge) {
     # without an upstream branch there is nowhere to push to
     if ($branch) { $reason = "no upstream branch (git push -u origin $branch the first time)" } else { $reason = 'detached HEAD' }
-    $summary += Format-Row $repo $branch '' "skipped: $reason"
+    $summary += Format-Row $repo $branch '' "skipped: $reason"; $nothing++
     continue
   }
   # fetched first, so that a repository behind GitHub is seen
@@ -95,7 +97,7 @@ foreach ($folder in $folders) {
   $sha = git -C $dir rev-parse -q --verify HEAD 2> $null
   if (-not $upstream -or -not $sha) {
     if (-not $sha) { $reason = 'no commits yet' } else { $reason = 'its branch is not on GitHub (deleted there?)' }
-    $summary += Format-Row $repo $branch '' "skipped: $reason"
+    $summary += Format-Row $repo $branch '' "skipped: $reason"; $nothing++
     continue
   }
   $ahead = [int](git -C $dir rev-list --count "$upstream..$sha")
@@ -137,7 +139,7 @@ foreach ($item in $toPush) {
   $target = "$($item.Remote)/$($item.Merge -replace '^refs/heads/', '')"
   if ($DryRun) {
     $summary += Format-Row $item.Repo $item.Branch $item.Ahead "would push to $target"
-    continue
+    $pushed++; continue
   }
   # the commit that was listed, to the branch on GitHub; git prints why when it fails. On
   # Windows through cmd, so that what git writes to stderr is text, not errors of PowerShell
@@ -151,6 +153,7 @@ foreach ($item in $toPush) {
   }
   if ($LASTEXITCODE -eq 0) {
     $summary += Format-Row $item.Repo $item.Branch $item.Ahead " to $target" 'pushed' 'Green'
+    $pushed++
   } else {
     $notPushed += $item.Repo
     # why, without the lines of git that say only that it failed (To ..., hints)
@@ -170,11 +173,11 @@ if ($summary.Count -gt 0) {
     if ($row.Lead) { Write-Host $row.Lead -ForegroundColor $row.Color -NoNewline }
     Write-Host $row.Rest
   }
+  if ($DryRun) { Write-Host 'Dry run: nothing was pushed' }
+  if ($notPushed.Count -gt 0) { Write-Host "Not pushed: $($notPushed -join ' ')" -ForegroundColor Red }
+  Write-Host ''
 }
-if ($nothing -gt 0) { Write-Host "  Nothing to push in $(Format-Count $nothing 'repository')" }
-if ($DryRun) { Write-Host 'Dry run: nothing was pushed' }
-if ($notPushed.Count -gt 0) {
-  Write-Host "Not pushed: $($notPushed -join ' ')" -ForegroundColor Red
-  exit 1
-}
+$would = if ($DryRun) { 'would push' } else { '' }
+Write-Totals 'repositories' $pushed $notPushed.Count $nothing $would
+if ($notPushed.Count -gt 0) { exit 1 }
 exit 0

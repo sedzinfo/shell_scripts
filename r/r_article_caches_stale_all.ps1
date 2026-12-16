@@ -304,7 +304,13 @@ foreach ($description in $descriptions) {
 # packages without cached articles have no stale caches, so that is no failure (and a build
 # after this, in a fresh clone, still runs)
 $named = if ($only.Count -gt 0) { " named $($only -join ' ')" } else { '' }
-if ($dirs.Count -eq 0 -and $matched -gt 0) { Write-Host "No cached articles in the R packages$named of $Root"; exit 0 }
+if ($dirs.Count -eq 0 -and $matched -gt 0) {
+  Write-Host "No cached articles in the R packages$named of $Root"
+  Write-Host ''
+  Write-Banner 'Summary'
+  Write-Totals 'packages' 0 0 $matched $(if ($mode -eq 'report') { 'stale' })
+  exit 0
+}
 if ($dirs.Count -eq 0) { Write-Host "No R packages$named in $Root"; exit 1 }
 
 switch ($mode) {
@@ -336,6 +342,9 @@ function Invoke-Analysis([string]$dir, [string]$runMode, [string[]]$delete) {
 # first what each cache is; -Clean deletes nothing yet, and lists the stale ones of each package
 $first = if ($mode -eq 'clean') { 'report' } else { $mode }
 $staleLeft = 0; $cleaned = 0; $failed = @(); $staleOf = @{}; $unread = @{}
+# for the table at the end: how many stale caches each package has, and whether caches of it
+# were deleted or recorded
+$staleIn = @{}; $changed = @{}
 try {
   foreach ($dir in $dirs) {
     Write-Host ''
@@ -350,6 +359,7 @@ try {
     foreach ($line in $output) {
       $status, $article, $cachedAt, $uses, $details = $line -split "`t"
       if (-not $article) { continue }
+      if ($mode -eq 'accept') { $changed[$dir] = $true }
       Write-Host ('  {0,-44} ' -f $article) -NoNewline
       if ($uses -eq '1') { $functions = '1 function' } else { $functions = "$uses functions" }
       switch -Wildcard ($status) {
@@ -363,10 +373,12 @@ try {
         default      { Write-Host "$status $details" }
       }
     }
+    $staleIn[$dir] = $staleOf[$dir].Count
   }
 
   # -Clean: the question, then the stale caches deleted (only the ones listed), and the
   # fingerprint recorded in the others
+  $delete = $false
   if ($mode -eq 'clean') {
     $delete = $true
     if ($staleLeft -gt 0 -and -not $Yes) {
@@ -387,7 +399,7 @@ try {
           $status, $article, $null = $line -split "`t"
           if ($status -like '*+cleaned') {
             Write-Host '  cache deleted' -ForegroundColor Green -NoNewline; Write-Host ": $(Get-Relative $dir)/$article"
-            $cleaned++; $staleLeft--
+            $cleaned++; $staleLeft--; $staleIn[$dir]--; $changed[$dir] = $true
           }
         }
       }
@@ -408,5 +420,18 @@ if ($cleaned -gt 0) { Write-Host "Deleted $caches; their articles are touched, s
 if ($staleLeft -gt 0) { Write-Host "${stale}: r_article_caches_stale_all.ps1 -Clean deletes them" -ForegroundColor Yellow }
 if ($failed.Count -gt 0) { Write-Host "Could not be read: $($failed -join ' ')" -ForegroundColor Red }
 if ($staleLeft -eq 0 -and $cleaned -eq 0 -and $failed.Count -eq 0) { Write-Host 'No stale caches' -ForegroundColor Green }
+Write-Host ''
+# the table counts the packages. A package fails when it could not be read, or when a stale
+# cache of it could not be deleted; when none was to be deleted, the stale ones have a column
+$withStale = 0; $good = 0
+foreach ($dir in $dirs) {
+  if ($staleIn[$dir] -gt 0) { $withStale++ } elseif ($changed[$dir]) { $good++ }
+}
+$nothing = $matched - $withStale - $good - $failed.Count
+if ($mode -eq 'accept' -or $delete) {
+  Write-Totals 'packages' $good ($withStale + $failed.Count) $nothing
+} else {
+  Write-Totals 'packages' $withStale $failed.Count $nothing 'stale'
+}
 if ($staleLeft -gt 0 -or $failed.Count -gt 0) { exit 1 }
 exit 0

@@ -423,4 +423,7 @@ elif [ $relogin -eq 1 ]; then
 fi
 echo "By hand: RealVNC Viewer from realvnc.com (it has no download link for scripts), and Mplus with your licence."
 echo "Next: git_clone_all.sh downloads your repositories, r_install_dependencies.sh the R packages each one needs."
+echo
+# nothing was done for the steps you skipped
+totals steps ${#installed[@]} ${#failed[@]} ${#skipped[@]}
 [ ${#failed[@]} -eq 0 ]

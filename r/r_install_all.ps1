@@ -147,6 +147,7 @@ foreach ($dir in $dirs) {
 }
 
 Write-Host ''
+Write-Banner 'Summary'
 if ($failed.Count -gt 0) {
   Write-Host "Failed in $($failed.Count):" -ForegroundColor Red -NoNewline
   Write-Host " $($failed -join ' ')"
@@ -156,5 +157,8 @@ if ($failed.Count -gt 0) {
 Write-Host "Installed $($dirs.Count - $failed.Count) of $($dirs.Count) into $lib; logs in $out"
 Write-Host 'An R session that had loaded one of them keeps the old version until R is restarted'
 Write-Host '(in RStudio: Session > Restart R).'
+Write-Host ''
+# nothing was done for the copies of a package in other folders
+Write-Totals 'packages' ($dirs.Count - $failed.Count) $failed.Count $skipped.Count
 if ($failed.Count -gt 0) { exit 1 }
 exit 0

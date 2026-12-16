@@ -150,7 +150,7 @@ else
 fi
 [ ${#no_roxygen[@]} -gt 0 ] && echo "Skipped, no roxygen comments: ${no_roxygen[*]}"
 
-failed=(); out_of_date=(); to_commit=(); summary=()
+failed=(); out_of_date=(); to_commit=(); summary=(); updated=0
 for dir in "${dirs[@]}"; do
   label=$(relative "$dir")
   name=$(awk -F': *' '$1 == "Package" { sub(/[ \t\r]+$/, "", $2); print $2; exit }' "$dir/DESCRIPTION")
@@ -187,7 +187,7 @@ for dir in "${dirs[@]}"; do
       [ -n "$recorded" ] && [ "${recorded%.*}" != "${installed%.*}" ] &&
         echo "    written with roxygen2 $recorded, this is $installed: some differences may only be layout"
     else
-      result="updated $(count "$count" file)"
+      result="updated $(count "$count" file)"; updated=$((updated + 1))
       top=$(git -C "$dir" rev-parse --show-toplevel 2> /dev/null) && to_commit+=("${top##*/}")
       echo "  ${green}$result${reset}: $files"
     fi
@@ -211,13 +211,20 @@ echo
 if [ ${#failed[@]} -gt 0 ]; then
   echo "${red}Failed in ${#failed[@]}:${reset}"
   printf '  %s\n' "${failed[@]}"
+  echo
 fi
 if [ ${#out_of_date[@]} -gt 0 ]; then
   echo "${yellow}Out of date in ${#out_of_date[@]}:${reset} ${out_of_date[*]}"
   echo "  r_document_all.sh ${out_of_date[*]##*/} updates them; git diff then shows what changed"
+  echo
 fi
 mapfile -t to_commit < <(printf '%s\n' "${to_commit[@]}" | grep . | sort -u)
 if [ ${#to_commit[@]} -gt 0 ]; then
   echo "Changed, to commit and push: ${to_commit[*]}"
+  echo
 fi
+# nothing was done for the ones that are up to date or have no roxygen comments
+would=""; [ $check -eq 1 ] && would="out of date"
+changes=$((updated + ${#out_of_date[@]}))
+totals packages "$changes" ${#failed[@]} $((${#dirs[@]} - changes - ${#failed[@]} + ${#no_roxygen[@]})) "$would"
 [ ${#failed[@]} -eq 0 ] && [ ${#out_of_date[@]} -eq 0 ]
