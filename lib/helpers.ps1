@@ -76,6 +76,63 @@ function Get-Relative([string]$path) {
   return $path
 }
 
+# runs git with the same arguments in each of the folders, 8 at a time, as starting git takes
+# 0.2 seconds on Windows. Returns, in the order of the folders, how each went: its Folder, its
+# exit Code, its Output, and what it Said (errors and warnings). The git commands get $variables
+# as environment variables. They have no window, so they must not ask anything
+function Invoke-GitAll([string[]]$folders, [string]$arguments, [hashtable]$variables = @{}) {
+  # a git that does not start ends the script: the answers after it would be of other folders
+  $ErrorActionPreference = 'Stop'
+  $git = (Get-Command git -CommandType Application | Select-Object -First 1).Source
+  $runs = @()
+  foreach ($folder in $folders) {
+    while (@($runs | Where-Object { -not $_.Process.HasExited }).Count -ge 8) { Start-Sleep -Milliseconds 20 }
+    $info = New-Object System.Diagnostics.ProcessStartInfo $git, "-C `"$folder`" $arguments"
+    foreach ($name in $variables.Keys) { $info.EnvironmentVariables[$name] = $variables[$name] }
+    $info.UseShellExecute = $false
+    $info.CreateNoWindow = $true
+    # read as UTF-8, so that names with Greek or other letters are right
+    $info.RedirectStandardOutput = $true; $info.StandardOutputEncoding = [Text.Encoding]::UTF8
+    $info.RedirectStandardError = $true; $info.StandardErrorEncoding = [Text.Encoding]::UTF8
+    $process = [System.Diagnostics.Process]::Start($info)
+    # both are read while it runs, so that a long answer cannot hold it up
+    $runs += [pscustomobject]@{
+      Folder = $folder; Process = $process
+      Output = $process.StandardOutput.ReadToEndAsync(); Said = $process.StandardError.ReadToEndAsync()
+    }
+  }
+  foreach ($run in $runs) {
+    $run.Process.WaitForExit()
+    [pscustomobject]@{
+      Folder = $run.Folder; Code = $run.Process.ExitCode; Output = $run.Output.Result; Said = $run.Said.Result
+    }
+  }
+}
+
+# fetches the repositories whose folders are given, 8 at a time and without asking anything;
+# then, one at a time, those that needed a password, a passphrase or a new host key, where ssh
+# and git can ask as usual, and the worktrees of one repository that were in each other's way.
+# Returns the folders of those that could not be fetched
+function Invoke-FetchAll([string[]]$folders) {
+  if ($folders.Count -eq 0) { return }
+  $activity = "Fetching $(Format-Count $folders.Count 'repository')"
+  Write-Progress -Activity $activity
+  # no question from git, from ssh, or in a window of the Git Credential Manager
+  $ssh = if ($env:GIT_SSH_COMMAND) { $env:GIT_SSH_COMMAND } else { 'ssh' }
+  $quiet = @{ GIT_TERMINAL_PROMPT = '0'; GCM_INTERACTIVE = 'never'; GIT_SSH_COMMAND = "$ssh -o BatchMode=yes" }
+  $fetches = @(Invoke-GitAll $folders 'fetch -q' $quiet)
+  Write-Progress -Activity $activity -Completed
+  foreach ($fetch in $fetches) {
+    if ($fetch.Code -eq 0) { continue }
+    if ($fetch.Said -match 'cannot lock ref|Permission denied|Host key verification failed|terminal prompts disabled|could not read (Username|Password)') {
+      # again, on its own, where ssh or git can ask
+      git -C $fetch.Folder fetch -q 2> $null
+      if ($LASTEXITCODE -eq 0) { continue }
+    }
+    $fetch.Folder
+  }
+}
+
 # the token for GitHub: $env:GITHUB_TOKEN, else the GitHub CLI's when it is logged in (gh auth
 # login); nothing without either
 function Get-GitHubToken {

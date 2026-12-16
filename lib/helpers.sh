@@ -121,8 +121,9 @@ in_parallel() {
 
 # fetches the repositories whose folders are given, 8 at a time and without asking
 # anything; then, one at a time, those that needed a password, a passphrase or a new
-# host key, where ssh and git can ask as usual. fetch_result then tells how each went.
-# On a terminal, a line says what is going on meanwhile
+# host key, where ssh and git can ask as usual, and the worktrees of one repository that
+# were in each other's way. fetch_result then tells how each went. On a terminal, a line
+# says what is going on meanwhile
 fetch_folders=(); fetch_failed=(); fetch_says=()
 fetch_all() {
   local i tmp indices=()
@@ -136,7 +137,7 @@ fetch_all() {
   [ -t 2 ] && printf '\r\033[K' >&2
   for ((i = 0; i < $#; i++)); do
     if [ -e "$tmp/$i.failed" ] &&
-       grep -qE 'Permission denied|Host key verification failed|terminal prompts disabled|could not read (Username|Password)' "$tmp/$i"; then
+       grep -qE 'cannot lock ref|Permission denied|Host key verification failed|terminal prompts disabled|could not read (Username|Password)' "$tmp/$i"; then
       # again, on its own, where ssh or git can ask
       git -C "${fetch_folders[i]}" fetch -q 2> "$tmp/$i" && rm -f "$tmp/$i.failed"
     fi
@@ -146,9 +147,10 @@ fetch_all() {
   rm -rf "$tmp"
 }
 
-# in the background for fetch_all: the fetch of one repository, asking nothing
+# in the background for fetch_all: the fetch of one repository, asking nothing, also not in a
+# window of the Git Credential Manager
 _fetch_quietly() {
-  GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh} -o BatchMode=yes" \
+  GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh} -o BatchMode=yes" \
     git -C "${fetch_folders[$1]}" fetch -q 2> "$_fetch_into/$1" || : > "$_fetch_into/$1.failed"
 }
 

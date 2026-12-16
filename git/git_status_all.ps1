@@ -41,35 +41,51 @@ if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
 }
 
 $attention = 0
+
+# the repositories; unless -NoFetch, all fetched first, 8 at a time
+$repos = @(Get-ChildItem -LiteralPath $Folder -Directory |
+  Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName '.git') } | ForEach-Object { $_.FullName })
+$unfetched = @(if (-not $NoFetch) { Invoke-FetchAll $repos })
+
+# what git says of all of them, also 8 at a time, with as few commands as possible, as starting
+# git is what takes the time: the branch with the uncommitted files, then the names of the
+# branches and of the stash. Nothing is printed until the end, so show what is going on
+Write-Progress -Activity 'Looking at the repositories'
+$states = @(Invoke-GitAll $repos 'status --porcelain=v2 --branch')
+$refs = @(Invoke-GitAll $repos 'for-each-ref --format=%(refname) refs/heads refs/stash')
+# where there are uncommitted files, their names too, also of those inside new folders
+$dirty = @($states | Where-Object { $_.Output -match '(?m)^[^#]' } | ForEach-Object { $_.Folder })
+$files = @{}
+foreach ($list in Invoke-GitAll $dirty 'status --porcelain -z --untracked-files=all') {
+  $files[$list.Folder] = $list.Output -split "`0"
+}
+
 # the columns of each repository, printed once all are known, so that the dates and times line
 # up after the notes, the longest of which sets their width
 $rows = @()
-
-foreach ($dir in Get-ChildItem -LiteralPath $Folder -Directory) {
-  $path = $dir.FullName
-  if (-not (Test-Path -LiteralPath (Join-Path $path '.git'))) { continue }
-  # nothing is printed until the end, so show which repository is being looked at
-  Write-Progress -Activity 'Looking at the repositories' -Status $dir.Name
-  # the branch, also in a repository without commits yet
-  $branch = git -C $path symbolic-ref -q --short HEAD 2> $null
-  if (-not $branch) { $branch = 'HEAD' }
+for ($r = 0; $r -lt $repos.Count; $r++) {
+  $path = $repos[$r]
+  # what is wrong with a repository that git cannot read
+  if ($states[$r].Said) { Write-Host $states[$r].Said.TrimEnd() }
+  # the branch, also in a repository without commits yet; the commits to push and to pull, when
+  # it has an upstream branch; and the number of uncommitted files
+  $branch = 'HEAD'; $ahead = $null; $behind = $null; $changed = 0
+  switch -Regex ($states[$r].Output -split "`n") {
+    '^# branch\.head (?!\(detached\)$)(.+)' { $branch = $Matches[1] }
+    '^# branch\.ab \+(\d+) -(\d+)' { $ahead = [int]$Matches[1]; $behind = [int]$Matches[2] }
+    '^[^#]' { $changed++ }
+  }
 
   # each note is its text and its color
   $notes = @()
   # the uncommitted files: their number, "uncommitted" first among the notes, and the date and
   # time of the file changed last: the files inside new folders too, not deleted files (they
-  # have no date), and the new name of a renamed file. All empty when everything is committed.
-  # Read as UTF-8, so that names with Greek or other letters are found
+  # have no date), and the new name of a renamed file. All empty when everything is committed
   $number = ''; $day = ''; $clock = ''
-  $changed = @(git -C $path status --porcelain).Count
   if ($changed -gt 0) {
     $number = $changed
     $notes += , @('uncommitted', 'Red')
-    $encoding = [Console]::OutputEncoding
-    [Console]::OutputEncoding = [Text.Encoding]::UTF8
-    $raw = (git -C $path status --porcelain -z --untracked-files=all) -join ''
-    [Console]::OutputEncoding = $encoding
-    $entries = $raw -split "`0"
+    $entries = $files[$path]
     $latest = $null
     for ($i = 0; $i -lt $entries.Count; $i++) {
       $entry = $entries[$i]
@@ -82,35 +98,30 @@ foreach ($dir in Get-ChildItem -LiteralPath $Folder -Directory) {
     }
     if ($latest) { $day = $latest.ToString('dd/MM/yyyy'); $clock = $latest.ToString('HH:mm') }
   }
-  if (-not $NoFetch) {
-    git -C $path fetch -q 2> $null
-    if ($LASTEXITCODE -ne 0) { $notes += , @('not fetched', 'Yellow') }
-  }
-  git -C $path rev-parse --verify -q '@{u}' *> $null
-  if ($LASTEXITCODE -eq 0) {
-    $ahead = [int](git -C $path rev-list --count '@{u}..HEAD')
-    $behind = [int](git -C $path rev-list --count 'HEAD..@{u}')
+  if ($unfetched -contains $path) { $notes += , @('not fetched', 'Yellow') }
+  # on a detached HEAD git can count the commits of the branch it was on, so that comes first
+  if ($branch -ceq 'HEAD') {
+    $notes += , @('detached HEAD', 'Yellow')
+  } elseif ($null -ne $ahead) {
     if ($ahead -gt 0) { $notes += , @("$ahead to push", 'Red') }
     if ($behind -gt 0) { $notes += , @("$behind to pull", 'Yellow') }
-  } elseif ($branch -eq 'HEAD') {
-    $notes += , @('detached HEAD', 'Yellow')
   } else {
     $notes += , @('no upstream branch', 'Yellow')
   }
   # the other branches with commits that are on no branch of GitHub, and the stashes
-  $others = 0
-  foreach ($ref in @(git -C $path for-each-ref --format='%(refname)' refs/heads)) {
-    if ($ref -ceq "refs/heads/$branch") { continue }
+  $others = 0; $stashes = 0
+  foreach ($ref in $refs[$r].Output -split "`n") {
+    if (-not $ref -or $ref -ceq "refs/heads/$branch") { continue }
+    if ($ref -ceq 'refs/stash') { $stashes = @(git -C $path stash list).Count; continue }
     if ([int](git -C $path rev-list --count $ref --not --remotes) -gt 0) { $others++ }
   }
   if ($others -eq 1) { $notes += , @('1 other branch not on GitHub', 'Red') }
   if ($others -gt 1) { $notes += , @("$others other branches not on GitHub", 'Red') }
-  $stashes = @(git -C $path stash list).Count
   if ($stashes -gt 0) { $notes += , @("$stashes stashed", 'Red') }
 
   if ($notes.Count -eq 0) { $notes += , @('clean', 'Green') } else { $attention++ }
   $rows += [pscustomobject]@{
-    Name = $dir.Name; Branch = $branch; Number = $number; Notes = $notes; Day = $day; Clock = $clock
+    Name = Split-Path $path -Leaf; Branch = $branch; Number = $number; Notes = $notes; Day = $day; Clock = $clock
     # the notes without their colors, for their width
     Plain = @($notes | ForEach-Object { $_[0] }) -join ', '
   }

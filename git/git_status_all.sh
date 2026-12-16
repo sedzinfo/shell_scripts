@@ -36,17 +36,26 @@ note() { colors+=("$1"); notes+=("$2"); }
 # line up after the notes, the longest of which sets their width
 names=(); branches=(); numbers=(); texts=(); plains=(); days=(); clocks=()
 for dir in "${repos[@]}"; do
-  # the branch, also in a repository without commits yet
-  branch=$(git -C "$dir" symbolic-ref -q --short HEAD) || branch=HEAD
+  # with as few git commands as possible, as starting git takes time on Windows: the branch,
+  # also in a repository without commits yet; the commits to push and to pull, when it has an
+  # upstream branch; and the number of uncommitted files
+  branch=HEAD; ahead=""; behind=""; changed=0
+  while read -r kind key value other; do
+    case "$kind $key" in
+      "# branch.head") [ "$value" = "(detached)" ] || branch=$value ;;
+      "# branch.ab")   ahead=${value#+}; behind=${other#-} ;;
+      "# "*)           ;;
+      *)               changed=$((changed + 1)) ;;
+    esac
+  done < <(git -C "$dir" status --porcelain=v2 --branch)
 
   colors=(); notes=()
   # the uncommitted files: their number, "uncommitted" first among the notes, and the date and
   # time of the file changed last: the files inside new folders too, not deleted files (they
   # have no date), and the new name of a renamed file. All empty when everything is committed
   number=""; day=""; clock=""
-  changed=$(git -C "$dir" status --porcelain | wc -l)
-  if [ "$changed" -gt 0 ]; then
-    number=$((changed)) # without the spaces that BSD wc puts before the number
+  if [ $changed -gt 0 ]; then
+    number=$changed
     note "$red" uncommitted
     latest=0
     while IFS= read -r -d '' entry; do
@@ -66,25 +75,24 @@ for dir in "${repos[@]}"; do
     fetch_result "$dir"
     [ "$fetched" -eq 1 ] || note "$yellow" "not fetched"
   fi
-  if git -C "$dir" rev-parse --verify -q "@{u}" > /dev/null; then
-    ahead=$(git -C "$dir" rev-list --count "@{u}..HEAD")
-    behind=$(git -C "$dir" rev-list --count "HEAD..@{u}")
+  # on a detached HEAD git can count the commits of the branch it was on, so that comes first
+  if [ "$branch" = "HEAD" ]; then
+    note "$yellow" "detached HEAD"
+  elif [ -n "$ahead" ]; then
     [ "$ahead" -gt 0 ] && note "$red" "$ahead to push"
     [ "$behind" -gt 0 ] && note "$yellow" "$behind to pull"
-  elif [ "$branch" = "HEAD" ]; then
-    note "$yellow" "detached HEAD"
   else
     note "$yellow" "no upstream branch"
   fi
   # the other branches with commits that are on no branch of GitHub, and the stashes
-  others=0
+  others=0; stashes=0
   while IFS= read -r ref; do
     [ "$ref" = "refs/heads/$branch" ] && continue
+    [ "$ref" = refs/stash ] && { stashes=$(git -C "$dir" stash list | wc -l); continue; }
     [ "$(git -C "$dir" rev-list --count "$ref" --not --remotes)" -gt 0 ] && others=$((others + 1))
-  done < <(git -C "$dir" for-each-ref --format='%(refname)' refs/heads)
+  done < <(git -C "$dir" for-each-ref --format='%(refname)' refs/heads refs/stash)
   [ $others -eq 1 ] && note "$red" "1 other branch not on GitHub"
   [ $others -gt 1 ] && note "$red" "$others other branches not on GitHub"
-  stashes=$(git -C "$dir" stash list | wc -l)
   [ "$stashes" -gt 0 ] && note "$red" "$stashes stashed"
 
   if [ ${#notes[@]} -eq 0 ]; then
