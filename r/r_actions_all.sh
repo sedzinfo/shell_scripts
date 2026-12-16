@@ -63,47 +63,7 @@ if [ ${#dirs[@]} -eq 0 ]; then
   echo "No R packages${only[*]:+ named ${only[*]}} in $root"; exit 1
 fi
 
-# the token: GITHUB_TOKEN, else the GitHub CLI's when it is logged in. curl gets it on its
-# standard input, so that it is not in the list of processes, which others can see
-token="${GITHUB_TOKEN:-}"
-if [ -z "$token" ] && command -v gh > /dev/null; then
-  token=$(gh auth token 2> /dev/null)
-fi
-config=('header = "Accept: application/vnd.github+json"' 'header = "X-GitHub-Api-Version: 2022-11-28"')
-[ -n "$token" ] && config+=("header = \"Authorization: Bearer $token\"")
-
-# asks GitHub for https://api.github.com/$1 and puts the answer in $answer. Returns 0; 4 when
-# GitHub has no such thing; or 1, with the reason in $api_error. After a token GitHub
-# refuses, or its limit of requests, the questions that follow are not asked
-api_error=""; api_stop=0
-api() {
-  local code
-  answer=""
-  [ $api_stop -eq 1 ] && return 1
-  answer=$(printf '%s\n' "${config[@]}" |
-           curl -sL --retry 2 --max-time 30 --config - -w '\n%{http_code}' "https://api.github.com/$1") ||
-    { api_error="GitHub could not be reached"; answer=""; return 1; }
-  code=${answer##*$'\n'}; answer=${answer%$'\n'*}
-  case "$code" in
-    200) return 0 ;;
-    404) answer=""; return 4 ;;
-    401) api_error="GitHub did not accept the token (GITHUB_TOKEN, or the GitHub CLI's: gh auth login)"; api_stop=1 ;;
-    403|429)
-      if [[ "$answer" == *"rate limit"* ]]; then
-        api_error="GitHub's limit of requests an hour was reached"
-        [ -z "$token" ] && api_error+=" (60 without a token: gh auth login, or GITHUB_TOKEN)"
-        api_stop=1
-      else
-        api_error="GitHub answered $code: $(jq -r '.message // empty' <<< "$answer" 2> /dev/null)"
-      fi ;;
-    *) api_error="GitHub answered $code" ;;
-  esac
-  answer=""
-  return 1
-}
-
-# a value as a part of an address (a branch such as feature/x)
-uri() { jq -rn --arg value "$1" '$value | @uri'; }
+token=$(github_token)
 
 # what a workflow does, from what it runs (not its comments): check, build, or nothing
 kind_of() {

@@ -134,7 +134,8 @@ each of their workflows, one line each, with its result, branch, date and link:
 
 At the end it lists the repositories with a problem, and how many have no
 Actions at all; the exit code is 1 if any repository has a problem, so it can
-run from cron. `--problems` leaves out the lines that passed. Only the latest
+run from cron. It also lists the repositories whose runs it could not read, with
+the reason. `--problems` leaves out the lines that passed. Only the latest
 run of a workflow counts: a failure that a later run fixed is not shown.
 
 ```bash

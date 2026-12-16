@@ -70,28 +70,16 @@ $Folder = (Resolve-Path -LiteralPath $Folder).ProviderPath
 Install-Missing 'git:Git.Git:clones the repositories'
 if (-not (Get-Command git -ErrorAction SilentlyContinue)) { exit 1 }
 
-# Windows PowerShell 5.1 does not use TLS 1.2, which GitHub needs, unless told
-[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-
 # the list of repositories, 100 per page: with a token of that user, public and private;
 # otherwise public only (a token of someone else still raises the limit of requests)
-$url = "https://api.github.com/users/$User/repos?type=owner"; $headers = @{}
-# the token: GITHUB_TOKEN, else the GitHub CLI's when it is logged in
-$token = $env:GITHUB_TOKEN
-if (-not $token -and (Get-Command gh -ErrorAction SilentlyContinue)) {
-  $token = (gh auth token 2> $null)
-}
+$path = "users/$([uri]::EscapeDataString($User))/repos?type=owner"
+$token = Get-GitHubToken
 $scope = 'public only: no token ($env:GITHUB_TOKEN or gh auth login for private ones)'
 if ($token) {
-  $headers = @{ Authorization = "Bearer $token" }
-  try {
-    $owner = (Invoke-RestMethod -Uri 'https://api.github.com/user' -Headers $headers -UseBasicParsing).login
-  } catch {
-    Write-Host 'GitHub did not accept the token'
-    exit 1
-  }
+  $owner = (Get-GitHub 'user').login
+  if ($script:status -ne 200) { Write-Host $script:apiError; exit 1 }
   if ($owner -eq $User) {
-    $url = 'https://api.github.com/user/repos?affiliation=owner'
+    $path = 'user/repos?affiliation=owner'
     $scope = 'public and private'
   } else {
     $scope = "public only: the token is $owner's, not $User's"
@@ -101,12 +89,9 @@ if ($token) {
 $repos = @()
 $page = 1
 while ($true) {
-  try {
-    $response = Invoke-RestMethod -Uri "$url&per_page=100&page=$page" -Headers $headers -UseBasicParsing
-  } catch {
-    Write-Host 'Could not reach GitHub'
-    exit 1
-  }
+  $response = Get-GitHub "$path&per_page=100&page=$page"
+  if ($script:status -eq 404) { Write-Host "GitHub user or organization not found: $User"; exit 1 }
+  if ($script:status -ne 200) { Write-Host $script:apiError; exit 1 }
   # piped, so that the list is taken apart the same way in every PowerShell version
   $batch = @($response | ForEach-Object { $_ } | Where-Object { $null -ne $_ })
   if ($batch.Count -eq 0) { break }

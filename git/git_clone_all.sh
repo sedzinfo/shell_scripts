@@ -27,24 +27,14 @@ command -v curl > /dev/null && command -v jq > /dev/null || exit 1
 # the list of repositories, 100 per page: with a token of that user, public and
 # private; otherwise public only (a token of someone else still raises the limit
 # of requests)
-url="https://api.github.com/users/$user/repos?type=owner"; config=()
-token="${GITHUB_TOKEN:-}"
-if [ -z "$token" ] && command -v gh > /dev/null; then
-  token=$(gh auth token 2> /dev/null)
-fi
-# curl gets the token on its standard input, as a header, so that it is not in the list
-# of processes, which others can see
-github_api() { printf '%s\n' "${config[@]}" | curl -fsS --config - "$@"; }
+path="users/$(uri "$user")/repos?type=owner"
+token=$(github_token)
 scope="public only: no token (GITHUB_TOKEN=ghp_... or gh auth login for private ones)"
 if [ -n "$token" ]; then
-  config=("header = \"Authorization: Bearer $token\"")
-  # curl's answer first, then jq: piped, only jq's status would count, which is 0 also
-  # when curl failed
-  if ! owner=$(github_api https://api.github.com/user) || ! owner=$(jq -r .login <<< "$owner"); then
-    echo "GitHub did not accept the token"; exit 1
-  fi
+  api user || { echo "$api_error"; exit 1; }
+  owner=$(jq -r .login <<< "$answer")
   if [ "${owner,,}" = "${user,,}" ]; then
-    url="https://api.github.com/user/repos?affiliation=owner"
+    path="user/repos?affiliation=owner"
     scope="public and private"
   else
     scope="public only: the token is $owner's, not $user's"
@@ -54,8 +44,13 @@ fi
 repos=()
 page=1
 while :; do
-  response=$(github_api "$url&per_page=100&page=$page") || { echo "Could not reach GitHub"; exit 1; }
-  mapfile -t batch < <(jq -r '.[] | "\(.name) \(.ssh_url)"' <<< "$response")
+  api "$path&per_page=100&page=$page"; status=$?
+  if [ $status -eq 4 ]; then
+    echo "GitHub user or organization not found: $user"; exit 1
+  elif [ $status -ne 0 ]; then
+    echo "$api_error"; exit 1
+  fi
+  mapfile -t batch < <(jq -r '.[] | "\(.name) \(.ssh_url)"' <<< "$answer")
   [ ${#batch[@]} -eq 0 ] && break
   repos+=("${batch[@]}")
   page=$((page + 1))

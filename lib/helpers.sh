@@ -166,6 +166,68 @@ fetch_result() {
   done
 }
 
+# the token for GitHub: GITHUB_TOKEN, else the GitHub CLI's when it is logged in (gh auth
+# login); nothing without either
+github_token() {
+  if [ -n "${GITHUB_TOKEN:-}" ]; then
+    printf '%s\n' "$GITHUB_TOKEN"
+  elif command -v gh > /dev/null; then
+    gh auth token 2> /dev/null
+  fi
+}
+
+# asks GitHub for https://api.github.com/$1 and puts the answer in $answer. Returns 0; 4 when
+# GitHub has no such thing; or 1, with the reason in $api_error. After a token GitHub
+# refuses, its limit of requests, or when it cannot be reached, the questions that follow are
+# not asked. A fault of GitHub's (500 and up) or of the connection is tried again twice, here
+# and not with the --retry of curl, which prints the answers of all the tries one after the
+# other.
+# It sends the token that the script puts in token, as token=$(github_token): curl gets it on
+# its standard input, so that it is not in the list of processes, which others can see.
+# Needs curl and jq. Not for a $( ), which would lose $answer and $api_error
+token=""; api_error=""; api_stop=0
+api() {
+  local code try said config
+  config=('header = "Accept: application/vnd.github+json"' 'header = "X-GitHub-Api-Version: 2022-11-28"')
+  [ -n "$token" ] && config+=("header = \"Authorization: Bearer $token\"")
+  answer=""
+  [ $api_stop -eq 1 ] && return 1
+  for try in 1 2 3; do
+    # two lines follow the answer: why GitHub could not be reached (curl before 7.75 cannot
+    # tell, and complains about it), and the code of the answer
+    if answer=$(printf '%s\n' "${config[@]}" |
+                curl -sL --compressed --max-time 30 --config - -w '\n%{errormsg}\n%{http_code}' \
+                  "https://api.github.com/$1" 2> /dev/null); then
+      code=${answer##*$'\n'}
+    else
+      code=000
+    fi
+    answer=${answer%$'\n'*}; said=${answer##*$'\n'}; answer=${answer%$'\n'*}
+    [[ "$code" == [05]* && $try -lt 3 ]] || break
+    sleep 3
+  done
+  case "$code" in
+    200) return 0 ;;
+    404) answer=""; return 4 ;;
+    000) api_error="GitHub could not be reached${said:+: $said}"; api_stop=1 ;;
+    401) api_error="GitHub did not accept the token (GITHUB_TOKEN, or the GitHub CLI's: gh auth login)"; api_stop=1 ;;
+    *)
+      said=$(jq -r '.message // empty' <<< "$answer" 2> /dev/null)
+      if [[ "$code" == 4* && "$said" == *"rate limit"* ]]; then
+        api_error="GitHub's limit of requests an hour was reached"
+        [ -z "$token" ] && api_error+=" (60 without a token: gh auth login, or GITHUB_TOKEN)"
+        api_stop=1
+      else
+        api_error="GitHub answered $code${said:+: $said}"
+      fi ;;
+  esac
+  answer=""
+  return 1
+}
+
+# a value as a part of an address that api asks for (a branch such as feature/x)
+uri() { jq -rn --arg value "$1" '$value | @uri'; }
+
 # whether the script has a window of its own, which closes as soon as the script ends: it
 # was started by a double-click (Run in Terminal in the file manager), so it began the
 # session of its terminal, itself or through the sh -c that the file manager ran. A script

@@ -85,81 +85,6 @@ function Get-PkgdownWorkflow([string]$dir, [string]$dest) {
   return $null
 }
 
-# Windows PowerShell 5.1 does not use TLS 1.2, which GitHub needs, unless told
-[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-# no progress bar for each answer, which slows Windows PowerShell down
-$ProgressPreference = 'SilentlyContinue'
-
-# GitHub is asked only for such a site: the token is read the first time
-$script:headers = $null; $script:token = $null
-function Initialize-GitHub {
-  if ($script:headers) { return }
-  # the token: GITHUB_TOKEN, else the GitHub CLI's when it is logged in
-  $script:token = $env:GITHUB_TOKEN
-  if (-not $script:token -and (Get-Command gh -ErrorAction SilentlyContinue)) {
-    $script:token = (gh auth token 2> $null)
-  }
-  $script:headers = @{ Accept = 'application/vnd.github+json'; 'X-GitHub-Api-Version' = '2022-11-28' }
-  if ($script:token) { $script:headers.Authorization = "Bearer $($script:token)" }
-}
-
-# asks GitHub for https://api.github.com/<path>. Returns the answer, with $script:status 200;
-# or $null, with $script:status 404 when GitHub has no such thing, otherwise -1 and the
-# reason in $script:apiError. After a token GitHub refuses, or its limit of requests, the
-# questions that follow are not asked. A fault of GitHub's (500 and up) is tried again twice.
-# GitHub redirects the old name of a renamed repository to the new one. PowerShell itself
-# would follow without the token (curl keeps it), and a private repository then seemed not
-# to exist; so the redirect is followed here, with the token
-$script:apiError = $null; $script:apiStop = $false; $script:status = 0
-function Get-GitHub([string]$path) {
-  $script:status = -1
-  if ($script:apiStop) { return $null }
-  $uri = "https://api.github.com/$path"; $moves = 0
-  for ($try = 1; $try -le 3; $try++) {
-    $moved = ''
-    try {
-      $answer = Invoke-RestMethod -Uri $uri -Headers $script:headers -UseBasicParsing -TimeoutSec 30 -MaximumRedirection 0 -ErrorAction SilentlyContinue
-      # Windows PowerShell 5.1 returns GitHub's answer to the redirect (with an error, hidden
-      # here), whose url is the new address
-      if ("$($answer.message)" -eq 'Moved Permanently' -and $answer.url) {
-        $moved = "$($answer.url)"
-      } else {
-        $script:status = 200
-        return $answer
-      }
-    } catch {
-      $code = 0
-      if ($_.Exception.Response) { $code = [int]$_.Exception.Response.StatusCode }
-      # PowerShell 7 stops at the redirect, with the new address in Location
-      if ($code -in 301, 302, 307, 308) { $moved = "$($_.Exception.Response.Headers.Location)" }
-      if (-not $moved) {
-        $message = "$($_.ErrorDetails.Message)"
-        if ($code -eq 404) { $script:status = 404; return $null }
-        if ($code -eq 401) {
-          $script:apiError = 'GitHub did not accept the token ($env:GITHUB_TOKEN, or the GitHub CLI''s: gh auth login)'
-          $script:apiStop = $true; return $null
-        }
-        if ($code -in 403, 429 -and $message -match 'rate limit') {
-          $script:apiError = "GitHub's limit of requests an hour was reached"
-          if (-not $script:token) { $script:apiError += ' (60 without a token: gh auth login, or $env:GITHUB_TOKEN)' }
-          $script:apiStop = $true; return $null
-        }
-        if ($code -ne 0 -and $code -lt 500) { $script:apiError = "GitHub answered $code"; return $null }
-        if ($try -eq 3) {
-          $script:apiError = if ($code) { "GitHub answered $code" } else { 'GitHub could not be reached' }
-          return $null
-        }
-        Start-Sleep -Seconds 3
-      }
-    }
-    # the same question at the new address; a redirect is not a failed try
-    if ($moved) {
-      if (++$moves -gt 5) { $script:apiError = 'GitHub redirected the question too often'; return $null }
-      $uri = $moved; $try--
-    }
-  }
-}
-
 # the line of a site: its name, its state in color and the rest; and the notes under it,
 # each with a part in color
 function Write-SiteLine([string]$label, [string]$state, [string]$color, [string]$rest) {
@@ -190,7 +115,8 @@ function Get-GitHubSite([string]$dir, [string]$label, [IO.FileInfo]$file) {
     Write-SiteLine $label 'unknown' Red ": $name publishes the site, but origin is not on GitHub"
     return $null
   }
-  Initialize-GitHub
+  # GitHub is asked only for such a site: the token is read the first time (empty without one)
+  if ($null -eq $script:token) { $script:token = "$(Get-GitHubToken)" }
 
   # the default branch, which the workflow publishes
   $answer = Get-GitHub "repos/$slug"

@@ -76,6 +76,93 @@ function Get-Relative([string]$path) {
   return $path
 }
 
+# the token for GitHub: $env:GITHUB_TOKEN, else the GitHub CLI's when it is logged in (gh auth
+# login); nothing without either
+function Get-GitHubToken {
+  if ($env:GITHUB_TOKEN) { return $env:GITHUB_TOKEN }
+  if (Get-Command gh -ErrorAction SilentlyContinue) { return (gh auth token 2> $null) }
+}
+
+# asks GitHub for https://api.github.com/<path>. Returns the answer, with $script:status 200;
+# or $null, with $script:status 404 when GitHub has no such thing, otherwise -1 and the
+# reason in $script:apiError. After a token GitHub refuses, its limit of requests, or when it
+# cannot be reached, the questions that follow are not asked. A fault of GitHub's (500 and up)
+# or of the connection is tried again twice. It sends the token that the script puts in
+# $token, as $token = Get-GitHubToken.
+# GitHub redirects the old name of a renamed repository to the new one. PowerShell itself
+# would follow without the token (curl keeps it), and a private repository then seemed not
+# to exist; so the redirect is followed here, with the token
+$script:token = $null; $script:apiError = $null; $script:apiStop = $false; $script:status = 0
+function Get-GitHub([string]$path) {
+  $script:status = -1
+  if ($script:apiStop) { return $null }
+  # Windows PowerShell 5.1 does not use TLS 1.2, which GitHub needs, unless told
+  [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+  # no progress bar for each answer, in a PowerShell that shows one
+  $ProgressPreference = 'SilentlyContinue'
+  $headers = @{ Accept = 'application/vnd.github+json'; 'X-GitHub-Api-Version' = '2022-11-28' }
+  if ($script:token) { $headers.Authorization = "Bearer $($script:token)" }
+  $uri = "https://api.github.com/$path"; $moves = 0
+  for ($try = 1; $try -le 3; $try++) {
+    $moved = ''
+    try {
+      $answer = Invoke-RestMethod -Uri $uri -Headers $headers -UseBasicParsing -TimeoutSec 30 -MaximumRedirection 0 -ErrorAction SilentlyContinue
+      # Windows PowerShell 5.1 returns GitHub's answer to the redirect (with an error, hidden
+      # here), whose url is the new address
+      if ("$($answer.message)" -eq 'Moved Permanently' -and $answer.url) {
+        $moved = "$($answer.url)"
+      } else {
+        $script:status = 200
+        return $answer
+      }
+    } catch {
+      $code = 0
+      if ($_.Exception.Response) { $code = [int]$_.Exception.Response.StatusCode }
+      # PowerShell 7 stops at the redirect, with the new address in Location
+      if ($code -in 301, 302, 307, 308) { $moved = "$($_.Exception.Response.Headers.Location)" }
+      if (-not $moved) {
+        if ($code -eq 404) { $script:status = 404; return $null }
+        if ($code -eq 401) {
+          $script:apiError = 'GitHub did not accept the token ($env:GITHUB_TOKEN, or the GitHub CLI''s: gh auth login)'
+          $script:apiStop = $true; return $null
+        }
+        if ($code -eq 0) {
+          # why GitHub could not be reached
+          $said = $_.Exception.Message
+        } else {
+          # what GitHub says, which Windows PowerShell 5.1 does not read when GitHub does not
+          # tell its length
+          $said = "$($_.ErrorDetails.Message)"
+          if (-not $said -and $_.Exception.Response -is [Net.HttpWebResponse]) {
+            $said = [IO.StreamReader]::new($_.Exception.Response.GetResponseStream()).ReadToEnd()
+          }
+          try { $said = "$((ConvertFrom-Json -InputObject $said).message)" } catch { $said = '' }
+        }
+        if ($code -in 403, 429 -and $said -match 'rate limit') {
+          $script:apiError = "GitHub's limit of requests an hour was reached"
+          if (-not $script:token) { $script:apiError += ' (60 without a token: gh auth login, or $env:GITHUB_TOKEN)' }
+          $script:apiStop = $true; return $null
+        }
+        if ($try -eq 3 -or ($code -ne 0 -and $code -lt 500)) {
+          if ($code -eq 0) {
+            $script:apiError = 'GitHub could not be reached'; $script:apiStop = $true
+          } else {
+            $script:apiError = "GitHub answered $code"
+          }
+          if ($said) { $script:apiError += ": $said" }
+          return $null
+        }
+        Start-Sleep -Seconds 3
+      }
+    }
+    # the same question at the new address; a redirect is not a failed try
+    if ($moved) {
+      if (++$moves -gt 5) { $script:apiError = 'GitHub redirected the question too often'; return $null }
+      $uri = $moved; $try--
+    }
+  }
+}
+
 # whether the script at this path has a window of its own, which closes as soon as the script
 # ends: Explorer started PowerShell to run it (Run with PowerShell, or a double-click). Not in a
 # PowerShell or cmd window, from the Task Scheduler or from another script: then another program

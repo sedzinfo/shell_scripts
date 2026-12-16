@@ -47,6 +47,12 @@
 - `git_actions_all` and `r_actions_all` both read GitHub Actions: the first lists every
   workflow of every repository, the second only the build and check of each R package.
 
+## git_actions_all
+
+- When it cannot read the runs of a repository, it lists it with the reason, but then still
+  says "No problems" and ends with exit code 0, so cron does not notice (2026-12-15).
+  `r_actions_all` ends with 1 then. Decide whether this one should too.
+
 ## r_pkgdown_stale_all
 
 - The sites that GitHub builds (rghcard, rsnp) are read from their pkgdown workflow since
@@ -111,12 +117,3 @@
   minutes instead of hours, but they are older versions, in `/usr/lib/R/site-library`.
 - Repositories that are not R packages (vignettes, analyses) are not read, so the packages
   only their `.R`/`.qmd` files load are not installed for all users.
-
-## Ideas
-
-- The function that asks GitHub (`api` in bash, `Get-GitHub` in PowerShell) is copied in
-  `r_actions_all` and `r_pkgdown_stale_all`. It could move to `lib/helpers.sh` and
-  `lib/helpers.ps1`, so that a fix reaches both. `git_clone_all` and `git_actions_all` could
-  use it too, as they do not show what GitHub answered: `git_clone_all` says "Could not reach
-  GitHub" for a user that does not exist, and without a connection both say "GitHub did not
-  accept the token".

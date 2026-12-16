@@ -30,40 +30,25 @@ foreach ($arg in $Owners) {
 }
 if ($names.Count -eq 0) { $names = @('sedzinfo') }
 
-# Windows PowerShell 5.1 does not use TLS 1.2, which GitHub needs, unless told
-[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-# no progress bar for each answer, which slows Windows PowerShell down
-$ProgressPreference = 'SilentlyContinue'
-
-# the token: GITHUB_TOKEN, else the GitHub CLI's when it is logged in
-$token = $env:GITHUB_TOKEN
-if (-not $token -and (Get-Command gh -ErrorAction SilentlyContinue)) {
-  $token = (gh auth token 2> $null)
-}
-$headers = @{ Accept = 'application/vnd.github+json' }
+$token = Get-GitHubToken
 $me = ''
 if ($token) {
-  $headers.Authorization = "Bearer $token"
-  try {
-    $me = (Invoke-RestMethod -Uri 'https://api.github.com/user' -Headers $headers -UseBasicParsing).login
-  } catch {
-    Write-Host 'GitHub did not accept the token'
-    exit 1
-  }
+  $me = (Get-GitHub 'user').login
+  if ($script:status -ne 200) { Write-Host $script:apiError; exit 1 }
 } else {
   Write-Host 'No token ($env:GITHUB_TOKEN or gh auth login): public repositories only, 60 requests an hour'
 }
 
-# every page of a list from the API, as one list; $null when GitHub could not be asked
-function Get-All([string]$url) {
-  $sep = if ($url -match '\?') { '&' } else { '?' }
+# why the last question to GitHub has no answer
+function Get-Reason { if ($script:status -eq 404) { 'not found' } else { $script:apiError } }
+
+# every page of a list from GitHub, as one list; $null when GitHub could not be asked
+function Get-All([string]$path) {
+  $sep = if ($path -match '\?') { '&' } else { '?' }
   $all = @(); $page = 1
   while ($true) {
-    try {
-      $response = Invoke-RestMethod -Uri "$url${sep}per_page=100&page=$page" -Headers $headers -UseBasicParsing
-    } catch {
-      return $null
-    }
+    $response = Get-GitHub "$path${sep}per_page=100&page=$page"
+    if ($script:status -ne 200) { return $null }
     # piped, so that the list is taken apart the same way in every PowerShell version
     $batch = @($response | ForEach-Object { $_ } | Where-Object { $null -ne $_ })
     if ($batch.Count -eq 0) { break }
@@ -94,21 +79,19 @@ function Get-Day($value) {
 # token, or a member's for an organization)
 $repos = @()
 foreach ($owner in $names) {
-  try {
-    $kind = (Invoke-RestMethod -Uri "https://api.github.com/users/$owner" -Headers $headers -UseBasicParsing).type
-  } catch {
-    Write-Host "GitHub user or organization not found: $owner"
-    exit 1
-  }
+  $name = [uri]::EscapeDataString($owner)
+  $kind = (Get-GitHub "users/$name").type
+  if ($script:status -eq 404) { Write-Host "GitHub user or organization not found: $owner"; exit 1 }
+  if ($script:status -ne 200) { Write-Host $script:apiError; exit 1 }
   if ($kind -eq 'Organization') {
-    $url = "https://api.github.com/orgs/$owner/repos?type=all"
+    $path = "orgs/$name/repos?type=all"
   } elseif ($me -and $me -eq $owner) {
-    $url = 'https://api.github.com/user/repos?affiliation=owner'
+    $path = 'user/repos?affiliation=owner'
   } else {
-    $url = "https://api.github.com/users/$owner/repos?type=owner"
+    $path = "users/$name/repos?type=owner"
   }
-  $list = Get-All $url
-  if ($null -eq $list) { Write-Host "Could not list the repositories of $owner"; exit 1 }
+  $list = Get-All $path
+  if ($null -eq $list) { Write-Host "Could not list the repositories of ${owner}: $(Get-Reason)"; exit 1 }
   $repos += @($list | Where-Object { -not $_.archived } | ForEach-Object { $_.full_name } | Sort-Object)
 }
 Write-Host "Checking $(if ($repos.Count -eq 1) { '1 repository' } else { '{0} repositories' -f $repos.Count }) of $($names -join ' ')"
@@ -119,12 +102,8 @@ Write-Host ''
 # and Copilot give every run a name of its own. Rank: 1 problem, 2 running, 3 passed
 $lines = @(); $noActions = @(); $unreadable = @()
 foreach ($repo in $repos) {
-  try {
-    $response = Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/actions/runs?per_page=100" -Headers $headers -UseBasicParsing
-  } catch {
-    $unreadable += $repo
-    continue
-  }
+  $response = Get-GitHub "repos/$repo/actions/runs?per_page=100"
+  if ($script:status -ne 200) { $unreadable += "${repo}: $(Get-Reason)"; continue }
   $runs = @($response.workflow_runs | Where-Object { $null -ne $_ })
   if ($runs.Count -eq 0) { $noActions += $repo; continue }
   foreach ($group in ($runs | Group-Object path)) {
