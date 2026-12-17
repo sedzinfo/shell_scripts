@@ -214,7 +214,7 @@ else
         found=1; [[ " ${selected[*]} " == *" $i "* ]] || selected+=("$i"); break
       done
     done
-    [ $found -eq 0 ] && { echo "Not in $file: $want"; exit 1; }
+    [ $found -eq 0 ] && { echo "Not in the list: $want"; exit 1; }
   done
 fi
 
@@ -234,9 +234,9 @@ check_machine() {
 in_parallel check_machine "${selected[@]}"
 [ -t 2 ] && printf '\r\033[K' >&2
 
-# the colors of the levels: r red, y yellow, g grey (unknown or nothing), G green
+# the colors of the levels: r red, y yellow, g grey (unknown or nothing), o green
 color_of() {
-  case "$1" in r) printf '%s' "$red" ;; y) printf '%s' "$yellow" ;; g) printf '%s' "$grey" ;; G) printf '%s' "$green" ;; esac
+  case "$1" in r) printf '%s' "$red" ;; y) printf '%s' "$yellow" ;; g) printf '%s' "$grey" ;; o) printf '%s' "$green" ;; esac
 }
 
 # a number of seconds as 12d 4h, 5h 30m or 7m
@@ -260,7 +260,7 @@ put() { cell["$1,$2"]=$3; level["$1,$2"]=${4:-}; }
 # the problems of the machine being judged: level and text
 plevels=(); ptexts=()
 problem() { plevels+=("$1"); ptexts+=("$2"); }
-declare -A problems_of=() worst_of=() state_of=()
+declare -A problems_of=() state_of=()
 declare -A v=()
 
 # the table row and the problems of machine number $1, from what it printed
@@ -427,7 +427,7 @@ for i in "${selected[@]}"; do
     for n in "${!ptexts[@]}"; do texts+="${plevels[$n]}|${ptexts[$n]}"$'\n'; done
     problems_of[$i]=$texts
     if [ ${#ptexts[@]} -eq 0 ]; then
-      put "$i" 1 "ok" G; ok_names+=("${names[$i]}"); state_of[$i]=ok
+      put "$i" 1 "ok" o; ok_names+=("${names[$i]}"); state_of[$i]=ok
     else
       worst=y; for l in "${plevels[@]}"; do [ "$l" = r ] && worst=r; done
       put "$i" 1 "$(count "${#ptexts[@]}" problem)" "$worst"; problem_names+=("${names[$i]}"); state_of[$i]=problems
@@ -470,7 +470,8 @@ for i in "${selected[@]}"; do
     if [ "${aligns[$c]}" = r ]; then printf -v padded '%*s' "${widths[$c]}" "$text"
     elif [ "$c" -lt $last ]; then printf -v padded '%-*s' "${widths[$c]}" "$text"
     else padded=$text; fi
-    printf '%s%s%s' "$(color_of "${level["$i,$c"]:-}")" "$padded" "$reset"
+    color=$(color_of "${level["$i,$c"]:-}")
+    if [ -n "$color" ]; then printf '%s%s%s' "$color" "$padded" "$reset"; else printf '%s' "$padded"; fi
     [ "$c" -lt $last ] && printf '  '
   done
   echo

@@ -380,6 +380,7 @@ compare_pair() (  # before, after, output
   echo "$changed 1" > "$result"
   echo "  Output:        $output"
   if [ "$show_text" -eq 1 ]; then
+    cd "$work" || exit 1
     awk -v mode=text -v cap=20 -f "$align_code" plan_all.csv blines.txt alines.txt
   fi
 )

@@ -13,6 +13,7 @@
 #   pdf_compare.ps1 -ChangedOnly before.pdf after.pdf    only the changed pages
 #   pdf_compare.ps1 -Labels "Vorher,Nachher,Geaendert" before.pdf after.pdf
 #   pdf_compare.ps1 -Yes before.pdf after.pdf            replaces an output file without asking
+#   pdf_compare.ps1 -Text before.pdf after.pdf           also prints the text that changed
 # The output of two files is next to the second one, as NAME_compare.pdf (NAME is its name
 # without .pdf), or the output.pdf given (a folder there gets NAME_compare.pdf). Two folders
 # are paired by file name (the PDFs of the folders, not of the folders inside them): the
@@ -21,7 +22,10 @@
 # replaces it (nothing is replaced without a terminal, unless -Yes is given).
 # The labels are five words, in this order: Before, After, Changed, Page, no page; the first
 # ones can be given alone. -ChangedOnly leaves the pages that are the same out of the output
-# (and makes no output for a file without changes).
+# (and makes no output for a file without changes). -Text prints, for each page whose text
+# changed, the lines removed (-) and added (+) in reading order, up to 20 a page (it says how
+# many more there are), and one line for a page that was added or removed; a page that
+# changed only in look is not listed. The output PDF is the same with or without it.
 # Pages are lined up by content: first those with the same text and look, then, between
 # those, those with the same text (a changed look); the pages still left in the same place on
 # both sides are taken as one page that changed. The exit code is 1 if a file could not be
@@ -32,6 +36,7 @@ param(
   [string[]]$Paths,
   [switch]$ChangedOnly,
   [switch]$Yes,
+  [switch]$Text,
   [string[]]$Labels
 )
 
@@ -39,14 +44,14 @@ param(
 try { . "$PSScriptRoot/../lib/helpers.ps1" } catch { Write-Host $_; exit 1 }
 
 $sep = [IO.Path]::DirectorySeparatorChar
-$onlyChanged = $ChangedOnly.IsPresent; $assumeYes = $Yes.IsPresent
+$onlyChanged = $ChangedOnly.IsPresent; $assumeYes = $Yes.IsPresent; $showText = $Text.IsPresent
 $pathArgs = @()
 foreach ($arg in $Paths) {
   if ($arg -like '-*') { Write-Host "Unknown option: $arg (help: pdf_compare.ps1 -?)"; exit 1 }
   $pathArgs += ($arg.Trim().Trim('"') -replace '^~', $HOME)
 }
 if ($pathArgs.Count -lt 2 -or $pathArgs.Count -gt 3) {
-  Write-Host 'Usage: pdf_compare.ps1 [-ChangedOnly] [-Labels WORDS] [-Yes] before after [output]'
+  Write-Host 'Usage: pdf_compare.ps1 [-ChangedOnly] [-Text] [-Labels WORDS] [-Yes] before after [output]'
   exit 1
 }
 # a folder without the slash at its end (but not a drive: C:\)
@@ -181,21 +186,44 @@ function Get-PageSizes([string]$file, [int]$n) {
   return , @($widths, $heights)
 }
 
-# the text of each page of a PDF, spaces squeezed, so that only words count. pdftotext writes
-# a file, as what a program prints to PowerShell is not read as UTF-8 in Windows PowerShell 5.1
-function Get-PageTexts([string]$file, [int]$n) {
+# the text of each page of a PDF as pdftotext writes it (index 1 is the first page). pdftotext
+# writes a file, as what a program prints to PowerShell is not read as UTF-8 in Windows
+# PowerShell 5.1
+function Get-PageParts([string]$file, [int]$n) {
   $raw = Join-Path (Get-Location).ProviderPath "$file.txt"
   pdftotext -layout $file "$file.txt" 2> $null
   $text = ''
   if (Test-Path -LiteralPath $raw) { $text = [IO.File]::ReadAllText($raw, [Text.Encoding]::UTF8) }
   $parts = $text.Split([char]12)
-  $texts = New-Object string[] ($n + 1)
+  $pages = New-Object string[] ($n + 1)
   for ($i = 1; $i -le $n; $i++) {
-    $page = ''
-    if ($i - 1 -lt $parts.Length) { $page = $parts[$i - 1] }
-    $texts[$i] = ($page -replace '[ \t\r\n]+', ' ').Trim(' ')
+    if ($i - 1 -lt $parts.Length) { $pages[$i] = $parts[$i - 1] } else { $pages[$i] = '' }
   }
+  return , $pages
+}
+
+# the text of each page of a PDF, spaces squeezed, so that only words count
+function Get-PageTexts([string]$file, [int]$n) {
+  $parts = Get-PageParts $file $n
+  $texts = New-Object string[] ($n + 1)
+  for ($i = 1; $i -le $n; $i++) { $texts[$i] = ($parts[$i] -replace '[ \t\r\n]+', ' ').Trim(' ') }
   return , $texts
+}
+
+# the lines of each page of a PDF, for -Text: spaces squeezed as in Get-PageTexts; lines with
+# nothing in them are left out (index 1 is the first page)
+function Get-PageLines([string]$file, [int]$n) {
+  $parts = Get-PageParts $file $n
+  $pages = New-Object object[] ($n + 1)
+  for ($i = 1; $i -le $n; $i++) {
+    $lines = New-Object System.Collections.Generic.List[string]
+    foreach ($row in $parts[$i].Split("`n")) {
+      $row = ($row -replace '[ \t\r]+', ' ').Trim(' ')
+      if ($row.Length -gt 0) { $lines.Add($row) }
+    }
+    $pages[$i] = $lines.ToArray()
+  }
+  return , $pages
 }
 
 # the md5 of the drawing of each page in a folder: pdftoppm numbers the files to the width of
@@ -282,6 +310,51 @@ function Get-Plan([int]$nb, [int]$na) {
   }
 }
 
+# the text that changed, for -Text, the same as in pdf_compare.sh: for each page whose text
+# changed, the lines removed and added, from the longest common subsequence of the lines (the
+# lines that are the same at the start and at the end of a page are left out of it first).
+# $script:plan, $script:l1 and $script:l2 (the lines of each page) are the input
+function Write-PageDiff([string[]]$x, [string[]]$y, [int]$cap) {
+  $n1 = $x.Count; $n2 = $y.Count
+  $lo = 0
+  while ($lo -lt $n1 -and $lo -lt $n2 -and [string]::Equals($x[$lo], $y[$lo])) { $lo++ }
+  $h1 = $n1 - 1; $h2 = $n2 - 1
+  while ($h1 -ge $lo -and $h2 -ge $lo -and [string]::Equals($x[$h1], $y[$h2])) { $h1--; $h2-- }
+  $m = 0
+  if ($lo -le $h1 -and $lo -le $h2) { $m = Get-Lcs $x $y $lo $h1 $lo $h2 }
+  $g1 = @($script:oi); $g2 = @($script:oj)
+  $total = 0; $p = $lo; $q = $lo
+  $shown = New-Object System.Collections.Generic.List[string]
+  for ($k = 1; $k -le $m + 1; $k++) {
+    if ($k -le $m) { $a = $g1[$k - 1]; $b = $g2[$k - 1] } else { $a = $h1 + 1; $b = $h2 + 1 }
+    while ($p -lt $a) { $total++; if ($total -le $cap) { $shown.Add("    - $($x[$p])") }; $p++ }
+    while ($q -lt $b) { $total++; if ($total -le $cap) { $shown.Add("    + $($y[$q])") }; $q++ }
+    $p = $a + 1; $q = $b + 1
+  }
+  foreach ($line in $shown) { Write-Host $line }
+  if ($total -gt $cap) {
+    $more = $total - $cap
+    $word = if ($more -eq 1) { 'line' } else { 'lines' }
+    Write-Host "    ... and $more more $word"
+  }
+}
+
+function Write-TextChanges {
+  $started = $false
+  foreach ($row in $script:plan) {
+    $field = $row.Split(',')
+    $i = [int]$field[0]; $j = [int]$field[1]; $kind = $field[6]
+    if ($kind -ne 'text' -and $kind -ne 'both' -and $kind -ne 'added' -and $kind -ne 'removed') { continue }
+    if (-not $started) { Write-Host ''; $started = $true }
+    if ($kind -eq 'added') { Write-Host "  Page ${j}: added"; continue }
+    if ($kind -eq 'removed') { Write-Host "  Before page ${i}: removed"; continue }
+    $head = "  Page $j"
+    if ($i -ne $j) { $head += " (before $i)" }
+    Write-Host "${head}:"
+    Write-PageDiff @($script:l1[$i]) @($script:l2[$j]) 20
+  }
+}
+
 # compares two PDFs and writes the output. Returns Failed, the number of pages that Changed and
 # whether an output file was Made
 function Compare-Pair([string]$before, [string]$after, [string]$output) {
@@ -309,6 +382,7 @@ function Compare-Pair([string]$before, [string]$after, [string]$output) {
     # the texts and the drawings (60 dots to the inch: a thin line and a color still show)
     $null = New-Item -ItemType Directory -Path 'b', 'a'
     $script:t1 = Get-PageTexts 'before.pdf' $nb; $script:t2 = Get-PageTexts 'after.pdf' $na
+    if ($showText) { $script:l1 = Get-PageLines 'before.pdf' $nb; $script:l2 = Get-PageLines 'after.pdf' $na }
     pdftoppm -r 60 before.pdf b/p 2> $null
     pdftoppm -r 60 after.pdf a/p 2> $null
     $script:h1 = Get-PageHashes 'b' $nb
@@ -378,6 +452,7 @@ function Compare-Pair([string]$before, [string]$after, [string]$output) {
   }
   $result.Failed = $false; $result.Changed = $changed; $result.Made = 1
   Write-Host "  Output:        $output"
+  if ($showText) { Write-TextChanges }
   return $result
 }
 

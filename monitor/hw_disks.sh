@@ -230,7 +230,11 @@ judge() {
 		l_smart=3; return
 	elif [ "$supported" = unread ]; then
 		l_smart=1
-		problem 1 "SMART could not be read (smartctl needs root): run sudo $(basename "$0") $name"
+		if [ $smartctl_ok -eq 1 ]; then
+			problem 1 "SMART could not be read: smartctl could not open the drive."
+		else
+			problem 1 "SMART cannot be read without root. Run: sudo $(basename "$0") $name"
+		fi
 		return
 	fi
 	if is_number "$crit" && [ "$crit" -gt 0 ]; then
@@ -245,6 +249,9 @@ judge() {
 	elif [ "$passed" = false ]; then
 		l_smart=2
 		problem 2 "SMART says the drive is failing. Back up its data now and replace it."
+	elif [ "$passed" = warning ]; then
+		l_smart=1
+		problem 1 "The drive reports a health warning. Back up its data and watch it."
 	fi
 	if is_number "$temp"; then
 		local warm=70 hot=80
@@ -317,14 +324,18 @@ for name in "${drives[@]}"; do
 	judge
 
 	if [ "$supported" = yes ]; then
-		case "$passed" in true) smart=PASSED; l_smart=0 ;; false) smart=FAILED ;; *) smart=-; l_smart=3 ;; esac
+		case "$passed" in true) smart=PASSED ;; false) smart=FAILED ;; warning) smart=WARNING ;; *) smart=-; l_smart=3 ;; esac
 	elif [ "$supported" = unread ]; then
 		smart=unread
 	else
 		smart="no SMART"
 		case "$kind" in
 			"SD card") unavailable+=("$name: an SD card has no SMART, so its health cannot be read.") ;;
-			USB)       unavailable+=("$name: this USB drive gives no SMART data, not even with -d sat.") ;;
+			USB)       if [ $smartctl_ok -eq 1 ]; then
+					unavailable+=("$name: this USB drive gives no SMART data, not even with -d sat.")
+				else
+					unavailable+=("$name: this USB drive gives no SMART data.")
+				fi ;;
 			*)         unavailable+=("$name: this drive gives no SMART data.") ;;
 		esac
 	fi

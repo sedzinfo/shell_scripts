@@ -323,6 +323,8 @@ for name in "${names[@]}"; do
     fi
   elif [ -n "$auth_ips" ] && ! has_ip "$auth_ips" "$expected"; then
     verdict="WRONG IP"; why="the name server says $(joined "$auth_ips"), not $expected"
+  elif [ "$auth_state" = answered ] && [ -z "$auth_ips" ]; then
+    verdict="STALE CACHE"; why="the resolver answers $(joined "$sys_ips"), the name server has no A record"
   elif [ "$auth_state" = down ]; then
     verdict="NS NO ANSWER"; why="no name server answers"
   fi
