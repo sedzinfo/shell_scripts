@@ -162,7 +162,10 @@ write_settings() {
   echo "  ${red}settings: could not write $(shown "$tmux_config")${reset}"; return 1
 }
 # a plugin from GitHub, as TPM gets it: owner/name from github.com, a git URL as it is,
-# #branch for another branch; never a question for a password
+# #branch for another branch; never a question for a password. Not with TPM's own
+# installer: it asks a running tmux where the plugins go (one without TPM's settings
+# answers nothing, and it then clones into /), and starts tmux when none runs, which loads
+# tmux-continuum and can bring back saved sessions
 get_plugin() {
   local spec=$1 name branch url output
   name=$(plugin_name "$spec")

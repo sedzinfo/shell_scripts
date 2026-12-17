@@ -3,12 +3,12 @@
 Small bash scripts: looking after many git repositories at once, and keeping an eye on the machine and on the websites and their apps.
 The git scripts work on `~/GitHub` by default; if that folder does not exist, they ask for one
 (Tab completes paths, `~` works, an empty answer quits). Each one except `hw_traffic.sh`,
-`machine_new.sh`, `tmux_update_plugins.sh` and `history_dedup.sh` also comes as a PowerShell
-script for Windows (`.ps1`); see [Windows](#windows).
+`machine_new.sh`, `tmux_setup.sh`, `tmux_update_plugins.sh` and `history_dedup.sh` also comes as
+a PowerShell script for Windows (`.ps1`); see [Windows](#windows).
 
 The scripts that are run once, to set up a computer or to leave it, are in [`setup/`](setup):
 `machine_new.sh`, `machine_leave.sh`, `ssh_setup_keys.sh`, `path_add.sh`,
-`shiny_server_install.sh` and `shiny_server_https.sh`. The scripts for
+`shiny_server_install.sh`, `shiny_server_https.sh` and `tmux_setup.sh`. The scripts for
 git repositories (`git_*.sh`) are in [`git/`](git), those for R packages and Shiny apps
 (`r_*.sh`) in [`r/`](r), those for PDF files (`pdf_*.sh`) in [`pdf/`](pdf), and those that
 watch the machine (`hw_traffic.sh`, `hw_watch.sh`, `speed_disk.sh`, `speed_lan.sh`,
@@ -117,6 +117,8 @@ section below, which shows how to use it. Every script also explains itself:
 
 | Script | What it does | Windows |
 |---|---|---|
+| [`pdf_compare`](#pdf_comparesh) | Puts two versions of a PDF (or two folders of them) side by side, page by page, with the changed pages marked | yes |
+| [`pdf_comments`](#pdf_commentssh) | Lists the comments in PDF files (notes, highlights, ...) with their page, author, date and text | yes |
 | [`pdf_page_size`](#pdf_page_sizesh) | Prints the page size of a PDF, in points, inches, millimeters and centimeters | yes |
 
 **[`setup/`](setup): run once, with their path**
@@ -129,6 +131,7 @@ section below, which shows how to use it. Every script also explains itself:
 | [`ssh_setup_keys`](#ssh_setup_keyssh) | Logins without a password to every machine of `~/.ssh/machines.txt` | yes |
 | [`shiny_server_install`](#shiny_server_installsh) | Installs Shiny Server with R, here or on another machine (a Raspberry Pi too) | over ssh |
 | [`shiny_server_https`](#shiny_server_httpssh) | Puts Apache with https (Let's Encrypt) in front of Shiny Server | over ssh |
+| [`tmux_setup`](#tmux_setupsh) | Installs tmux with the settings and plugins kept in `setup/tmux.conf` | no |
 
 **This folder**
 
@@ -737,6 +740,113 @@ It adds the folder above `setup/`, wherever that is, and running it again change
 after an older run that added only some of these folders (before `git/` and `r/` existed, for
 instance), it adds a line with the missing ones alone. A script cannot change the terminal it was started from: open a new one, or run
 `source ~/.bashrc` in it. To undo it, delete the lines it added from `~/.bashrc`.
+
+## pdf_comments.sh
+
+```bash
+pdf_comments.sh report.pdf               # the comments of one file
+pdf_comments.sh a.pdf b.pdf              # several files, a banner for each
+pdf_comments.sh --tsv *.pdf > notes.tsv  # one line for each comment, to open in a spreadsheet
+```
+
+Lists the comments (annotations) in PDF files as readable text, such as the sticky notes a
+client adds when reviewing a report, which often hold requests that the ticket text lacks. For
+each comment it shows the page, the kind (note, text box, highlight, underline, strike-out,
+drawing, stamp, ... and any other kind by its PDF name), the author, the date and the text. For
+a highlight, underline or strike-out it also shows the words it marks on the page, which is
+often what the comment is about. A reply is indented under the comment it answers. Comments
+come in the order of reading: by page, then from top to bottom. Popups (they only show another
+comment), links and form fields are not comments, so they are not listed. The date is the one
+written in the file, with no change for the time zone. Greek prints correctly, on Linux and in
+Windows consoles. A file without comments says so. With `--tsv` it prints one line for each
+comment instead, separated by tabs (file, page, kind, author, date, marked text, text, reply),
+with the titles on the first line.
+
+```text
+3 comments in 'report.pdf', 1 of them a reply:
+
+Page 1, highlight, Ελένη Π., 2026-12-09 09:05
+  Marked text: beta gamma
+  Πρέπει να αλλάξει αυτή η λέξη
+
+Page 1, note, Anna, 2026-12-11 08:00
+  Top note
+
+    Reply by Nikos, 2026-12-12 10:00
+      Απάντηση: έγινε
+```
+
+It needs `mutool`, from MuPDF: on Linux it offers to install it (`sudo apt install
+mupdf-tools`), and on Windows `pdf_comments.ps1` installs it with winget
+(`ArtifexSoftware.mutool`). The exit code is 1 if a file is missing, is not a PDF or cannot be
+read.
+
+## pdf_compare.sh
+
+```bash
+pdf_compare.sh before.pdf after.pdf                 # makes after_compare.pdf, next to after.pdf
+pdf_compare.sh before.pdf after.pdf diff.pdf        # the output named (a folder gets NAME_compare.pdf)
+pdf_compare.sh before after                         # two folders: each PDF of the same name, into after/compare/
+pdf_compare.sh before after out                     # ... or into the folder out
+pdf_compare.sh --changed-only before.pdf after.pdf  # only the pages that changed (long reports)
+pdf_compare.sh --labels "ΠΡΙΝ,ΜΕΤΑ,ΑΛΛΑΓΗ" before.pdf after.pdf   # other words on the pages
+pdf_compare.sh --yes before.pdf after.pdf           # replaces an output that is there, without asking
+```
+
+Puts two versions of a PDF side by side, page by page, so that a change can be seen at a
+glance: each page of the output has the page of the first file on the left and that of the
+second on the right, at the same scale, with a label above each side, the file names and the
+page numbers. A page that changed has a red frame and the mark `Changed`. A change is looked
+for in the text (`pdftotext`) and in the look (the pages are drawn small and compared), as many
+changes of a report are only a color, the length of a bar or a legend. For each pair the
+terminal says which pages changed, and how: text, look, or both.
+
+The pages are lined up by their content, not by their numbers, so one inserted page does not
+mark every page after it: a page that was added or removed has an empty box with `no page` on
+the missing side, and a page that moved shows as `2>3` (its number before and after). The
+labels are five words, in this order: Before, After, Changed, Page, no page (English unless
+given; the first ones can be given alone). Two folders are paired by file name; the PDFs found
+on one side only are listed, and the run ends with a `Summary` and the table of how many pairs
+were made, failed or needed no output (`--changed-only` makes none for a file without
+changes). An output file that is there already is listed and replaced only after a `y`;
+without a terminal, only with `--yes`.
+
+```text
+################################################################################
+a.pdf
+  Pages:         6 before, 6 after
+  Compared:      6 pages, 1 changed
+  Look:          2
+  Output:        after/compare/a_compare.pdf
+
+################################################################################
+notpdf.pdf
+Error: pdfinfo cannot read 'before/notpdf.pdf' as a PDF.
+
+################################################################################
+όνομα με κενά.pdf
+  Pages:         6 before, 7 after
+  Compared:      7 pages, 1 changed
+  Added:         3
+  Output:        after/compare/όνομα με κενά_compare.pdf
+
+################################################################################
+Summary
+  With changes:     a.pdf, όνομα με κενά.pdf
+  Without changes:  b.pdf
+  Only in before:   only_b.pdf
+  Only in after:    only_a.PDF
+  Failed:           notpdf.pdf
+  pairs   succeeded   failed   nothing done
+      4           3        1              0
+```
+
+It needs `typst`, which draws the output, and `pdfinfo`, `pdftotext` and `pdftoppm` from
+`poppler-utils`. On Linux it offers to install poppler with apt; typst is not an apt package
+of Linux Mint 22, so it says where to get it (github.com/typst/typst/releases, or `cargo
+install --locked typst-cli`). On Windows it installs both with winget (`Typst.Typst` and
+`oschwartz10612.Poppler`). The exit code is 1 if a file could not be read or an output could
+not be made; changes between the files are not an error.
 
 ## pdf_page_size.sh
 
@@ -1646,6 +1756,58 @@ with `-i ~/.ssh/pi_key` on the machines' lines or an `IdentityFile` line in
 `~/.ssh/config`. The exit code is 1 if a machine still asks for a password or cannot
 be reached.
 
+## tmux_setup.sh
+
+```bash
+setup/tmux_setup.sh             # asks first
+setup/tmux_setup.sh --dry-run   # only shows what it would do
+setup/tmux_setup.sh --yes       # without asking
+```
+
+Sets up tmux on a computer as this repository keeps it, in one go. It installs tmux, git
+(which gets the plugins) and, where there is a desktop, the program tmux-yank copies to the
+clipboard with (`xclip`, and `wl-clipboard` for a Wayland session). It puts the settings kept
+in [`setup/tmux.conf`](setup/tmux.conf) in `~/.tmux.conf`, and gets the plugins these settings
+list (TPM, tmux-sensible, tmux-resurrect, tmux-continuum and tmux-yank) from GitHub into
+`~/.tmux/plugins`, as TPM would, without starting tmux. It first shows what it would do, and
+asks:
+
+```text
+Comparing the tmux of this computer with ~/GitHub/shell_scripts/setup/tmux.conf
+
+################################################################################
+Programs
+  tmux     (runs the sessions)                  installed
+  git      (gets the plugins)                   installed
+  xclip    (tmux-yank copies with it, X11)      installed
+  wl-copy  (tmux-yank copies with it, Wayland)  installed
+
+################################################################################
+Settings
+  ~/.tmux.conf is missing: it is made from ~/GitHub/shell_scripts/setup/tmux.conf
+
+################################################################################
+Plugins  (in ~/.tmux/plugins)
+  tpm                missing: from tmux-plugins/tpm
+  tmux-sensible      missing: from tmux-plugins/tmux-sensible
+  tmux-resurrect     missing: from tmux-plugins/tmux-resurrect
+  tmux-continuum     missing: from tmux-plugins/tmux-continuum
+  tmux-yank          missing: from tmux-plugins/tmux-yank
+
+Set up tmux as above? [y/N]:
+```
+
+A `~/.tmux.conf` that differs is shown as a diff, and kept next to it
+(`~/.tmux.conf.2026-12-17_164300.bak`) before it is replaced; one that is a link (into a folder
+of dotfiles, say) is left alone, and gets the plugins it lists. When there is also a
+`~/.config/tmux/tmux.conf`, it stops there: tmux would read both files, and TPM would look for
+the plugins in `~/.config/tmux/plugins`. Running it again changes nothing, and
+`tmux_update_plugins.sh` updates the plugins. The sessions tmux-resurrect saved are not
+copied, as they belong to the computer that saved them. When you change `~/.tmux.conf`, copy
+it to `setup/tmux.conf` too, so that the next computer gets the change. In a tmux that is
+running, `tmux source-file ~/.tmux.conf` loads the new settings and plugins. The exit code is
+1 if a step failed.
+
 ## tmux_update_plugins.sh
 
 ```bash
@@ -1680,7 +1842,8 @@ tmux-resurrect  (git@github.com:tmux-plugins/tmux-resurrect.git)
 ```
 
 It also says when apt has a newer tmux and asks before installing it, and lists
-the plugins of your configuration that are not installed. In a running tmux,
+the plugins of your configuration that are not installed (`setup/tmux_setup.sh` installs
+them). In a running tmux,
 `tmux source-file ~/.tmux.conf` loads the updated plugins. The exit code is 1 if a
 plugin could not be updated or a script of it cannot run.
 
@@ -1802,7 +1965,8 @@ What is different on Windows:
   missing, with the permissions sshd requires). The ssh-agent service is off on Windows until
   turned on, as administrator, which a key with a passphrase needs for logins without asking:
   `Get-Service ssh-agent | Set-Service -StartupType Automatic; Start-Service ssh-agent`.
-- `tmux_update_plugins.sh` has no Windows version: tmux runs on Linux and macOS (and in WSL).
+- `tmux_setup.sh` and `tmux_update_plugins.sh` have no Windows version: tmux runs on Linux and
+  macOS (and in WSL).
 
 ## Checks
 
