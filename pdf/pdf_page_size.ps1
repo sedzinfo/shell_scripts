@@ -14,7 +14,7 @@ foreach ($arg in $Arguments) {
 }
 
 # the functions that several scripts share
-try { . "$PSScriptRoot/lib/helpers.ps1" } catch { Write-Host $_; exit 1 }
+try { . "$PSScriptRoot/../lib/helpers.ps1" } catch { Write-Host $_; exit 1 }
 
 # Check if filename is provided
 $File = $Arguments | Select-Object -First 1

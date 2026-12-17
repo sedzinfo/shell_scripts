@@ -10,11 +10,13 @@ The scripts that are run once, to set up a computer or to leave it, are in [`set
 `machine_new.sh`, `machine_leave.sh`, `ssh_setup_keys.sh`, `path_add.sh`,
 `shiny_server_install.sh` and `shiny_server_https.sh`. The scripts for
 git repositories (`git_*.sh`) are in [`git/`](git), those for R packages and Shiny apps
-(`r_*.sh`) in [`r/`](r), and those that watch the machine (`hw_traffic.sh`, `hw_watch.sh`,
-`speed_disk.sh`, `speed_lan.sh`, `lan_devices.sh`) in [`monitor/`](monitor); the rest stay in this folder. A new script in `git/`
-starts with `git_` and one in `r/` with `r_`: all these folders are on the PATH together, so
-two scripts with the same name would clash, and the shell would silently run the first one
-it finds. `path_add.sh` puts this folder, `git/`, `r/` and `monitor/` on the PATH, so that
+(`r_*.sh`) in [`r/`](r), those for PDF files (`pdf_*.sh`) in [`pdf/`](pdf), and those that
+watch the machine (`hw_traffic.sh`, `hw_watch.sh`, `speed_disk.sh`, `speed_lan.sh`,
+`lan_devices.sh`) in [`monitor/`](monitor); the rest stay in this folder. A new script in
+`git/` starts with `git_`, one in `r/` with `r_` and one in `pdf/` with `pdf_`: all these
+folders are on the PATH together, so two scripts with the same name would clash, and the
+shell would silently run the first one it finds. `path_add.sh` puts this folder, `git/`,
+`r/`, `monitor/` and `pdf/` on the PATH, so that
 the other scripts run by name from any folder; `setup/` stays off it, so its scripts are run
 with their path, such as
 `~/GitHub/shell_scripts/setup/machine_new.sh`.
@@ -111,13 +113,19 @@ section below, which shows how to use it. Every script also explains itself:
 | [`speed_lan`](#speed_lansh) | Network speed to another machine, with iperf3 | yes |
 | [`lan_devices`](#lan_devicessh) | The devices on the local network: address, maker and name | yes |
 
+**[`pdf/`](pdf): PDF files**
+
+| Script | What it does | Windows |
+|---|---|---|
+| [`pdf_page_size`](#pdf_page_sizesh) | Prints the page size of a PDF, in points, inches, millimeters and centimeters | yes |
+
 **[`setup/`](setup): run once, with their path**
 
 | Script | What it does | Windows |
 |---|---|---|
 | [`machine_new`](#machine_newsh) | Sets up a new Linux Mint computer with the programs of the old one | no |
 | [`machine_leave`](#machine_leavesh) | Before handing back a computer: checks that all is on GitHub, then removes your repositories and logins | yes |
-| [`path_add`](#path_addsh) | Puts this folder, `git/`, `r/` and `monitor/` on the PATH | yes |
+| [`path_add`](#path_addsh) | Puts this folder, `git/`, `r/`, `monitor/` and `pdf/` on the PATH | yes |
 | [`ssh_setup_keys`](#ssh_setup_keyssh) | Logins without a password to every machine of `~/.ssh/machines.txt` | yes |
 | [`shiny_server_install`](#shiny_server_installsh) | Installs Shiny Server with R, here or on another machine (a Raspberry Pi too) | over ssh |
 | [`shiny_server_https`](#shiny_server_httpssh) | Puts Apache with https (Let's Encrypt) in front of Shiny Server | over ssh |
@@ -130,7 +138,6 @@ section below, which shows how to use it. Every script also explains itself:
 | [`ssh_run_all`](#ssh_run_allsh) | Runs a command on every machine of `~/.ssh/machines.txt` | yes |
 | [`history_dedup`](#history_dedupsh) | Removes the duplicate commands from the bash history | no |
 | [`tmux_update_plugins`](#tmux_update_pluginssh) | Updates the tmux plugins without touching your settings | no |
-| [`pdf_page_size`](#pdf_page_sizesh) | Prints the page size of a PDF, in points, inches, millimeters and centimeters | yes |
 
 ## git_actions_all.sh
 
@@ -717,13 +724,13 @@ needs.
 ~/GitHub/shell_scripts/setup/path_add.sh
 ```
 
-Adds the shell_scripts folder and its `git/`, `r/` and `monitor/` folders to your PATH, so that
+Adds the shell_scripts folder and its `git/`, `r/`, `monitor/` and `pdf/` folders to your PATH, so that
 their scripts run by name from any folder: `git_status_all.sh` instead of
 `~/GitHub/shell_scripts/git/git_status_all.sh`, and `hw_watch.sh` instead of `~/GitHub/shell_scripts/monitor/hw_watch.sh`. It adds one line to
 `~/.bashrc`, which every new terminal reads (and to `~/.zshrc`, if there is one):
 
 ```bash
-export PATH="$HOME/GitHub/shell_scripts:$HOME/GitHub/shell_scripts/git:$HOME/GitHub/shell_scripts/r:$HOME/GitHub/shell_scripts/monitor:$PATH"
+export PATH="$HOME/GitHub/shell_scripts:$HOME/GitHub/shell_scripts/git:$HOME/GitHub/shell_scripts/r:$HOME/GitHub/shell_scripts/monitor:$HOME/GitHub/shell_scripts/pdf:$PATH"
 ```
 
 It adds the folder above `setup/`, wherever that is, and running it again changes nothing;
