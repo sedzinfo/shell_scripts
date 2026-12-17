@@ -338,13 +338,13 @@ judge() {
         put "$i" 7 "yes" y
         problem y "reboot required: the modules of the running kernel are gone (a kernel upgrade)"
       else
-      days=${v[reboot_days]:-0}; level_of=y
-      is_number "$days" || days=0
-      [ "$days" -ge 7 ] && level_of=r
-      put "$i" 7 "yes, ${days}d" "$level_of"
-      texts="reboot required since ${v[reboot_since]:-?} ($(count "$days" day))"
-      [ -n "${v[reboot_pkgs]:-}" ] && texts+=", for: ${v[reboot_pkgs]}"
-      problem "$level_of" "$texts"
+        days=${v[reboot_days]:-0}; level_of=y
+        is_number "$days" || days=0
+        [ "$days" -ge 7 ] && level_of=r
+        put "$i" 7 "yes, ${days}d" "$level_of"
+        texts="reboot required since ${v[reboot_since]:-?} ($(count "$days" day))"
+        [ -n "${v[reboot_pkgs]:-}" ] && texts+=", for: ${v[reboot_pkgs]}"
+        problem "$level_of" "$texts"
       fi ;;
     0) put "$i" 7 "no" ;;
     *) put "$i" 7 "?" g ;;
@@ -432,7 +432,7 @@ reach_failure() {
   else echo "no answer from the check (exit code $code)${err:+: $(grep . <<< "$err" | tail -n 1 | tr -d '\r')}"; fi
 }
 
-ok_names=(); problem_names=(); lost_names=()
+ok_names=(); problem_names=(); warning_names=(); lost_names=()
 for i in "${selected[@]}"; do
   if grep -q '^end=1' "$tmp/$i.out"; then
     judge "$i"
@@ -443,7 +443,8 @@ for i in "${selected[@]}"; do
       put "$i" 1 "ok" o; ok_names+=("${names[$i]}"); state_of[$i]=ok
     else
       worst=y; for l in "${plevels[@]}"; do [ "$l" = r ] && worst=r; done
-      put "$i" 1 "$(count "${#ptexts[@]}" problem)" "$worst"; problem_names+=("${names[$i]}"); state_of[$i]=problems
+      put "$i" 1 "$(count "${#ptexts[@]}" problem)" "$worst"; state_of[$i]=problems
+      if [ "$worst" = r ]; then problem_names+=("${names[$i]}"); else warning_names+=("${names[$i]}"); fi
     fi
   else
     reason=$(reach_failure "$i")
@@ -459,7 +460,8 @@ for i in "${selected[@]}"; do
 done
 
 # the table: each column as wide as its longest cell; the text is padded first, then colored,
-# as the color codes would count as characters
+# as the color codes would count as characters. The padding is made of spaces counted in
+# characters: printf pads by bytes, which breaks the columns for a name with non-ASCII letters
 widths=()
 for c in "${!titles[@]}"; do
   widths[c]=${#titles[$c]}
@@ -468,21 +470,27 @@ for c in "${!titles[@]}"; do
   done
 done
 last=$((${#titles[@]} - 1))
+# text $1 padded to width $2, aligned right (r) or left (l) as $3; $4 is "last" for the last
+# column, which is not padded on the right
+pad() {
+  local fill
+  printf -v fill '%*s' "$(($2 - ${#1}))" ''
+  if [ "$3" = r ]; then printf '%s%s' "$fill" "$1"
+  elif [ "$4" = last ]; then printf '%s' "$1"
+  else printf '%s%s' "$1" "$fill"; fi
+}
 banner "Machines"
 printf '%s' "$grey"
 for c in "${!titles[@]}"; do
-  if [ "${aligns[$c]}" = r ]; then printf '%*s' "${widths[$c]}" "${titles[$c]}"
-  elif [ "$c" -lt $last ]; then printf '%-*s' "${widths[$c]}" "${titles[$c]}"
-  else printf '%s' "${titles[$c]}"; fi
+  where=""; [ "$c" -eq $last ] && where=last
+  pad "${titles[$c]}" "${widths[$c]}" "${aligns[$c]}" "$where"
   [ "$c" -lt $last ] && printf '  '
 done
 printf '%s\n' "$reset"
 for i in "${selected[@]}"; do
   for c in "${!titles[@]}"; do
-    text=${cell["$i,$c"]:-}
-    if [ "${aligns[$c]}" = r ]; then printf -v padded '%*s' "${widths[$c]}" "$text"
-    elif [ "$c" -lt $last ]; then printf -v padded '%-*s' "${widths[$c]}" "$text"
-    else padded=$text; fi
+    where=""; [ "$c" -eq $last ] && where=last
+    padded=$(pad "${cell["$i,$c"]:-}" "${widths[$c]}" "${aligns[$c]}" "$where")
     color=$(color_of "${level["$i,$c"]:-}")
     if [ -n "$color" ]; then printf '%s%s%s' "$color" "$padded" "$reset"; else printf '%s' "$padded"; fi
     [ "$c" -lt $last ] && printf '  '
@@ -504,6 +512,8 @@ echo
 banner "${bold}Summary${reset}"
 echo "Checked $(count "${#selected[@]}" machine)"
 [ ${#ok_names[@]} -gt 0 ] && echo "${green}Healthy: ${ok_names[*]}${reset}"
+[ ${#warning_names[@]} -gt 0 ] && echo "${yellow}Warnings on: ${warning_names[*]}${reset}"
 [ ${#problem_names[@]} -gt 0 ] && echo "${red}Problems on: ${problem_names[*]}${reset}"
 [ ${#lost_names[@]} -gt 0 ] && echo "${red}Could not check: ${lost_names[*]}${reset}"
-[ ${#problem_names[@]} -eq 0 ] && [ ${#lost_names[@]} -eq 0 ]
+# red findings and machines that could not be checked make the exit code 1; yellow ones only with --strict
+[ ${#problem_names[@]} -eq 0 ] && [ ${#lost_names[@]} -eq 0 ] && { [ "$strict" -eq 0 ] || [ ${#warning_names[@]} -eq 0 ]; }

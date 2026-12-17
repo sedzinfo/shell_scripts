@@ -104,15 +104,14 @@ try {
     if ($only.Count -gt 0) { Write-Host "No git repositories named $($only -join ' ') in $Root" } else { Write-Host "No git repositories in $Root" }
     exit 1
   }
-  $seen = [hashtable]::new($ordinal); $repositories = @()
+  $seen = [Collections.Generic.HashSet[string]]::new($ordinal); $repositories = @()
   foreach ($kind in 'Container', 'Leaf') {
     foreach ($candidate in $candidates) {
       if (-not (Test-Path -LiteralPath (Join-Path $candidate.FullName '.git') -PathType $kind)) { continue }
       # the common git folder as git itself writes it: symbolic links resolved, as pwd -P does
       $common = "$(git -C $candidate.FullName rev-parse --path-format=absolute --git-common-dir 2> $null)".TrimEnd('\', '/')
       if (-not $common) { $common = $candidate.FullName }
-      if ($seen.ContainsKey($common)) { continue }
-      $seen[$common] = $true
+      if (-not $seen.Add($common)) { continue }
       $repositories += $candidate
     }
   }

@@ -255,8 +255,8 @@ function Write-Table($rows, [int[]]$right = @()) {
   }
 }
 
-# The functions up to Get-DnsFacts run in runspaces of their own, one name each: their
-# parameters are in a param block, so that their text can be handed over as it is.
+# Test-IPv4 and the functions up to Get-DnsFacts run in runspaces of their own, one name
+# each: their parameters are in a param block, so that their text can be handed over as it is.
 
 # a list of addresses as one line
 function Join-Addresses {
@@ -373,7 +373,7 @@ function Get-DnsFacts {
 # Get-DnsFacts for each name, up to 8 at a time, in the order of the names
 function Get-DnsFactsOf($names) {
   $state = [System.Management.Automation.Runspaces.InitialSessionState]::CreateDefault()
-  foreach ($function in 'Test-IPv4', 'Join-Addresses', 'Get-SortedAddresses', 'Get-SystemA', 'Get-NameServers', 'Invoke-NameServer', 'Get-DnsFacts') {
+  foreach ($function in 'Test-IPv4', 'Get-SortedAddresses', 'Get-SystemA', 'Get-NameServers', 'Invoke-NameServer', 'Get-DnsFacts') {
     $definition = (Get-Item -LiteralPath "function:$function").Definition
     $state.Commands.Add((New-Object System.Management.Automation.Runspaces.SessionStateFunctionEntry($function, $definition)))
   }
@@ -431,30 +431,14 @@ if ($script:expected) {
 Write-Banner 'DNS'
 $rows = New-Object System.Collections.Generic.List[string[]]
 $rows.Add([string[]]('verdict', 'name', 'system resolver', 'name server', 'asked'))
-$addresses = @{}
-foreach ($name in $names) {
-  $sysIps = @(Get-SystemA $name)
-  # the first name server that answers
-  $authIps = @(); $authServer = '-'; $authState = ''; $authText = ''
-  if (-not $hasResolve -and -not $hasDig) {
-    $authState = 'skipped'; $authText = 'not checked (dig is missing)'
-  } else {
-    $servers = @(Get-NameServers $name)
-    if ($servers.Count -eq 0) {
-      $authState = 'none'; $authText = 'no name server found'
-    } else {
-      $authState = 'down'; $authText = 'no answer'
-      foreach ($server in $servers) {
-        $answer = Invoke-NameServer $server $name
-        if ($null -eq $answer) { continue }
-        $authServer = $server; $authState = 'answered'; $authIps = @($answer.Ips)
-        if ($authIps.Count -gt 0) { $authText = Join-Addresses $authIps }
-        elseif ($answer.Alias) { $authState = 'cname'; $authText = "CNAME $($answer.Alias)" }
-        else { $authText = 'no A record' }
-        break
-      }
-    }
-  }
+$facts = @(Get-DnsFactsOf $names)
+for ($n = 0; $n -lt $names.Count; $n++) {
+  $name = $names[$n]
+  $found = $facts[$n]
+  if ($null -eq $found) { $found = [pscustomobject]@{ SysIps = @(); AuthIps = @(); AuthServer = '-'; AuthState = 'down'; AuthText = 'no answer' } }
+  $sysIps = @($found.SysIps); $authIps = @($found.AuthIps)
+  $authServer = $found.AuthServer; $authState = $found.AuthState; $authText = $found.AuthText
+  if ($authIps.Count -gt 0) { $authText = Join-AddressesShort $authIps }
   $verdict = 'ok'; $why = ''
   if ($sysIps.Count -eq 0) {
     $verdict = 'NO ADDRESS'; $why = 'does not resolve'
@@ -475,16 +459,17 @@ foreach ($name in $names) {
     $verdict = 'NS NO ANSWER'; $why = 'no name server answers'
   }
   if ($verdict -ne 'ok') { $problems.Add("${name}: $why") }
-  $addresses[$name] = if ($sysIps.Count -gt 0) { [string]$sysIps[0] } else { '' }
-  $rows.Add([string[]]($verdict, $name, (Join-Addresses $sysIps), $authText, $authServer))
+  $rows.Add([string[]]($verdict, $name, (Join-AddressesShort $sysIps), $authText, $authServer))
 }
 Write-Table $rows
 
 Write-Banner 'Ports'
 $jobs = @()
 foreach ($name in $names) {
+  $portAddress = $script:expected
+  if (-not $portAddress) { $portAddress = [string](@(Get-SystemA $name)[0]) }
   foreach ($port in (Get-PortsOf $name)) {
-    $jobs += [pscustomobject]@{ Name = $name; Address = $addresses[$name]; Port = $port; Client = $null; Wait = $null; Verdict = 'not checked' }
+    $jobs += [pscustomobject]@{ Name = $name; Address = $portAddress; Port = $port; Client = $null; Wait = $null; Verdict = 'not checked' }
   }
 }
 # all the connections are started first, and then each is waited for until the same deadline
@@ -520,6 +505,11 @@ foreach ($job in $jobs) {
   $rows.Add([string[]]($job.Verdict, $job.Name, $shown, [string]$job.Port))
 }
 Write-Table $rows @(4)
+if ($script:expected) {
+  Write-Host "  tried at the public address $($script:expected), whatever the names resolve to"
+} else {
+  Write-Host '  tried at the first address each name resolves to (the public address is unknown)'
+}
 
 Write-Banner 'Summary'
 if ($problems.Count -gt 0) {

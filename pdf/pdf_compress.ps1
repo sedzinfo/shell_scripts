@@ -62,6 +62,11 @@ function Join-Name([string]$folder, [string]$name) {
   return "$folder$sep$name"
 }
 
+# a full path, for what the rest of the script does after it moves to another folder
+function Get-FullPath([string]$path) {
+  return $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($path)
+}
+
 # the files to compress: the files given, and the PDFs directly in the folders given
 $files = @()
 foreach ($arg in $pathArgs) {
@@ -85,10 +90,16 @@ foreach ($file in $files) {
   if ($Folder) {
     $outputs += Join-Name $Folder $name
   } else {
-    $outputs += Join-Name (Split-Path $file -Parent) $name
+    $parent = Split-Path $file -Parent
+    if ($parent -eq '.') { $parent = '' }
+    $outputs += Join-Name $parent $name
   }
 }
-$duplicates = @($outputs | Group-Object | Where-Object { $_.Count -gt 1 } | ForEach-Object Name)
+# compared as full paths: x.pdf and ./x.pdf are the same file; a name differs by case only
+# where the file system tells them apart (not on Windows)
+$caseSensitive = ($PSVersionTable.PSEdition -eq 'Core' -and -not $IsWindows)
+$duplicates = @($outputs | ForEach-Object { Get-FullPath $_ } | Group-Object -CaseSensitive:$caseSensitive |
+    Where-Object { $_.Count -gt 1 } | ForEach-Object Name)
 if ($duplicates.Count -gt 0) {
   [Array]::Sort($duplicates, [StringComparer]::Ordinal)
   Write-Host 'Error: two files would get the same copy (give them one at a time):'
@@ -108,24 +119,22 @@ function Find-Ghostscript {
     Select-Object -Last 1 -ExpandProperty FullName
 }
 
-# the programs, installed with winget when they are missing
-$packages = [ordered]@{
-  gs = 'ArtifexSoftware.GhostScript'; mutool = 'ArtifexSoftware.mutool'; pdfinfo = 'oschwartz10612.Poppler'
-}
-$purpose = @{ gs = '(makes the PDF smaller)'; mutool = '(counts links and comments)'; pdfinfo = '(checks the result)' }
+# the programs, installed with winget when they are missing (ghostscript has no winget package)
+$packages = [ordered]@{ mutool = 'ArtifexSoftware.mutool'; pdfinfo = 'oschwartz10612.Poppler' }
+$purpose = @{ mutool = '(counts links and comments)'; pdfinfo = '(checks the result)' }
 $gs = Find-Ghostscript
-$missing = @($packages.Keys | Where-Object {
-    if ($_ -eq 'gs') { -not $gs } else { -not (Get-Command $_ -ErrorAction SilentlyContinue) }
-  })
+$missing = @($packages.Keys | Where-Object { -not (Get-Command $_ -ErrorAction SilentlyContinue) })
 if ($missing.Count -gt 0) {
   Write-Host 'Missing:'
   foreach ($program in $missing) { Write-Host ('  {0,-14} {1,-26} package {2}' -f $program, $purpose[$program], $packages[$program]) }
   foreach ($program in $missing) { Install-Program $packages[$program] }
-  $gs = Find-Ghostscript
 }
-foreach ($program in 'gs', 'mutool', 'pdfinfo', 'pdftotext', 'pdffonts') {
-  $found = if ($program -eq 'gs') { $gs } else { Get-Command $program -ErrorAction SilentlyContinue }
-  if (-not $found) {
+if (-not $gs) {
+  Write-Host 'gs is missing: install Ghostscript from https://ghostscript.com/releases/gsdnld.html (winget has no package for it), then open a new window'
+  exit 1
+}
+foreach ($program in 'mutool', 'pdfinfo', 'pdftotext', 'pdffonts') {
+  if (-not (Get-Command $program -ErrorAction SilentlyContinue)) {
     $package = if ($packages.Contains($program)) { $packages[$program] } else { $packages['pdfinfo'] }
     Write-Host "$program is missing: winget install $package, then open a new window"
     exit 1
@@ -156,16 +165,14 @@ print(comments + " " + links + " " + fields);
 '@
 [IO.File]::WriteAllText((Join-Path $tmpRoot 'count.js'), $counterCode, $utf8)
 
-# a full path, for what the rest of the script does after it moves to another folder
-function Get-FullPath([string]$path) {
-  return $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($path)
-}
-
 # a size in bytes as KB or MB: 512 KB, 4.8 MB
 function Get-SizeText([double]$bytes) {
   $invariant = [Globalization.CultureInfo]::InvariantCulture
-  if ($bytes -ge 1048576) { return ($bytes / 1048576).ToString('0.0', $invariant) + ' MB' }
-  if ($bytes -ge 1024) { return ($bytes / 1024).ToString('0', $invariant) + ' KB' }
+  # ties round to even, as printf does in the .sh (these divisions and the times 10 are exact)
+  if ($bytes -ge 1048576) {
+    return ([math]::Round($bytes / 1048576 * 10, 0, [MidpointRounding]::ToEven) / 10).ToString('0.0', $invariant) + ' MB'
+  }
+  if ($bytes -ge 1024) { return [math]::Round($bytes / 1024, 0, [MidpointRounding]::ToEven).ToString('0', $invariant) + ' KB' }
   return ([int]$bytes).ToString($invariant) + ' B'
 }
 
@@ -186,8 +193,10 @@ function Get-PageCount([string]$file) {
 
 # the words of a PDF, sorted: the order they are read in can change when the file is written
 # again, the words must not
+# (nothing when pdftotext cannot read the file)
 function Get-Words([string]$file, [string]$textFile) {
   pdftotext -q $file $textFile 2> $null
+  if ($LASTEXITCODE -ne 0) { return $null }
   $text = ''
   if (Test-Path -LiteralPath $textFile) { $text = [IO.File]::ReadAllText((Get-FullPath $textFile), $utf8) }
   $words = [string[]]@($text -split '[ \t\r\n\f\v]+' | Where-Object { $_ })
@@ -195,10 +204,11 @@ function Get-Words([string]$file, [string]$textFile) {
   return , $words
 }
 
-# the number of fonts that are not embedded in a PDF
+# the number of fonts that are not embedded in a PDF; -1 when pdffonts cannot read it
 function Get-FontsLeftOut([string]$file) {
   $n = 0
   $lines = @(pdffonts $file 2> $null)
+  if ($LASTEXITCODE -ne 0) { return -1 }
   for ($i = 2; $i -lt $lines.Count; $i++) {
     $field = @("$($lines[$i])".Trim() -split '\s+')
     if ($field.Count -ge 5 -and $field[$field.Count - 5] -ceq 'no') { $n++ }
@@ -223,9 +233,9 @@ function Compress-One([string]$file, [string]$output) {
   # the file is copied under a name of ASCII letters, so that no program sees a name with
   # Greek or other letters or a space (the file can be on another drive)
   try {
-    $null = New-Item -ItemType Directory -Path $work
-    Copy-Item -LiteralPath $file -Destination (Join-Path $work 'in.pdf')
-    Copy-Item -LiteralPath (Join-Path $tmpRoot 'count.js') -Destination (Join-Path $work 'count.js')
+    $null = New-Item -ItemType Directory -Path $work -ErrorAction Stop
+    Copy-Item -LiteralPath $file -Destination (Join-Path $work 'in.pdf') -ErrorAction Stop
+    Copy-Item -LiteralPath (Join-Path $tmpRoot 'count.js') -Destination (Join-Path $work 'count.js') -ErrorAction Stop
   } catch {
     Write-Host "Error: cannot copy '$file'." -ForegroundColor Red; return $result
   }
@@ -254,9 +264,16 @@ function Compress-One([string]$file, [string]$output) {
     $before = (Get-Item -LiteralPath 'in.pdf').Length; $after = (Get-Item -LiteralPath 'out.pdf').Length
     $result.Before = $before; $result.After = $after
     $change = "$(Get-SizeText $before) -> $(Get-SizeText $after) ($(Get-PercentText $before $after))"
-    if ($after -ge $before) {
+    # a copy is kept only when it is at least 10% smaller
+    if ($after * 10 -gt $before * 9) {
       Write-Host "  Size:          $change"
-      Write-Host '  Output:        none (not smaller)'
+      if ($after -ge $before) {
+        Write-Host '  Output:        none (not smaller)'
+      } else {
+        $saved = [int][math]::Floor(($before - $after) * 100 / $before)
+        $savedText = if ($saved -lt 1) { 'less than 1%' } else { "only $saved%" }
+        Write-Host "  Output:        none ($savedText smaller: not kept)"
+      }
       $result.Failed = $false
       return $result
     }
@@ -266,7 +283,9 @@ function Compress-One([string]$file, [string]$output) {
     $pagesAfter = Get-PageCount 'out.pdf'
     if ($pagesAfter -ne $pages) { $problems += "pages: $pages before, $pagesAfter after" }
     $wordsBefore = Get-Words 'in.pdf' 'in.txt'; $wordsAfter = Get-Words 'out.pdf' 'out.txt'
-    if (-not [string]::Equals(($wordsBefore -join "`n"), ($wordsAfter -join "`n"), [StringComparison]::Ordinal)) {
+    if ($null -eq $wordsBefore -or $null -eq $wordsAfter) {
+      $problems += 'pdftotext cannot read the file, so the text was not compared'
+    } elseif (-not [string]::Equals(($wordsBefore -join "`n"), ($wordsAfter -join "`n"), [StringComparison]::Ordinal)) {
       $problems += "text: $(Format-Count $wordsBefore.Count 'word') before, $($wordsAfter.Count) after"
     }
     $countsBefore = Get-Counts 'in.pdf'; $countsAfter = Get-Counts 'out.pdf'
@@ -284,7 +303,11 @@ function Compress-One([string]$file, [string]$output) {
       }
     }
     $leftBefore = Get-FontsLeftOut 'in.pdf'; $leftAfter = Get-FontsLeftOut 'out.pdf'
-    if ($leftAfter -gt $leftBefore) { $problems += "fonts: $leftBefore not embedded before, $leftAfter after" }
+    if ($leftBefore -lt 0 -or $leftAfter -lt 0) {
+      $problems += 'pdffonts cannot read the file, so the fonts were not compared'
+    } elseif ($leftAfter -gt $leftBefore) {
+      $problems += "fonts: $leftBefore not embedded before, $leftAfter after"
+    }
 
     Write-Host "  Size:          $change"
     if ($problems.Count -gt 0) {
@@ -292,14 +315,15 @@ function Compress-One([string]$file, [string]$output) {
       Write-Host '  Output:        none (a check failed)'
       return $result
     }
-    $checked = "$(Format-Count $pages 'page'), text"
+    $checked = Format-Count $pages 'page'
+    if ($wordsBefore.Count -gt 0) { $checked += ', text' }
     if ($numbersBefore[0] -gt 0) { $checked += ", $(Format-Count $numbersBefore[0] 'comment')" }
     if ($numbersBefore[1] -gt 0) { $checked += ", $(Format-Count $numbersBefore[1] 'link')" }
     if ($numbersBefore[2] -gt 0) { $checked += ", $(Format-Count $numbersBefore[2] 'form field')" }
     Write-Host "  Checked:       $checked, same as before"
     try {
       $outDir = Split-Path $outputFull -Parent
-      if ($outDir) { $null = New-Item -ItemType Directory -Force -Path $outDir }
+      if ($outDir) { $null = New-Item -ItemType Directory -Force -Path $outDir -ErrorAction Stop }
       Move-Item -LiteralPath (Join-Path $work 'out.pdf') -Destination $outputFull -Force -ErrorAction Stop
     } catch {
       Write-Host "Error: cannot write '$output'." -ForegroundColor Red; return $result
@@ -323,6 +347,13 @@ function Compress-All {
       Write-Host 'Not a terminal, so nothing can be asked: add -Yes to replace them'; return 1
     }
     if (-not (Test-Yes "Replace $(Format-Count $exists.Count 'file')?")) { Write-Host 'Nothing was changed'; return 0 }
+  }
+
+  # one file: no banner and no Summary, the exit code is the file's
+  if ($files.Count -eq 1) {
+    $one = @(Compress-One $files[0] $outputs[0])[-1]
+    if ($one.Failed) { return 1 }
+    return 0
   }
 
   $made = 0; $failed = 0; $nothing = 0; $failedNames = @(); $savedBefore = [double]0; $savedAfter = [double]0
