@@ -536,8 +536,15 @@ try {
       if ($package.Site) { $website += $package.Site }
       $manifest += "$($package.Prefix)manifest.json"
     }
+    $head = git -C $dir rev-parse -q --verify HEAD 2> $null
     if ($script:failedStep) {
       $result = "not pushed: $($script:failedStep) failed (its files are left as they are)"
+    } elseif ((Get-Branch $dir) -cne $item.Branch -or $head -ne $sha) {
+      # commits made (in RStudio, say) or another branch taken while it prepared: the commit
+      # below would come after them, and push them too, though they were not listed
+      $result = 'not pushed: new commits or another branch while it prepared (what it made is left uncommitted)'
+    }
+    if ($result) {
       Write-Host "  $result" -ForegroundColor Red
       $not_pushed += $repo; $summary += Format-Line $repo $item.Branch $ahead (Get-Duration $start) $result
       continue

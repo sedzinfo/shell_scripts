@@ -75,7 +75,7 @@ section below, which shows how to use it. Every script also explains itself:
 |---|---|---|
 | [`git_status_all`](#git_status_allsh) | What is not on GitHub yet, one line per repository | yes |
 | [`git_pull_all`](#git_pull_allsh) | Pulls every repository (fast-forward only) | yes |
-| [`git_push_checked_all`](#git_push_checked_allsh) | Pushes every repository, once R CMD check passes for the R packages its commits change | yes |
+| [`git_push_prepared_all`](#git_push_prepared_allsh) | Pushes every repository, once the R packages its commits change are prepared (help pages, website, manifest), committed and pass R CMD check | yes |
 | [`git_push_all`](#git_push_allsh) | Pushes every repository, without checking anything first | yes |
 | [`git_clone_all`](#git_clone_allsh) | Clones the repositories of a GitHub user that are not here yet | yes |
 | [`git_actions_all`](#git_actions_allsh) | The latest GitHub Actions run of every workflow of every repository, problems first | yes |
@@ -306,10 +306,10 @@ git_push_all.sh --yes              # pushes without asking first
 ```
 
 Pushes the commits that are not on GitHub yet, as `git push` in each repository would,
-without checking anything first ([`git_push_checked_all.sh`](#git_push_checked_allsh) runs
-R CMD check before it pushes). It fetches every repository first (8 at a time, as in
-`git_status_all.sh`; the `.ps1` one at a time), then lists the repositories with commits to
-push, with their commits, and asks:
+without checking anything first ([`git_push_prepared_all.sh`](#git_push_prepared_allsh)
+prepares the R packages and runs R CMD check before it pushes). It fetches every repository
+first (8 at a time, as in `git_status_all.sh`; the `.ps1` one at a time), then lists the
+repositories with commits to push, with their commits, and asks:
 
 ```text
 Commits to push in /home/dimitrios/GitHub:
@@ -331,55 +331,113 @@ result) of what happened to each repository; for a push that fails, it shows git
 (such as a rule on GitHub that rejects it). The exit code is 1 if any repository with
 commits to push was not pushed.
 
-## git_push_checked_all.sh
+## git_push_prepared_all.sh
 
 ```bash
-git_push_checked_all.sh                    # every repository in ~/GitHub
-git_push_checked_all.sh worldbank rsnp     # only these repositories
-git_push_checked_all.sh --dry-run          # checks, but pushes nothing
-git_push_checked_all.sh --strict           # notes also stop a push
-git_push_checked_all.sh --yes              # pushes without asking first
+git_push_prepared_all.sh                    # every repository in ~/GitHub
+git_push_prepared_all.sh golemcrypto rwf    # only these repositories
+git_push_prepared_all.sh --dry-run          # only shows what it would do
+git_push_prepared_all.sh --strict           # notes also stop a push
+git_push_prepared_all.sh --yes              # pushes without asking first
 ```
 
-Pushes the commits that are not on GitHub yet, as `git push` in each
-repository would, but first runs `R CMD check` (with `r_cmd_check_all.sh`) on each
-R package those commits change, and pushes a repository only when its packages
-pass: no errors or warnings, and with `--strict` no notes either. Half-finished
-work then stays on this computer instead of reaching GitHub and starting the
-build-tarball workflow. It first lists the repositories with commits to push and
-asks before it checks and pushes them (`--yes` does not ask, and without a
-terminal to ask in, it pushes nothing unless given `--yes`):
+Pushes the commits that are not on GitHub yet, as `git push` in each repository would, but
+first makes the R packages those commits change ready, as `r_prepare_all.sh` would, and
+checks them. For each such package it:
+
+1. updates the help pages and NAMESPACE (`r_document_all.sh`), when the package uses roxygen
+2. builds the pkgdown website (`r_pkgdown_all.sh`), when the repository keeps it; a website
+   that GitHub Actions builds (its folder ignored by git, as in rsnp and rghcard) is left to
+   them
+3. updates the `manifest.json` of a Shiny app that has one (`r_manifest_update_all.sh`), after
+   the website, as it lists the app's files with their checksums
+
+Then it commits what these changed, those files only, as `Update the help pages, the pkgdown
+website and manifest.json` (naming only what changed), runs `R CMD check`
+(`r_cmd_check_all.sh`) on a clean copy of that commit, and pushes the repository only when its
+packages pass: no errors or warnings, and with `--strict` no notes either. The PDF manual and
+the tarball are not made here: git does not keep them, and the build-tarball workflow makes
+them on GitHub after the push.
+
+It fetches every repository first (8 at a time, as in `git_status_all.sh`), then lists the
+repositories with commits to push and asks before it changes anything (`--yes` does not ask,
+and without a terminal to ask in, it does nothing unless given `--yes`):
 
 ```text
-Commits to push, once the R packages they change pass the check:
-  repository                       branch       commits
-  worldbank                        main               1
-Check them and push the ones that pass? [y/N]: y
+Looking for commits not on GitHub yet in /home/dimitrios/GitHub
 
-worldbank  (main, 1 commit to push)
-  bf3ff77 fix
-  checking worldbank on a clean copy of the last commit
-  worldbank 0.0.0.9000  (worldbank)
+Not pushed: their help pages, website or manifest would be made from uncommitted files
+(commit or stash them, then run it again):
+  dirtypkg                         R/add.R scratch.txt
+
+Commits to push, once the R packages they change are prepared and pass the check:
+  repository                       branch       commits
+  appok                            main               1
+  warnpkg                          main               1
+Prepare and check them, and push the ones that pass? [y/N]: y
+
+################################################################################
+appok  (main, 1 commit to push)
+  eeebfd9 Add compute_double()
+  preparing appok: help pages, website, manifest
+  help pages: updated 2 files: man/compute_double.Rd NAMESPACE
+  website: built, 8 changed files
+  manifest: updated
+  committed 11 files as 05ec892: Update the help pages, the pkgdown website and manifest.json
+  checking appok on a clean copy of the last commit
+  appok 0.0.1  (appok)
+    OK
+  pushed (committed 11 files; checked: appok OK)
+
+################################################################################
+warnpkg  (main, 1 commit to push)
+  95aca7b Swap the order
+  preparing warnpkg: help pages
+  help pages: updated 1 file: NAMESPACE
+  committed 1 file as bdcbbeb: Update the help pages
+  checking warnpkg on a clean copy of the last commit
+  warnpkg 0.0.1  (warnpkg)
     1 WARNING
-      WARNING: data for ASCII and uncompressed saves
-  not pushed: worldbank 1 WARNING
+      WARNING: for code/documentation mismatches
+          Codoc mismatches from Rd file 'g.Rd':
+          g
+            Code: function(x, y)
+            Docs: function(x)
+      log: /home/dimitrios/.cache/git_push_prepared_all/cache/r_cmd_check_all/warnpkg/warnpkg.Rcheck/00check.log
+  not pushed: warnpkg 1 WARNING (what preparing changed stays committed here)
 ```
 
-The check runs on a clean copy of the last commit (a git worktree in
-`~/.cache/git_push_checked_all`), exactly what is pushed, so uncommitted or untracked
-files (the uncommitted column of the list, shown when there are any) neither help nor
-spoil it; they stay as they are and are not pushed. Only the commit that was listed is
-checked and pushed, to the branch's upstream: commits made while the checks run, or a
-switch to another branch, wait for the next run. Commits that change nothing that goes
-into a package (its site in `docs/`, or other files left out by `.Rbuildignore`) are
-pushed without a check, as are repositories without R packages.
+Preparing writes into the repository's folder, from the files there, so a package with
+uncommitted changes is not prepared, and its repository is not pushed: these are listed before
+the question, with their files (as dirtypkg above); commit or stash them, then run it again.
+Only what preparing makes anew (`man/`, `NAMESPACE`, the website, `manifest.json`) may be
+uncommitted, and files of the repository outside its packages (as `working/` next to
+`rwf/rwf/`) do not count. The commit has only the files that preparing writes (those, and
+`DESCRIPTION`, where roxygen notes its version): other changes, staged or not, stay as they are
+and are not pushed (the uncommitted column of the list, shown when there are any).
 
-A repository that is behind GitHub is not pushed (pull first, with `git_pull_all.sh`), and
-one without an upstream branch is skipped. A name that matches no repository stops it
-before anything is checked. At the end, a summary table (repository, branch, commits,
-time, result) of what happened to each repository, where time is how long its check and
-push took. Nothing is committed; the exit code is 1 if any repository with commits to push
-was not pushed. Needs R and `r_cmd_check_all.sh` next to it.
+Only the commits that were listed, and the one made here, are checked and pushed, to the
+branch's upstream. A repository that got other commits or was switched to another branch while
+the question waited, or while it was prepared (a commit in RStudio, say), is not pushed: run it
+again. Commits made while the check runs wait for the next run. The check runs on a clean copy
+of the commit (a git worktree in `~/.cache/git_push_prepared_all`), exactly what is pushed, so
+uncommitted or untracked files neither help nor spoil it.
+
+When a step fails, its messages are shown, nothing is committed and the repository is not
+pushed; the files the step changed are left as they are. When the check fails, the commit that
+preparing made stays here, not pushed, so the next run has nothing new to commit and checks
+again. A repository whose commits change no R package, or only its website, is pushed without
+preparing, and one whose commits (with what preparing added) change nothing that goes into the
+built package, such as files that `.Rbuildignore` leaves out, is pushed without a check.
+
+A repository that is behind GitHub is not pushed (pull first, with `git_pull_all.sh`), and one
+on a detached HEAD or without an upstream branch is skipped. A name that matches no repository
+stops it before anything is fetched. With `--dry-run` it fetches, lists and says what it would
+prepare in each repository, but changes and pushes nothing. At the end, a summary table
+(repository, branch, commits, time, result) of what happened to each repository, where time is
+how long its preparing, check and push took. The logs of the steps, the checks and the pushes
+are in `~/.cache/git_push_prepared_all`. The exit code is 1 if any repository with commits to
+push was not pushed. Needs R, and the scripts it runs in the `r` folder next to `git`.
 
 ## git_status_all.sh
 
@@ -1164,7 +1222,8 @@ row for each step; the exit code is 1 if any step failed:
 The logs of install and tarball are in `~/.cache/r_prepare_all`. Not done here: the packages a
 repository needs (`r_install_dependencies.sh`), stale article caches
 (`r_article_caches_stale_all.sh --clean`, before `pkgdown`), committing and pushing
-(`git_push_checked_all.sh` pushes once R CMD check passes).
+(`git_push_prepared_all.sh` prepares only the packages its commits change, commits what that
+changed, and pushes once R CMD check passes).
 
 ## r_shiny_deploy_all.sh
 
@@ -1684,8 +1743,9 @@ What is different on Windows:
 - `r_actions_all.ps1` and `r_pkgdown_stale_all.ps1` need neither curl nor jq, as PowerShell
   asks GitHub itself. A token for one run:
   `$env:GITHUB_TOKEN = 'ghp_...'; .\r\r_actions_all.ps1; Remove-Item Env:GITHUB_TOKEN`.
-- `r_cmd_check_all.ps1` (and so `git_push_checked_all.ps1`) builds packages with C/C++ code only with
-  Rtools installed; `-Manual` and `r_pdf_all.ps1` need LaTeX, which they install as MiKTeX.
+- `r_cmd_check_all.ps1` (and so `git_push_prepared_all.ps1`) builds packages with C/C++ code
+  only with Rtools installed; `-Manual` and `r_pdf_all.ps1` need LaTeX, which they install as
+  MiKTeX.
 - `r_document_all.ps1 -Check` links the big folders of its copy of a package with junctions,
   which need no administrator rights, copies the other files, and deletes the copy with `rd`.
 - `r_install_all.ps1` installs a package with C/C++ code only with Rtools installed. While

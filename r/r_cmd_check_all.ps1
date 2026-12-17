@@ -114,7 +114,7 @@ if ($selected.Count -eq 0) {
 # the copies of these packages only
 $duplicates = @($duplicates | Where-Object { $selected -ccontains $_.Name })
 
-# XDG_CACHE_HOME first, as git_push_checked_all.ps1 uses it to give the checks their own folder
+# XDG_CACHE_HOME first, as git_push_prepared_all.ps1 uses it to give the checks their own folder
 $cache = if ($env:XDG_CACHE_HOME) { $env:XDG_CACHE_HOME } elseif ($env:LOCALAPPDATA) { $env:LOCALAPPDATA } else { Join-Path $HOME '.cache' }
 $out = Join-Path $cache 'r_cmd_check_all'
 $check_args = @()

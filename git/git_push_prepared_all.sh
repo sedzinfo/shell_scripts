@@ -446,6 +446,12 @@ for i in "${!dirs[@]}"; do
   done
   if [ -n "$failed_step" ]; then
     result="not pushed: $failed_step failed (its files are left as they are)"
+  elif [ "$(branch_of "$dir")" != "${branches[$i]}" ] || [ "$(git -C "$dir" rev-parse -q --verify HEAD)" != "$sha" ]; then
+    # commits made (in RStudio, say) or another branch taken while it prepared: the commit
+    # below would come after them, and push them too, though they were not listed
+    result="not pushed: new commits or another branch while it prepared (what it made is left uncommitted)"
+  fi
+  if [ -n "$result" ]; then
     echo "  ${red}$result${reset}"
     not_pushed+=("$repo"); summary+=("$(line "$repo" "${branches[$i]}" "$ahead" "$(duration $((SECONDS - start)))" "$result")")
     continue

@@ -1,9 +1,9 @@
 # .SYNOPSIS
 # Pushes the commits of every git repository in Documents\GitHub (or the folder given) that are
 # not on GitHub yet, as git push in each one would, without checking anything first
-# (git_push_checked_all.ps1 runs R CMD check before it pushes). Nothing is committed:
-# uncommitted changes stay here. It lists the repositories with commits to push, with their
-# commits, and asks first.
+# (git_push_prepared_all.ps1 prepares the R packages and runs R CMD check before it pushes).
+# Nothing is committed: uncommitted changes stay here. It lists the repositories with commits
+# to push, with their commits, and asks first.
 #   git_push_all.ps1 [folder] [repository ...]   every repository, or only the ones named
 #   git_push_all.ps1 -DryRun                     only shows what it would push
 #   git_push_all.ps1 -Yes                        pushes without asking first
@@ -144,7 +144,7 @@ foreach ($item in $toPush) {
   # the commit that was listed, to the branch on GitHub; git prints why when it fails. On
   # Windows through cmd, so that what git writes to stderr is text, not errors of PowerShell
   # 5.1; elsewhere (PowerShell 7, with no cmd) its errors are turned into text, as in
-  # git_push_checked_all.ps1
+  # git_push_prepared_all.ps1
   if ($env:OS -eq 'Windows_NT') {
     $output = @(cmd /c "git -C `"$($item.Dir)`" push -q $($item.Remote) $($item.Sha):$($item.Merge) 2>&1")
   } else {

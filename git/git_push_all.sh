@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Pushes the commits of every git repository in ~/GitHub (or the folder given) that are not
 # on GitHub yet, as git push in each one would, without checking anything first
-# (git_push_checked_all.sh runs R CMD check before it pushes). Nothing is committed:
-# uncommitted changes stay here. It lists the repositories with commits to push, with their
-# commits, and asks first.
+# (git_push_prepared_all.sh prepares the R packages and runs R CMD check before it pushes).
+# Nothing is committed: uncommitted changes stay here. It lists the repositories with commits
+# to push, with their commits, and asks first.
 #   git_push_all.sh [folder] [repository ...]   every repository, or only the ones named
 #   git_push_all.sh --dry-run                   only shows what it would push
 #   git_push_all.sh --yes                       pushes without asking first

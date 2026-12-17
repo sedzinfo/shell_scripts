@@ -46,10 +46,10 @@
 
 ## A tag named like the branch
 
-- In a repository with a tag `main` and a branch `main`, `git_pull_all`, `git_push_all`,
-  `git_push_checked_all` and `r_manifest_update_all` read the branch as `heads/main`, say that it
-  has no upstream branch, and skip it; `git_status_all` reads it right. No repository has such a
-  tag now (2026-12-16). `git symbolic-ref HEAD` without `--short`, and `refs/heads/` taken off,
+- In a repository with a tag `main` and a branch `main`, `git_pull_all`, `git_push_all` and
+  `r_manifest_update_all` read the branch as `heads/main`, say that it has no upstream branch,
+  and skip it; `git_status_all` and `git_push_prepared_all` read it right. No repository has
+  such a tag now (2026-12-16). `git symbolic-ref HEAD` without `--short`, and `refs/heads/` taken off,
   always gives the name.
 
 ## The bash scripts in Git Bash
