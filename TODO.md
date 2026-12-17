@@ -1,5 +1,46 @@
 # TODO
 
+## Next: the 8 scripts of 2026-12-17, on Windows
+
+`r_universe_all`, `pdf_info`, `pdf_fonts`, `pdf_compress`, `hw_disks`, `ssh_health_all`,
+`ddns_check` and `xlsx_compare` were written, reviewed and linted on Linux; their `.ps1` ran only
+in PowerShell 7 on Linux, with stand-ins for the Windows parts. Their sections below say what
+was not tried.
+
+- Run each `.ps1` in Windows PowerShell 5.1 and in PowerShell 7 on real files and machines:
+  - `pdf\pdf_info.ps1 *.pdf` and `pdf\pdf_fonts.ps1 --strict *.pdf` on a folder of real PDFs,
+    Greek file names too
+  - `pdf\pdf_compress.ps1 -Folder small *.pdf`: install Ghostscript from ghostscript.com first
+    (winget has no Ghostscript package)
+  - `monitor\hw_disks.ps1`, then again in a window run as administrator (it installs smartctl
+    with winget), and `-Strict`. `-Strict` replaced `--strict` there on 2026-12-17 and was not
+    tried with a drive that has only warnings (the stand-ins have none)
+  - `monitor\ddns_check.ps1` with the DDNS name, and with `-Ports`
+  - `monitor\ssh_health_all.ps1`, which needs `~\.ssh\machines.txt`
+  - `r\r_universe_all.ps1` in `Documents\GitHub`
+  - `xlsx\xlsx_compare.ps1 a.xlsx b.xlsx`, which needs R and openxlsx2
+- After the push, check that the `lint` workflow passes: it parses the `.ps1` in Windows
+  PowerShell 5.1, which Linux cannot.
+- Decide:
+  - `pdf_page_size`: keep it or delete it, now that `pdf_info` shows the same (Fewer scripts).
+  - `pdf_fonts.ps1`: a file name that starts with a dash needs `./` (PowerShell takes `--` for
+    itself). Files with no fonts (scans) do not count for the list of fonts that only some
+    files use. `--tsv` gives no row for a file with no fonts, so a spreadsheet cannot tell it
+    from a file that was not read.
+  - `xlsx_compare`: the question before replacing a report that exists comes for each pair,
+    after comparing, so a folder can ask several times. The other way: compare everything
+    first, then ask once.
+  - The questions in the sections of `r_universe_all` (a 404), `ddns_check` (a name server
+    that does not answer), `ssh_health_all` (the `SSH_HEALTH_ROOT` test hook) and `hw_disks`
+    (a time limit for smartctl in the `.ps1`). For `r_universe_all`, also whether
+    `git check-attr` is a good enough test for Git LFS: unlike `git lfs ls-files`, it cannot
+    see a file that matches the LFS pattern but was committed as a normal file.
+- Choices made without asking, to change if they are wrong: yellow findings leave the exit code
+  0 unless `--strict` (`hw_disks`, `ssh_health_all`, `r_universe_all`, `pdf_fonts`), red ones
+  make it 1, and exit 2 is never used; `pdf_compress` keeps a copy only when it is at least 10%
+  smaller; with `--universe`, `r_universe_all` leaves out the packages of the universe that are
+  not in the folder; `hw_disks.sh` does not run itself again with sudo.
+
 ## CI
 
 - The workflow `lint` uses `actions/checkout@v4`, which needs Node.js 20. GitHub has

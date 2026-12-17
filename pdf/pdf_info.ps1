@@ -355,3 +355,4 @@ try {
   if ($oldEncoding) { try { [Console]::OutputEncoding = $oldEncoding } catch { Write-Verbose 'The console encoding could not be restored.' } }
 }
 if ($failed) { exit 1 }
+exit 0

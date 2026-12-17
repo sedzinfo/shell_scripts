@@ -497,3 +497,4 @@ if ($problems.Count -gt 0) {
   exit 1
 }
 Write-Host 'No problems'
+exit 0

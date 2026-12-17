@@ -451,3 +451,4 @@ if ($unread -gt 0 -and -not (Test-Administrator)) {
 
 # red problems are an error; yellow ones only with -Strict
 if ($failing -gt 0 -or ($Strict -and $warnings -gt 0)) { exit 1 }
+exit 0
