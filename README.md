@@ -11,13 +11,15 @@ The scripts that are run once, to set up a computer or to leave it, are in [`set
 `shiny_server_install.sh`, `shiny_server_https.sh`, `tmux_setup.sh` and
 `rstudio_setup.sh`. The scripts for
 git repositories (`git_*.sh`) are in [`git/`](git), those for R packages and Shiny apps
-(`r_*.sh`) in [`r/`](r), those for PDF files (`pdf_*.sh`) in [`pdf/`](pdf), and those that
-watch the machine (`hw_traffic.sh`, `hw_watch.sh`, `speed_disk.sh`, `speed_lan.sh`,
-`lan_devices.sh`) in [`monitor/`](monitor); the rest stay in this folder. A new script in
-`git/` starts with `git_`, one in `r/` with `r_` and one in `pdf/` with `pdf_`: all these
+(`r_*.sh`) in [`r/`](r), those for PDF files (`pdf_*.sh`) in [`pdf/`](pdf), those for Excel
+files (`xlsx_*.sh`) in [`xlsx/`](xlsx), and those that watch the machine and the network
+(`hw_traffic.sh`, `hw_watch.sh`, `hw_disks.sh`, `speed_disk.sh`, `speed_lan.sh`,
+`lan_devices.sh`, `ssh_health_all.sh`, `ddns_check.sh`) in [`monitor/`](monitor); the rest
+stay in this folder. A new script in `git/` starts with `git_`, one in `r/` with `r_`, one in
+`pdf/` with `pdf_` and one in `xlsx/` with `xlsx_`: all these
 folders are on the PATH together, so two scripts with the same name would clash, and the
 shell would silently run the first one it finds. `path_add.sh` puts this folder, `git/`,
-`r/`, `monitor/` and `pdf/` on the PATH, so that
+`r/`, `monitor/`, `pdf/` and `xlsx/` on the PATH, so that
 the other scripts run by name from any folder; `setup/` stays off it, so its scripts are run
 with their path, such as
 `~/GitHub/shell_scripts/setup/machine_new.sh`.
@@ -27,7 +29,8 @@ missing program, are in [`lib/`](lib): [`helpers.sh`](lib/helpers.sh) for the ba
 [`helpers.ps1`](lib/helpers.ps1) for the PowerShell ones. The scripts load them from there
 (like `setup/`, `lib/` stays off the PATH). So a script runs from this folder, or from a copy
 of all of it: one copied on its own stops, saying that `lib/helpers.sh` (or
-`lib/helpers.ps1`) is not there.
+`lib/helpers.ps1`) is not there. `lib/` also holds code that both twins of a script run, such
+as the R code of `xlsx_compare` ([`xlsx_compare.R`](lib/xlsx_compare.R)).
 
 Every script asks before it deletes, overwrites, pushes or installs anything, after
 showing what that is. Where a script has `--yes` (`-Yes` on Windows), that answers
@@ -50,7 +53,10 @@ Summary
 The exit code is 1 when anything failed. Nothing is done for what needs nothing, such as a
 repository that is up to date, and for what the script skips. With `--dry-run` or `--check`
 the second column is what it would do, such as *would push*. The scripts that only report,
-such as `git_status_all.sh` and `r_actions_all.sh`, have no such table.
+such as `git_status_all.sh`, `r_actions_all.sh` and `r_universe_all.sh`, have no such table:
+they end with 1 when they find a problem (red). Some also find warnings (yellow), which leave
+the exit code 0 unless `--strict` is given: `hw_disks.sh`, `ssh_health_all.sh`,
+`r_universe_all.sh` and `pdf_fonts.sh`.
 
 A script started from the file manager (a double-click, then *Run in Terminal*; on Windows,
 *Run with PowerShell*) runs in a window of its own, which would close as soon as the script
@@ -59,7 +65,8 @@ still closes it at once. In a terminal, from cron and when one script runs anoth
 not wait. To never wait, set `SHELL_SCRIPTS_NO_PAUSE=1`.
 
 When a program a script needs is missing (`lm-sensors`, `alsa-utils`, `pciutils`,
-`curl`, `jq`, `fio`), the script says what it is for and asks before installing it with
+`curl`, `jq`, `fio`, `smartmontools`, `dnsutils`, `poppler-utils`, `mupdf-tools`,
+`ghostscript`, R), the script says what it is for and asks before installing it with
 `sudo apt install`. Answer no and it goes on with what it can (`git_clone_all.sh`
 stops, since it cannot work without `curl` and `jq`). Graphics drivers such as
 NVIDIA's are never offered. On Windows, missing programs are installed without asking (see
@@ -102,6 +109,7 @@ section below, which shows how to use it. Every script also explains itself:
 | [`r_article_caches_stale_all`](#r_article_caches_stale_allsh) | Finds the knitr caches of articles that are older than the functions they use | yes |
 | [`r_manifest_check_all`](#r_manifest_check_allsh) | Checks that each app's `manifest.json` lists every file it needs, and only files on GitHub | yes |
 | [`r_actions_all`](#r_actions_allsh) | Did the latest GitHub Actions build and check of every R package pass? | yes |
+| [`r_universe_all`](#r_universe_allsh) | Is every R package built on R-universe from its latest commit, and did its checks pass? | yes |
 | [`r_install_dependencies`](#r_install_dependenciessh) | Installs what the R code of one repository needs: system packages, then R packages | yes |
 | [`r_install_dependencies_all`](#r_install_dependencies_allsh) | Installs what all the R packages and Shiny apps need, for all users, here or on another machine | over ssh |
 | [`r_shiny_deploy_all`](#r_shiny_deploy_allsh) | Copies the Shiny apps to a machine with Shiny Server, over ssh | yes |
@@ -112,9 +120,12 @@ section below, which shows how to use it. Every script also explains itself:
 |---|---|---|
 | [`hw_watch`](#hw_watchsh) | Live view of the RAM, CPU, GPUs, temperatures and fans; a tone when RAM runs low. On a Raspberry Pi also the power supply and throttling | yes |
 | [`hw_traffic`](#hw_trafficsh) | Live graphs of what each network adapter sends and receives | no |
+| [`hw_disks`](#hw_diskssh) | The health of every drive: SMART result, temperature, hours, wear, bad sectors, errors and the last self-test, with what the problems mean | yes |
 | [`speed_disk`](#speed_disksh) | Reading and writing speed of every drive, as CrystalDiskMark measures it | yes |
 | [`speed_lan`](#speed_lansh) | Network speed to another machine, with iperf3 | yes |
 | [`lan_devices`](#lan_devicessh) | The devices on the local network: address, maker and name | yes |
+| [`ssh_health_all`](#ssh_health_allsh) | The health of every machine of `~/.ssh/machines.txt` in one table: reachable, load, RAM, disks, reboot, updates, failed services, temperature, Raspberry Pi power, clock, Shiny Server, Apache | yes |
+| [`ddns_check`](#ddns_checksh) | Checks that dynamic DNS names point at the right public IP address, and that the forwarded ports answer from outside | yes |
 
 **[`pdf/`](pdf): PDF files**
 
@@ -123,7 +134,16 @@ section below, which shows how to use it. Every script also explains itself:
 | [`pdf_compare`](#pdf_comparesh) | Puts two versions of a PDF (or two folders of them) side by side, page by page, with the changed pages marked | yes |
 | [`pdf_comments`](#pdf_commentssh) | Lists the comments in PDF files (notes, highlights, ...) with their page, author, date and text | yes |
 | [`pdf_grep`](#pdf_grepsh) | Searches many PDFs for words or phrases, ignoring case and Greek accents, and shows the page and line | yes |
+| [`pdf_info`](#pdf_infosh) | The facts of PDF files, a card for each: size, pages, page sizes (A4, Letter, ...), rotation, version, title, author, dates, encryption, tags, forms, JavaScript, attached files | yes |
+| [`pdf_fonts`](#pdf_fontssh) | Lists the fonts of PDF files and flags the ones that are not embedded or whose text cannot be searched; with many files, the fonts that only some use (a fallback font) | yes |
+| [`pdf_compress`](#pdf_compresssh) | Makes PDF files smaller for e-mail, with the size before and after, and checks that pages, text, comments, links and fonts are still there | yes |
 | [`pdf_page_size`](#pdf_page_sizesh) | Prints the page size of a PDF, in points, inches, millimeters and centimeters | yes |
+
+**[`xlsx/`](xlsx): Excel files**
+
+| Script | What it does | Windows |
+|---|---|---|
+| [`xlsx_compare`](#xlsx_comparesh) | Compares two Excel workbooks, or two folders of them, cell by cell, and writes all the differences to an .xlsx report | yes |
 
 **[`setup/`](setup): run once, with their path**
 
@@ -131,7 +151,7 @@ section below, which shows how to use it. Every script also explains itself:
 |---|---|---|
 | [`machine_new`](#machine_newsh) | Sets up a new Linux Mint computer with the programs of the old one | no |
 | [`machine_leave`](#machine_leavesh) | Before handing back a computer: checks that all is on GitHub, then removes your repositories and logins | yes |
-| [`path_add`](#path_addsh) | Puts this folder, `git/`, `r/`, `monitor/` and `pdf/` on the PATH | yes |
+| [`path_add`](#path_addsh) | Puts this folder, `git/`, `r/`, `monitor/`, `pdf/` and `xlsx/` on the PATH | yes |
 | [`ssh_setup_keys`](#ssh_setup_keyssh) | Logins without a password to every machine of `~/.ssh/machines.txt` | yes |
 | [`shiny_server_install`](#shiny_server_installsh) | Installs Shiny Server with R, here or on another machine (a Raspberry Pi too) | over ssh |
 | [`shiny_server_https`](#shiny_server_httpssh) | Puts Apache with https (Let's Encrypt) in front of Shiny Server | over ssh |
