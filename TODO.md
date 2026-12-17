@@ -117,6 +117,12 @@
 
 ## pdf_grep
 
+- Ligatures and the like (NFKD, 2026-12-17): the two reviews of the change were stopped before
+  they finished. Done: 23 cases and 73 edge cases gave the same output in both twins (one
+  difference the edge-case review saw, `-c ﬆ`, did not happen when run by hand), and old
+  against new on the 293 BoC reports differed in one report only, where a rater typed «έχω»
+  with the accent as a separate character («ε΄χω»), which is now found, as intended. Not done:
+  old against new timing, the `.ps1` on the real reports, and the review's written findings.
 - A phrase that the page breaks over two lines is not found, as each line is searched alone.
 - `|` separates patterns, so a `|` itself cannot be searched for. Decide whether that needs an
   option.
