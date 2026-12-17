@@ -144,31 +144,6 @@ echo "end=1"
 SNIPPET
 remote="echo $(printf '%s\n' "$snippet" | base64 | tr -d '\n') | base64 -d | bash"
 
-# the parts of a line that matter for logging in (port, user, jump host, identity,
-# -o settings), into login_args, and the machine, into destination; forwards
-# (-L -R -D), flags such as -N or -t, and a command after the machine are left out
-# (the same as in ssh_run_all.sh and setup/ssh_setup_keys.sh)
-parse_line() {
-  local words=() word i=0
-  read -r -a words <<< "$1"
-  [ "${words[0]}" = ssh ] && words=("${words[@]:1}")
-  login_args=(); destination=""
-  while [ $i -lt ${#words[@]} ]; do
-    word=${words[$i]}
-    case "$word" in
-      -[DLRWwOQS])           i=$((i + 2)) ;;
-      -[DLRWwOQS]?*)         i=$((i + 1)) ;;
-      -[BbcEeFIiJlmopP])     login_args+=("$word" "${words[$((i + 1))]}"); i=$((i + 2)) ;;
-      -[BbcEeFIiJlmopP]?*)   login_args+=("$word"); i=$((i + 1)) ;;
-      -4|-6)                 login_args+=("$word"); i=$((i + 1)) ;;
-      -*)                    i=$((i + 1)) ;;
-      *)
-        [ -n "$destination" ] && break
-        destination=$word; i=$((i + 1)) ;;
-    esac
-  done
-}
-
 # the machines of the list, each once, as user@host:port (and the jump host, as the same
 # address behind two jump hosts is two machines)
 lines=(); labels=(); hosts=(); users=(); ports=(); destinations=(); line_number=0
@@ -255,8 +230,6 @@ age() {
 
 # a size in KB as GB with one decimal, by whole numbers
 gb() { local t=$((($1 * 10 + 524288) / 1048576)); echo "$((t / 10)).$((t % 10))"; }
-
-is_number() { [[ "$1" =~ ^[0-9]+$ ]]; }
 
 # the columns of the table: title and alignment (l, r); a cell is its text and its level
 titles=(machine status up load RAM disk mount reboot updates security failed temp power ntp shiny apache)
@@ -470,15 +443,6 @@ for c in "${!titles[@]}"; do
   done
 done
 last=$((${#titles[@]} - 1))
-# text $1 padded to width $2, aligned right (r) or left (l) as $3; $4 is "last" for the last
-# column, which is not padded on the right
-pad() {
-  local fill
-  printf -v fill '%*s' "$(($2 - ${#1}))" ''
-  if [ "$3" = r ]; then printf '%s%s' "$fill" "$1"
-  elif [ "$4" = last ]; then printf '%s' "$1"
-  else printf '%s%s' "$1" "$fill"; fi
-}
 banner "Machines"
 printf '%s' "$grey"
 for c in "${!titles[@]}"; do

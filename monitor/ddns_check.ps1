@@ -116,27 +116,6 @@ if ($usesSsh -and -not (Get-Command ssh -ErrorAction SilentlyContinue)) {
 $hasResolve = [bool](Get-Command Resolve-DnsName -ErrorAction SilentlyContinue)
 $hasDig = [bool](Get-Command dig -ErrorAction SilentlyContinue)
 
-# the parts of a line that matter for logging in (port, user, jump host, identity, -o
-# settings), and the machine; forwards (-L -R -D), flags such as -N or -t, and a command
-# after the machine are left out (the same as in ssh_run_all.ps1)
-function ConvertFrom-MachineLine([string]$line) {
-  $words = @($line.Trim() -split '\s+')
-  if ($words[0] -ceq 'ssh') { $words = @($words | Select-Object -Skip 1) }
-  $login = @(); $destination = ''
-  for ($i = 0; $i -lt $words.Count; $i++) {
-    $word = $words[$i]
-    if ($word -cmatch '^-[DLRWwOQS]$') { $i++ }
-    elseif ($word -cmatch '^-[DLRWwOQS].') { }
-    elseif ($word -cmatch '^-[BbcEeFIiJlmopP]$') { $login += $word, $words[$i + 1]; $i++ }
-    elseif ($word -cmatch '^-[BbcEeFIiJlmopP].') { $login += $word }
-    elseif ($word -ceq '-4' -or $word -ceq '-6') { $login += $word }
-    elseif ($word -like '-*') { }
-    elseif (-not $destination) { $destination = $word }
-    else { break }
-  }
-  return [pscustomobject]@{ Login = $login; Destination = $destination }
-}
-
 # the machines of the list, as ssh resolves each line (so ~\.ssh\config applies): the line,
 # the host name in lower case, the port, and whether there is a jump host
 $machines = @()

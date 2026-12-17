@@ -99,31 +99,6 @@ command -v dig > /dev/null && has_dig=1
 tmp=$(mktemp -d) || exit 1
 trap 'rm -rf "$tmp"' EXIT
 
-# the parts of a line that matter for logging in (port, user, jump host, identity, -o
-# settings), into login_args, and the machine, into destination; forwards (-L -R -D), flags
-# such as -N or -t, and a command after the machine are left out (the same as in
-# ssh_run_all.sh)
-parse_line() {
-  local words=() word i=0
-  read -r -a words <<< "$1"
-  [ "${words[0]:-}" = ssh ] && words=("${words[@]:1}")
-  login_args=(); destination=""
-  while [ $i -lt ${#words[@]} ]; do
-    word=${words[$i]}
-    case "$word" in
-      -[DLRWwOQS])           i=$((i + 2)) ;;
-      -[DLRWwOQS]?*)         i=$((i + 1)) ;;
-      -[BbcEeFIiJlmopP])     login_args+=("$word" "${words[$((i + 1))]:-}"); i=$((i + 2)) ;;
-      -[BbcEeFIiJlmopP]?*)   login_args+=("$word"); i=$((i + 1)) ;;
-      -4|-6)                 login_args+=("$word"); i=$((i + 1)) ;;
-      -*)                    i=$((i + 1)) ;;
-      *)
-        [ -n "$destination" ] && break
-        destination=$word; i=$((i + 1)) ;;
-    esac
-  done
-}
-
 # the machines of the list, as ssh resolves each line (so ~/.ssh/config applies): the line,
 # the host name in lower case, the port, and whether there is a jump host
 m_lines=(); m_hosts=(); m_ports=(); m_jumps=()

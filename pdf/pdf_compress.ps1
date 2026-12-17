@@ -36,7 +36,6 @@ param(
 # the functions that several scripts share
 try { . "$PSScriptRoot/../lib/helpers.ps1" } catch { Write-Host $_; exit 1 }
 
-$sep = [IO.Path]::DirectorySeparatorChar
 $assumeYes = $Yes.IsPresent
 $pathArgs = @()
 foreach ($arg in $Paths) {
@@ -55,25 +54,11 @@ if ($Folder -and (Test-Path -LiteralPath $Folder) -and -not (Test-Path -LiteralP
   Write-Host "Error: '$Folder' is not a folder."; exit 1
 }
 
-# a path made of a folder and a name, without a second slash after a folder such as /
-function Join-Name([string]$folder, [string]$name) {
-  if (-not $folder) { return $name }
-  if ($folder.EndsWith('/') -or $folder.EndsWith('\')) { return "$folder$name" }
-  return "$folder$sep$name"
-}
-
-# a full path, for what the rest of the script does after it moves to another folder
-function Get-FullPath([string]$path) {
-  return $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($path)
-}
-
 # the files to compress: the files given, and the PDFs directly in the folders given
 $files = @()
 foreach ($arg in $pathArgs) {
   if (Test-Path -LiteralPath $arg -PathType Container) {
-    $names = @(Get-ChildItem -LiteralPath $arg -File |
-      Where-Object { $_.Extension -ieq '.pdf' -and $_.Name -notlike '*_compressed.pdf' } | ForEach-Object Name)
-    [Array]::Sort($names, [StringComparer]::Ordinal)
+    $names = @(Get-PdfNames $arg | Where-Object { $_ -notlike '*_compressed.pdf' })
     foreach ($name in $names) { $files += Join-Name $arg $name }
   } elseif (Test-Path -LiteralPath $arg -PathType Leaf) {
     $files += $arg

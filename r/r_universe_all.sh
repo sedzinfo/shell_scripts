@@ -81,17 +81,11 @@ if [ ${#dirs[@]} -eq 0 ]; then
   echo "No R packages${only[*]:+ named ${only[*]}} in $root"; exit 1
 fi
 
-# text padded with spaces to a width, by characters (printf pads by bytes)
-pad() { local n=$(($2 - ${#1})); [ $n -lt 0 ] && n=0; printf '%s%*s' "$1" "$n" ''; }
-
 # whether a package (its folder) has files in Git LFS: the files of the folder whose filter
 # attribute, from the .gitattributes of the repository, is lfs
 uses_lfs() {
   git -C "$1" ls-files 2> /dev/null | git -C "$1" check-attr --stdin filter 2> /dev/null | grep -q ': filter: lfs$'
 }
-
-# a list as "a, b, c"
-join_list() { local out="" item; for item in "$@"; do out+="${out:+, }$item"; done; printf '%s' "$out"; }
 
 # asks for an address: puts the answer in body and the code in code. A fault of the server
 # (500 and up) or of the connection is tried again twice

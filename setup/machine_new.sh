@@ -40,8 +40,9 @@ if [ -z "$codename" ] || [ -z "$ubuntu_version" ] || ! command -v apt-get > /dev
   echo "This is for Linux Mint or Ubuntu (found: ${PRETTY_NAME:-unknown})"; exit 1
 fi
 
+# poppler-utils, mupdf-tools and ghostscript are for the pdf_ scripts, dnsutils (dig) for ddns_check.sh
 tools=(htop bmon terminator tmux ack git git-lfs gh git-cola meld subversion curl wget unzip jq rclone
-  ffmpeg imagemagick graphicsmagick xvfb openssh-server)
+  ffmpeg imagemagick graphicsmagick xvfb openssh-server poppler-utils mupdf-tools ghostscript dnsutils)
 # lm-sensors, alsa-utils, pciutils and fio are for hw_watch.sh and speed_disk.sh
 system_tools=(lm-sensors alsa-utils pciutils fio smartmontools nvme-cli intel-gpu-tools mesa-utils
   vulkan-tools vainfo cpu-x stress speedtest-cli)

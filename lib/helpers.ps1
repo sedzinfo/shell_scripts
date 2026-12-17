@@ -283,6 +283,62 @@ function Get-GitHub([string]$path) {
   }
 }
 
+# the text written in a color (its name, such as Red; empty: the usual one), padded to the
+# width first (0: not padded; right-aligned when the alignment is r), with no line break. The
+# twin of cell in helpers.sh
+function Write-Cell([string]$text, [int]$width, [string]$color, [string]$align) {
+  if ($align -eq 'r') { $padded = $text.PadLeft($width) } else { $padded = $text.PadRight($width) }
+  if ($color) { Write-Host $padded -ForegroundColor $color -NoNewline } else { Write-Host $padded -NoNewline }
+}
+
+# the arguments as one list, such as a, b, c
+function Join-List([string[]]$list) { return ($list -join ', ') }
+
+# whether the text is a whole number: digits only
+function Test-Number([string]$text) { return $text -match '^[0-9]+$' }
+
+# the names of the PDF files directly in a folder (not those in the folders inside it), sorted
+# by letter code. Put it in @( ): a folder with one file gives a name, not a list
+function Get-PdfNames([string]$folder) {
+  $names = [string[]]@(Get-ChildItem -LiteralPath $folder -File | Where-Object { $_.Extension -ieq '.pdf' } | ForEach-Object { $_.Name })
+  [Array]::Sort($names, [StringComparer]::Ordinal)
+  return $names
+}
+
+# a path made of a folder and a name, without a second slash after a folder such as /
+function Join-Name([string]$folder, [string]$name) {
+  if (-not $folder) { return $name }
+  if ($folder.EndsWith('/') -or $folder.EndsWith('\')) { return "$folder$name" }
+  return "$folder$([IO.Path]::DirectorySeparatorChar)$name"
+}
+
+# a path in full, also one that does not exist yet
+function Get-FullPath([string]$path) {
+  return $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($path)
+}
+
+# the parts of a line of a list of machines (such as machines.txt) that matter for logging in
+# (port, user, jump host, identity, -o settings), and the machine; forwards (-L -R -D), flags
+# such as -N or -t, and a command after the machine are left out. The twin of parse_line in
+# helpers.sh: Login is the list of arguments, Destination the machine
+function ConvertFrom-MachineLine([string]$line) {
+  $words = @($line.Trim() -split '\s+')
+  if ($words[0] -ceq 'ssh') { $words = @($words | Select-Object -Skip 1) }
+  $login = @(); $destination = ''
+  for ($i = 0; $i -lt $words.Count; $i++) {
+    $word = $words[$i]
+    if ($word -cmatch '^-[DLRWwOQS]$') { $i++ }
+    elseif ($word -cmatch '^-[DLRWwOQS].') { }
+    elseif ($word -cmatch '^-[BbcEeFIiJlmopP]$') { $login += $word, $words[$i + 1]; $i++ }
+    elseif ($word -cmatch '^-[BbcEeFIiJlmopP].') { $login += $word }
+    elseif ($word -ceq '-4' -or $word -ceq '-6') { $login += $word }
+    elseif ($word -like '-*') { }
+    elseif (-not $destination) { $destination = $word }
+    else { break }
+  }
+  return [pscustomobject]@{ Login = $login; Destination = $destination }
+}
+
 # whether the script at this path has a window of its own, which closes as soon as the script
 # ends: Explorer started PowerShell to run it (Run with PowerShell, or a double-click). Not in a
 # PowerShell or cmd window, from the Task Scheduler or from another script: then another program

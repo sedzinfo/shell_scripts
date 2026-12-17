@@ -187,27 +187,6 @@ function Start-Program([string]$Program, [string[]]$Arguments, [string]$Output, 
   return $process.ExitCode
 }
 
-# the parts of a line that matter for logging in (port, user, jump host, identity, -o
-# settings), and the machine; forwards (-L -R -D), flags such as -N or -t, and a command
-# after the machine are left out (the same as in ssh_run_all.ps1)
-function ConvertFrom-MachineLine([string]$line) {
-  $words = @($line.Trim() -split '\s+')
-  if ($words[0] -ceq 'ssh') { $words = @($words | Select-Object -Skip 1) }
-  $login = @(); $destination = ''
-  for ($i = 0; $i -lt $words.Count; $i++) {
-    $word = $words[$i]
-    if ($word -cmatch '^-[DLRWwOQS]$') { $i++ }
-    elseif ($word -cmatch '^-[DLRWwOQS].') { }
-    elseif ($word -cmatch '^-[BbcEeFIiJlmopP]$') { $login += $word, $words[$i + 1]; $i++ }
-    elseif ($word -cmatch '^-[BbcEeFIiJlmopP].') { $login += $word }
-    elseif ($word -ceq '-4' -or $word -ceq '-6') { $login += $word }
-    elseif ($word -like '-*') { }
-    elseif (-not $destination) { $destination = $word }
-    else { break }
-  }
-  return [pscustomobject]@{ Login = $login; Destination = $destination }
-}
-
 # how ssh resolves a line (with ~\.ssh\config): its User, Host and Port, and the Label
 # user@host:port (with the jump host); nothing if ssh does not understand it
 function Resolve-Machine($machine) {
@@ -343,7 +322,6 @@ function Format-Gb([long]$kb) {
   return '{0}.{1}' -f [math]::Floor($t / 10), ($t % 10)
 }
 
-function Test-Number([string]$text) { return $text -match '^[0-9]+$' }
 
 # the columns of the table: title and alignment (l, r); a cell is its text and its level
 $titles = 'machine', 'status', 'up', 'load', 'RAM', 'disk', 'mount', 'reboot', 'updates', 'security', 'failed', 'temp', 'power', 'ntp', 'shiny', 'apache'

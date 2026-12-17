@@ -297,12 +297,11 @@ $bad = @()
 $readOk = 0
 foreach ($arg in $paths) {
   if (Test-Path -LiteralPath $arg -PathType Container) {
-    $names = [string[]]@(Get-ChildItem -LiteralPath $arg -File | Where-Object { $_.Extension -ieq '.pdf' } | ForEach-Object { $_.Name })
+    $names = [string[]]@(Get-PdfNames $arg)
     if ($names.Count -eq 0) {
       Write-Problem "Error: no PDF files in '$arg'."
       $failed = $true; $bad += $arg
     }
-    [Array]::Sort($names, [StringComparer]::Ordinal)
     foreach ($name in $names) { $files += Join-Path $arg $name }
   } elseif ($arg -match '[*?]' -and -not (Test-Path -LiteralPath $arg)) {
     # PowerShell does not expand *.pdf for a script, as the shell does for pdf_info.sh

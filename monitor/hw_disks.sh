@@ -212,16 +212,12 @@ udisks_record() {
 }
 
 # the cell of a table: the text padded to its width ($2 is l or r), then in the color of its
-# level (0 none, 1 yellow, 2 red, 3 grey)
-cell() {  # width align level text
-	local padded color=""
-	if [ "$2" = r ]; then printf -v padded '%*s' "$1" "$4"; else printf -v padded '%-*s' "$1" "$4"; fi
+# level (0 none, 1 yellow, 2 red, 3 grey); a cell of level 0 has no color codes at all
+level_cell() {  # width align level text
+	local color=""
 	case "$3" in 1) color=$yellow ;; 2) color=$red ;; 3) color=$grey ;; esac
-	printf '%s%s%s' "$color" "$padded" "${color:+$reset}"
+	if [ -n "$color" ]; then cell "$4" "$1" "$color" "$2"; else pad "$4" "$1" "$2"; fi
 }
-
-# a field that is a whole number
-is_number() { [[ "$1" =~ ^[0-9]+$ ]]; }
 
 # the problems found: level|drive|what it means. A drive's level is the worst of its problems
 problems=()
@@ -352,8 +348,8 @@ for name in "${drives[@]}"; do
 		*)    failing=$((failing + 1)) ;;
 	esac
 
-	rows_one+=("$(cell 9 l 0 "$name")  $(cell 7 l 0 "$kind")  $(cell 7 r 0 "$size")  $(cell 8 l "$l_smart" "$smart")  $(cell 6 r "$(dash "$temp" "$l_temp")" "$temp")  $(cell 6 r "$(dash "$hours" 0)" "$hours")  ${model:0:25}")
-	rows_two+=("$(cell 9 l 0 "$name")  $(cell 6 r "$(dash "$used" "$l_used")" "$used")  $(cell 7 r "$(dash "$spare" "$l_spare")" "$spare")  $(cell 7 r "$(dash "$realloc" "$l_real")" "$realloc")  $(cell 7 r "$(dash "$pending" "$l_pend")" "$pending")  $(cell 7 r "$(dash "$uncorrectable" "$l_unc")" "$uncorrectable")  $(cell 6 r "$(dash "$errors" "$l_err")" "$errors")  $(cell 0 l "$(dash "$selftest" "$l_self")" "$selftest")")
+	rows_one+=("$(level_cell 9 l 0 "$name")  $(level_cell 7 l 0 "$kind")  $(level_cell 7 r 0 "$size")  $(level_cell 8 l "$l_smart" "$smart")  $(level_cell 6 r "$(dash "$temp" "$l_temp")" "$temp")  $(level_cell 6 r "$(dash "$hours" 0)" "$hours")  ${model:0:25}")
+	rows_two+=("$(level_cell 9 l 0 "$name")  $(level_cell 6 r "$(dash "$used" "$l_used")" "$used")  $(level_cell 7 r "$(dash "$spare" "$l_spare")" "$spare")  $(level_cell 7 r "$(dash "$realloc" "$l_real")" "$realloc")  $(level_cell 7 r "$(dash "$pending" "$l_pend")" "$pending")  $(level_cell 7 r "$(dash "$uncorrectable" "$l_unc")" "$uncorrectable")  $(level_cell 6 r "$(dash "$errors" "$l_err")" "$errors")  $(level_cell 0 l "$(dash "$selftest" "$l_self")" "$selftest")")
 done
 
 banner "Drives"

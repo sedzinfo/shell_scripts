@@ -43,9 +43,9 @@ done
 
 ask_folder
 root=$(cd "$root" && pwd)
-[ -n "$to" ] || to="${XDG_PICTURES_DIR:-$HOME/Pictures}/r_screenshots_all_$(date +%Y-%m-%d_%H%M)"
-mkdir -p "$to" || exit 1
-to=$(cd "$to" && pwd)
+[ -n "$to" ] || to="${XDG_PICTURES_DIR:-$HOME/Pictures}/r_screenshots_all_$(date +%Y-%m-%d_%H%M%S)"
+# the folder is made by R when the first picture is taken, so a run that does nothing leaves none
+case "$to" in /*) ;; *) to="$PWD/$to" ;; esac
 
 # R is needed, so without it it stops
 check_packages 'Rscript:r-base-core:runs R'
@@ -74,7 +74,7 @@ while IFS= read -r description; do
   grep -qsE '^run_app <- function' "$dir"/R/*.R || continue
   wanted "$name" "$(basename "$dir")" || continue
   dirs+=("$dir")
-done < <(package_files "$root")
+done < <(package_files "$root" | LC_ALL=C sort)
 if [ ${#dirs[@]} -eq 0 ]; then
   echo "No Shiny apps (packages with a run_app())${only[*]:+ named ${only[*]}} in $root"; exit 1
 fi
@@ -98,6 +98,7 @@ count_file <- args[5]
 sizes <- list(desktop = c(1440, 1000, 1, 0), phone = c(390, 844, 2, 1))  # width, height, scale, mobile
 start_timeout <- 180  # seconds the app has to start: it loads the package and its data
 page_timeout <- 240   # seconds a page has to be drawn after it is opened, or after a tab is
+busy_timeout <- 60    # seconds, once a page has stayed busy for all that time
 settle <- 2           # seconds Shiny has to be idle before the picture
 line <- function(verdict, what, detail = "") cat(sprintf("  %-12s %-14s %s\n", verdict, what, detail))
 slug <- function(x) {
@@ -135,7 +136,8 @@ hide_js <- sprintf(
 )
 # the state of the page: starting, busy, ready, or disconnected (the gray screen of a crash),
 # and the errors of its outputs and the error notifications. The outputs of the tabs not shown
-# stay marked as recalculating until their tab is opened, so only the visible ones count
+# stay marked as recalculating, and keep their error, until their tab is opened, so only the
+# visible ones count
 state_js <- "(function() {
   var w = window;
   if (!w.Shiny || !w.Shiny.shinyapp) return JSON.stringify({state: 'starting'});
@@ -143,8 +145,8 @@ state_js <- "(function() {
   var visible = function(selector) {
     return Array.prototype.filter.call(d.querySelectorAll(selector), function(e) { return e.getClientRects().length > 0; });
   };
-  var texts = function(selector) {
-    return Array.prototype.map.call(d.querySelectorAll(selector), function(e) {
+  var texts = function(elements) {
+    return Array.prototype.map.call(elements, function(e) {
       return (e.id ? e.id + ': ' : '') + e.textContent.trim().replace(/\\s+/g, ' ').slice(0, 150);
     });
   };
@@ -152,7 +154,7 @@ state_js <- "(function() {
     (d.documentElement.classList.contains('shiny-busy') || visible('.recalculating').length) ? 'busy' : 'ready';
   return JSON.stringify({
     state: state,
-    errors: texts('.shiny-output-error:not(.shiny-output-error-validation)').concat(texts('.shiny-notification-error'))
+    errors: texts(visible('.shiny-output-error:not(.shiny-output-error-validation)')).concat(texts(d.querySelectorAll('.shiny-notification-error')))
   });
 })()"
 tab_selector <- ".navbar a[data-bs-toggle=\"tab\"], .navbar a[data-toggle=\"tab\"]"
@@ -198,6 +200,12 @@ main <- function() {
     line("FAILED", "chromote", "the R package chromote is missing")
     return(1)
   }
+  # a Chrome that was named and is not there
+  named <- Sys.getenv("CHROMOTE_CHROME")
+  if (nzchar(named) && !file.exists(named)) {
+    line("FAILED", "chrome", paste0(named, " (CHROMOTE_CHROME) does not exist"))
+    return(1)
+  }
   # Edge, which every Windows has, does when Chrome is not installed
   chrome <- suppressMessages(tryCatch(chromote::find_chrome(), error = function(e) NULL))
   edge <- file.path(Sys.getenv("ProgramFiles(x86)"), "Microsoft", "Edge", "Application", "msedge.exe")
@@ -214,13 +222,17 @@ main <- function() {
   port <- httpuv::randomPort()
   url <- paste0("http://127.0.0.1:", port, "/")
   log <- tempfile("r_screenshots_app_", fileext = ".log")
+  # the app's own temporary folder is inside ours, which R removes when it quits
+  app_tmp <- tempfile("r_screenshots_tmp_")
+  dir.create(app_tmp)
   code <- sprintf(
     "pkgload::load_all(%s, quiet = TRUE); shiny::runApp(run_app(), port = %d, host = '127.0.0.1', launch.browser = FALSE)",
     deparse(normalizePath(dir, winslash = "/")), port
   )
   proc <- processx::process$new(
     file.path(R.home("bin"), "Rscript"), c("-e", code),
-    stdout = log, stderr = "2>&1", supervise = TRUE
+    stdout = log, stderr = "2>&1", supervise = TRUE,
+    env = c("current", TMPDIR = app_tmp, TMP = app_tmp, TEMP = app_tmp)
   )
   on.exit(try(proc$kill_tree(), silent = TRUE), add = TRUE)
   app_failed <- function(what) {
@@ -244,16 +256,18 @@ main <- function() {
     Sys.sleep(1)
   }
 
-  dir.create(out, recursive = TRUE, showWarnings = FALSE)
   modes <- if (with_dark) c("light", "dark") else "light"
   shots <- 0
+  on.exit(writeLines(as.character(shots), count_file), add = TRUE)
   problems <- 0
+  busy_seen <- FALSE  # a page that was busy for the whole time will be so again: wait less
   no_tabs <- FALSE
   for (mode in modes) {
     for (size in names(sizes)) {
       spec <- sizes[[size]]
-      b <- chromote::ChromoteSession$new(width = spec[1], height = spec[2])
+      b <- NULL
       result <- tryCatch({
+        b <- chromote::ChromoteSession$new(width = spec[1], height = spec[2])
         b$Emulation$setDeviceMetricsOverride(
           width = spec[1], height = spec[2], deviceScaleFactor = spec[3], mobile = spec[4] == 1
         )
@@ -262,7 +276,7 @@ main <- function() {
         # bslib and of dark_mode.js do until it is clicked
         b$Emulation$setEmulatedMedia(features = list(list(name = "prefers-color-scheme", value = mode)))
         promises::catch(b$Page$navigate(url, wait_ = FALSE, timeout_ = page_timeout), function(e) NULL)
-        info <- wait_idle(b, timeout = page_timeout)
+        info <- wait_idle(b, timeout = if (busy_seen) busy_timeout else page_timeout)
         what <- paste(size, mode)
         if (!info$state %in% "ready") {
           line(verdict_of(info), what, "the page did not get ready")
@@ -281,7 +295,7 @@ main <- function() {
               if (i > 1) {
                 b$Runtime$evaluate(sprintf("document.querySelectorAll('%s')[%d].click()", gsub("'", "\\\\'", tab_selector), i - 1))
                 Sys.sleep(1)
-                info <- wait_idle(b, timeout = page_timeout)
+                info <- wait_idle(b, timeout = if (busy_seen) busy_timeout else page_timeout)
               }
               file <- sprintf("%s_%d_%s_%s%s.png", name, i, slug(labels[i]), size, if (mode == "dark") "_dark" else "")
               verdict <- verdict_of(info)
@@ -289,11 +303,13 @@ main <- function() {
                 b$Runtime$evaluate(hide_js)
                 Sys.sleep(0.5)
                 shot <- b$Page$captureScreenshot(format = "png")
+                dir.create(out, recursive = TRUE, showWarnings = FALSE)
                 writeBin(jsonlite::base64_dec(shot$data), file.path(out, file))
                 shots <- shots + 1
                 line("ok", what, sprintf("%-22s %s", labels[i], file))
               } else {
                 line(verdict, what, labels[i])
+                if (verdict == "STILL BUSY") busy_seen <- TRUE
                 for (e in info$errors) cat("                 error: ", e, "\n", sep = "")
                 problems <- problems + 1
               }
@@ -302,14 +318,13 @@ main <- function() {
         }
         "done"
       }, error = function(e) {
-        line("FAILED", paste(size, mode), conditionMessage(e))
+        line("FAILED", paste(size, mode), sub("\n.*", "", conditionMessage(e)))
         problems <<- problems + 1
         "error"
       })
-      try(b$close(), silent = TRUE)
+      if (!is.null(b)) try(b$close(), silent = TRUE)
     }
   }
-  writeLines(as.character(shots), count_file)
   if (problems > 0) return(1)
   if (shots == 0 && no_tabs) return(3)
   return(0)
@@ -341,7 +356,7 @@ for dir in "${dirs[@]}"; do
        summary+=("$(printf '%-32s %s' "$label" "$(count "$pictures" picture)")") ;;
     3) nothing=$((nothing + 1))
        summary+=("$(printf '%-32s %s' "$label" "no tabs, nothing done")") ;;
-    *) failed+=("$name ($label)")
+    *) failed+=("$name$([ "$label" = "$name" ] || echo " ($label)")")
        summary+=("$(printf '%-32s %s' "$label" "failed, $(count "$pictures" picture)")") ;;
   esac
 done
@@ -354,7 +369,7 @@ if [ ${#failed[@]} -gt 0 ]; then
   echo "${red}Failed in ${#failed[@]}:${reset}"
   printf '  %s\n' "${failed[@]}"
 fi
-echo "${green}Pictures in $to${reset}"
+if [ -d "$to" ]; then echo "${green}Pictures in $to${reset}"; else echo "No pictures were made"; fi
 echo
 totals apps ${#done_apps[@]} ${#failed[@]} $nothing
 [ ${#failed[@]} -eq 0 ]

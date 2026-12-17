@@ -218,11 +218,6 @@ function Get-SeverityColor([int]$level) {
   }
 }
 
-# text in a color, or in the usual one
-function Write-Cell([string]$text, [string]$color) {
-  if ($color) { Write-Host $text -ForegroundColor $color -NoNewline } else { Write-Host $text -NoNewline }
-}
-
 # when a build was made, in local time: Windows PowerShell 5.1 gives the time as text, and
 # PowerShell 7 as a date
 function Format-When($value) {
@@ -442,15 +437,15 @@ foreach ($universe in @($packages | Where-Object { $_.Universe } | ForEach-Objec
     foreach ($wantedRank in 1, 2, 3) {
       foreach ($row in @($rows | Where-Object { $_.Rank -eq $wantedRank })) {
         Write-Host ($row.Label.PadRight($width) + '  ') -NoNewline
-        Write-Cell $row.Commit.PadRight(8) $row.CommitColor; Write-Host '  ' -NoNewline
-        Write-Cell $row.Build.PadRight(9) $row.BuildColor; Write-Host '  ' -NoNewline
+        Write-Cell $row.Commit 8 $row.CommitColor; Write-Host '  ' -NoNewline
+        Write-Cell $row.Build 9 $row.BuildColor; Write-Host '  ' -NoNewline
         Write-Host ($row.When.PadRight(11) + '  ' + $row.Lv.PadRight($vw) + '  ') -NoNewline
-        Write-Cell $row.Uv.PadRight($uw) $(if ($row.Uv -ne '-' -and $row.Lv -cne $row.Uv) { 'Yellow' } else { '' }); Write-Host '  ' -NoNewline
-        for ($g = 0; $g -lt 5; $g++) { Write-Cell ($row.Cells[$g].PadRight(7) + ' ') $row.CellColors[$g] }
+        Write-Cell $row.Uv $uw $(if ($row.Uv -ne '-' -and $row.Lv -cne $row.Uv) { 'Yellow' } else { '' }); Write-Host '  ' -NoNewline
+        for ($g = 0; $g -lt 5; $g++) { Write-Cell $row.Cells[$g] 7 $row.CellColors[$g]; Write-Host ' ' -NoNewline }
         Write-Host ' ' -NoNewline
         for ($o = 0; $o -lt $row.Other.Count; $o++) {
           if ($o -gt 0) { Write-Host ', ' -NoNewline }
-          Write-Cell $row.Other[$o].Text $row.Other[$o].Color
+          Write-Cell $row.Other[$o].Text 0 $row.Other[$o].Color
         }
         Write-Host ''
         foreach ($line in $row.Details) { if ($line) { Write-Host "    $line" } }

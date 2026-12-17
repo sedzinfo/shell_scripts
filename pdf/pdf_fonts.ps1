@@ -70,9 +70,7 @@ foreach ($arg in $args2) {
     }
   }
   if (Test-Path -LiteralPath $path -PathType Container) {
-    $names = [string[]]@(Get-ChildItem -LiteralPath $path -File | Where-Object { $_.Extension -ieq '.pdf' } | ForEach-Object Name)
-    [Array]::Sort($names, [StringComparer]::Ordinal)
-    $found = $names
+    $found = @(Get-PdfNames $path)
     if ($found.Count -gt 0) {
       $dir = $path.TrimEnd('/', '\')
       foreach ($name in $found) { $items += "$dir/$name" }
@@ -122,10 +120,6 @@ function Read-Fonts([string]$file) {
   return , $fonts
 }
 
-# the arguments as one list, such as a, b, c
-function Join-List([string[]]$list) { return ($list -join ', ') }
-
-# a table cell: the text padded to the width, then in the color
 # a list of at most 5 items, then +N more
 function Join-Short([string[]]$list) {
   $text = ($list | Select-Object -First 5) -join ', '
@@ -154,11 +148,6 @@ function Write-FontsSomeFiles {
     else { Write-Host "    $name ($k of $total files), not in: $(Join-Short $list)" }
   }
   if ($some.Count -gt 10) { Write-Host "    +$($some.Count - 10) more fonts" }
-}
-
-function Write-Cell([string]$text, [int]$width, [string]$color) {
-  $padded = $text.PadRight($width)
-  if ($color) { Write-Host $padded -ForegroundColor $color -NoNewline } else { Write-Host $padded -NoNewline }
 }
 
 # Windows PowerShell reads what a program prints with the code page of the console, so Greek

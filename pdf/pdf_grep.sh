@@ -2,7 +2,8 @@
 # Searches for words or phrases in many PDF files at once and shows where they are: for each
 # file with matches, the page and the line, with the match marked in color on a terminal. It
 # ignores case and accents, Greek ones included, so Έκθεση, ΕΚΘΕΣΗ, εκθεση and έκθεσή all match
-# one another, σ and ς are the same letter, and so are é, e and E; --exact turns this off. A
+# one another, σ and ς are the same letter, and so are é, e and E, and a ligature is read as
+# its letters (ﬁ as fi, and likewise ² as 2); --exact turns this off. A
 # folder means all the PDFs in it and in the folders inside it, so that a file in a subfolder
 # is never missed. The pattern is plain text, not a regular expression (except that | separates
 # several patterns), and spaces of any kind and any number match each other. A line is searched
@@ -75,8 +76,8 @@ text="$tmp_root/text.txt"
 
 # The program that searches the text of one file, the same matches as pdf_grep.ps1 finds. It
 # folds each character of a line on its own (letters with accents lose them, capitals become
-# small, the final sigma becomes sigma), so that the match is found in the folded line and
-# marked in the line as it is. Arguments: exact, word, the codes for color (grey, match, end),
+# small, the final sigma becomes sigma, a ligature becomes its letters: NFKD), so that the
+# match is found in the folded line and marked in the line as it is. Arguments: exact, word, the codes for color (grey, match, end),
 # the file with the text, then the patterns. It prints the number of matches, then a line for
 # each line that has some.
 code="$tmp_root/grep.pl"
@@ -84,7 +85,7 @@ cat > "$code" << 'EOF'
 use strict;
 use warnings;
 use Encode qw(decode);
-use Unicode::Normalize qw(NFD);
+use Unicode::Normalize qw(NFKD);
 
 binmode(STDOUT, ':encoding(UTF-8)');
 my ($exact, $word, $grey, $mark, $reset, $file, @raw) = map { decode('UTF-8', $_) } @ARGV;
@@ -94,18 +95,20 @@ sub fold_char {
   my $c = shift;
   return $c if $exact;
   return $cache{$c} //= do {
-    my $f = NFD($c);
+    my $f = NFKD($c);
     $f =~ s/\p{Mn}//g;
     $f = lc $f;
     $f =~ s/\x{3C2}/\x{3C3}/g;
+    # an accent written on its own (΄ ´ ¨) is left as a space: it goes, as the other accents do
+    $f = '' if $c ne ' ' && $f ne '' && $f !~ /[^ ]/;
     $f;
   };
 }
 
-# the line with its spaces squeezed, as one space
+# the line with its spaces of any kind squeezed, as one space
 sub squeeze {
   my $s = shift;
-  $s =~ s/[ \t\r\x{A0}]+/ /g;
+  $s =~ s/[\t\r\p{Zs}]+/ /g;
   $s =~ s/^ //;
   $s =~ s/ $//;
   return $s;
@@ -155,6 +158,9 @@ for my $n (1 .. @pages) {
         if ($word) {
           next if $start > 0 && letter(substr($s, $start - 1, 1));
           next if $end < length($s) && letter(substr($s, $end, 1));
+          # a match inside a character that folds to several letters (the f of ﬁ) is no word
+          next if $i > 0 && letter(substr($folded, $i - 1, 1));
+          next if $i + length($p) < length($folded) && letter(substr($folded, $i + length($p), 1));
         }
         push @found, [$start, $end];
       }

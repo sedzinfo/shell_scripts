@@ -65,7 +65,7 @@ for arg in "${paths[@]}"; do
   if [ -d "$arg" ]; then
     while IFS= read -r name; do
       [ -n "$name" ] && files+=("${arg%/}/$name")
-    done < <(find "$arg" -maxdepth 1 -type f -iname '*.pdf' ! -iname '*_compressed.pdf' -printf '%f\n' | LC_ALL=C sort)
+    done < <(pdf_names "$arg" ! -type l ! -iname '*_compressed.pdf')
   elif [ -f "$arg" ]; then
     files+=("$arg")
   else

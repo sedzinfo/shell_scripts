@@ -239,7 +239,9 @@ files=(); failed=0; bad=(); read_ok=0
 for arg in "${args[@]}"; do
   if [ -d "$arg" ]; then
     found=()
-    while IFS= read -r f; do found+=("$f"); done < <(find "$arg" -maxdepth 1 \( -type f -o -type l \) -iname '*.pdf' | LC_ALL=C sort)
+    # as find would write the path: a folder given with a slash at its end gets no second one
+    prefix=$arg/; [ "${arg%/}" != "$arg" ] && prefix=$arg
+    while IFS= read -r f; do found+=("$prefix$f"); done < <(pdf_names "$arg")
     if [ ${#found[@]} -eq 0 ]; then
       if [ "$tsv" -eq 1 ]; then echo "Error: no PDF files in '$arg'." >&2; else echo "Error: no PDF files in '$arg'."; fi
       failed=1; bad+=("$arg")

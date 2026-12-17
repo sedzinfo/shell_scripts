@@ -277,6 +277,59 @@ api() {
 # a value as a part of an address that api asks for (a branch such as feature/x)
 uri() { jq -rn --arg value "$1" '$value | @uri'; }
 
+# text padded with spaces to a width, by characters (printf pads by bytes, which is wrong for
+# Greek names): on the right, or on the left when the third argument is r; with last as the
+# fourth, a text that is aligned left is not padded (the last column of a table)
+pad() {
+  local fill
+  printf -v fill '%*s' "$(($2 > ${#1} ? $2 - ${#1} : 0))" ''
+  if [ "${3:-}" = r ]; then printf '%s%s' "$fill" "$1"
+  elif [ "${4:-}" = last ]; then printf '%s' "$1"
+  else printf '%s%s' "$1" "$fill"; fi
+}
+
+# a cell of a table: the text padded to the width (see pad; the fourth argument is r for
+# right-aligned), then in the color, which is one of the variables above, such as $red
+cell() { printf '%s' "$3"; pad "$1" "$2" "${4:-}"; printf '%s' "$reset"; }
+
+# the arguments as one list, such as a, b, c
+join_list() { local text='' item; for item in "$@"; do text+="${text:+, }$item"; done; printf '%s' "$text"; }
+
+# whether the argument is a whole number: digits only
+is_number() { [[ "$1" =~ ^[0-9]+$ ]]; }
+
+# the names of the PDF files directly in a folder (not those in the folders inside it; a link
+# to a file counts), one per line, sorted by letter code. Tests for find can follow the
+# folder: ! -type l leaves out the links, ! -iname '*_x.pdf' the files that end so
+pdf_names() {
+  find "$1" -maxdepth 1 \( -type f -o -type l \) -iname '*.pdf' "${@:2}" -printf '%f\n' | LC_ALL=C sort
+}
+
+# the parts of a line of a list of machines (such as ~/.ssh/machines.txt) that matter for
+# logging in (port, user, jump host, identity, -o settings), into login_args, and the machine,
+# into destination; forwards (-L -R -D), flags such as -N or -t, and a command after the
+# machine are left out
+parse_line() {
+  local words=() word i=0
+  read -r -a words <<< "$1"
+  [ "${words[0]:-}" = ssh ] && words=("${words[@]:1}")
+  login_args=(); destination=""
+  while [ $i -lt ${#words[@]} ]; do
+    word=${words[$i]}
+    case "$word" in
+      -[DLRWwOQS])           i=$((i + 2)) ;;
+      -[DLRWwOQS]?*)         i=$((i + 1)) ;;
+      -[BbcEeFIiJlmopP])     login_args+=("$word" "${words[$((i + 1))]:-}"); i=$((i + 2)) ;;
+      -[BbcEeFIiJlmopP]?*)   login_args+=("$word"); i=$((i + 1)) ;;
+      -4|-6)                 login_args+=("$word"); i=$((i + 1)) ;;
+      -*)                    i=$((i + 1)) ;;
+      *)
+        [ -n "$destination" ] && break
+        destination=$word; i=$((i + 1)) ;;
+    esac
+  done
+}
+
 # whether the script has a window of its own, which closes as soon as the script ends: it
 # was started by a double-click (Run in Terminal in the file manager), so it began the
 # session of its terminal, itself or through the sh -c that the file manager ran. A script

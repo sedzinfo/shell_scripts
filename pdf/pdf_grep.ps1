@@ -3,7 +3,8 @@
 # file with matches, the page and the line, with the match marked in color on a terminal. It
 # ignores case and accents, Greek ones included, so a Greek word in capitals, in small letters,
 # with its accents and without them all match one another, the sigma and the final sigma are
-# the same letter, and so are e with an accent, e and E; -Exact turns this off. A folder means
+# the same letter, and so are e with an accent, e and E, and a ligature is read as its letters
+# (the fi ligature as fi, and likewise a raised 2 as 2); -Exact turns this off. A folder means
 # all the PDFs in it and in the folders inside it, so that a file in a subfolder is never
 # missed. The pattern is plain text, not a regular expression (except that | separates several
 # patterns), and spaces of any kind and any number match each other. A line is searched on its
@@ -80,8 +81,9 @@ $listMissing = $Missing.IsPresent
 $utf8 = New-Object Text.UTF8Encoding $false
 
 # The folding of a character, the same matches as pdf_grep.sh finds: letters with accents lose
-# them, capitals become small, the final sigma becomes sigma. A character is a UTF-16 unit, or
-# a pair of them. What was folded before is kept
+# them, capitals become small, the final sigma becomes sigma, a ligature becomes its letters
+# (FormKD, as NFKD in pdf_grep.sh). A character is a UTF-16 unit, or a pair of them. What was
+# folded before is kept
 $foldCache = New-Object 'Collections.Generic.Dictionary[string,string]'
 function Get-Fold([string]$unit) {
   if ($exactMode) { return $unit }
@@ -89,12 +91,15 @@ function Get-Fold([string]$unit) {
   if ($foldCache.TryGetValue($unit, [ref]$folded)) { return $folded }
   try {
     $builder = New-Object Text.StringBuilder
-    foreach ($ch in $unit.Normalize([Text.NormalizationForm]::FormD).ToCharArray()) {
+    foreach ($ch in $unit.Normalize([Text.NormalizationForm]::FormKD).ToCharArray()) {
       if ([Globalization.CharUnicodeInfo]::GetUnicodeCategory($ch) -ne [Globalization.UnicodeCategory]::NonSpacingMark) {
         [void]$builder.Append($ch)
       }
     }
     $folded = $builder.ToString().ToLowerInvariant().Replace([char]0x03C2, [char]0x03C3)
+    # an accent written on its own (the Greek tonos, acute, diaeresis) is left as a space: it
+    # goes, as the other accents do
+    if ($unit -ne ' ' -and $folded.Length -gt 0 -and $folded.Trim(' ').Length -eq 0) { $folded = '' }
   } catch {
     $folded = $unit
   }
@@ -102,13 +107,15 @@ function Get-Fold([string]$unit) {
   return $folded
 }
 
-# the line with its spaces squeezed, as one space
+# the line with its spaces of any kind squeezed, as one space
 function Compress-Spaces([string]$line) {
-  return [regex]::Replace($line, '[ \t\r\xA0]+', ' ').Trim(' ')
+  return [regex]::Replace($line, '[\t\r\p{Zs}]+', ' ').Trim(' ')
 }
 
-# whether a character (a place in a line) is a letter, a digit or a mark
+# whether a character (a place in a line) is a letter, a digit or a mark; the second unit of a
+# pair is read with the first, as perl reads the whole character
 function Test-Letter([string]$line, [int]$index) {
+  if ($index -gt 0 -and [char]::IsLowSurrogate($line[$index]) -and [char]::IsHighSurrogate($line[$index - 1])) { $index-- }
   $category = [Globalization.CharUnicodeInfo]::GetUnicodeCategory($line, $index).ToString()
   return $category -match '^(Uppercase|Lowercase|Titlecase|Modifier|Other)Letter$|Number$|Mark$'
 }
@@ -171,6 +178,10 @@ function Search-Text([string]$text) {
           if ($wordMode) {
             if ($start -gt 0 -and (Test-Letter $line ($start - 1))) { continue }
             if ($end -lt $line.Length -and (Test-Letter $line $end)) { continue }
+            # a match inside a character that folds to several letters (the f of the fi
+            # ligature) is no word
+            if ($i -gt 0 -and (Test-Letter $folded ($i - 1))) { continue }
+            if ($i + $p.Length -lt $folded.Length -and (Test-Letter $folded ($i + $p.Length))) { continue }
           }
           [void]$found.Add([int[]]@($start, $end))
         }

@@ -244,9 +244,6 @@ function Add-Problem([int]$level, [string]$text) {
   if ($level -gt $script:level) { $script:level = $level }
 }
 
-# a field that is a whole number
-function Test-Number([string]$text) { return $text -match '^\d+$' }
-
 # the level of each cell of the row (0 none, 1 yellow, 2 red, 3 grey), and the problems, of one drive
 function Test-Drive($f, [string]$kind) {
   $script:level = 0
@@ -341,11 +338,10 @@ function Write-Cells($cells) {
   $colors = @{ 1 = 'Yellow'; 2 = 'Red'; 3 = 'DarkGray' }
   for ($i = 0; $i -lt $cells.Count; $i++) {
     $cell = $cells[$i]
-    $text = $cell.Text
-    if ($cell.Width -gt 0) { if ($cell.Align -eq 'r') { $text = $text.PadLeft($cell.Width) } else { $text = $text.PadRight($cell.Width) } }
     if ($i -gt 0) { Write-Host '  ' -NoNewline }
-    if ($colors.ContainsKey($cell.Level)) { Write-Host $text -ForegroundColor $colors[$cell.Level] -NoNewline }
-    else { Write-Host $text -NoNewline }
+    $color = ''
+    if ($colors.ContainsKey($cell.Level)) { $color = $colors[$cell.Level] }
+    Write-Cell $cell.Text $cell.Width $color $cell.Align
   }
   Write-Host ''
 }

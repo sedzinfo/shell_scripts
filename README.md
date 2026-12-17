@@ -167,6 +167,85 @@ section below, which shows how to use it. Every script also explains itself:
 | [`history_dedup`](#history_dedupsh) | Removes the duplicate commands from the bash history | no |
 | [`tmux_update_plugins`](#tmux_update_pluginssh) | Updates the tmux plugins without touching your settings | no |
 
+## ddns_check.sh
+
+```bash
+ddns_check.sh                                 # the DNS names of ~/.ssh/machines.txt
+ddns_check.sh myhost.example.com              # this name (or several)
+ddns_check.sh --ports 5000,5003,80 myhost.example.com
+ddns_check.sh --from 'me@myhost.example.com -p 5000' myhost.example.com
+ddns_check.sh --from myhost.example.com       # the network of that machine of the list
+ddns_check.sh --list ~/servers.txt            # another list of machines
+ddns_check.sh --timeout 10                    # seconds a port has to answer (default 5)
+```
+
+Checks that dynamic DNS names (a FreeDNS name for the router of a house, for example) point at
+the right public IP address, and that the forwarded ports answer from outside. It has three
+parts:
+
+- **Public address**: the address the names should point at. By default that of this network,
+  from `api.ipify.org` (`ipv4.icanhazip.com` when that does not answer). With `--from` it is
+  that of another network, asked over ssh: the machine there runs `curl` against the same
+  services. `--from` takes a login as you would type it after `ssh` (`'me@myhost.example.com
+  -p 5000'`), or the host name of a line of `~/.ssh/machines.txt`. To check a house from outside
+  it, use a machine on another network.
+- **DNS**: for each name, the A record from the resolver of this system and from the name's own
+  name server (the first of its zone's name servers that answers; a server that refuses,
+  fails or only refers to another one is skipped), so that a stale cache shows. A name with
+  many addresses shows one and how many more, such as `203.0.113.7 (+3)`. The names are looked
+  up 8 at a time. The verdict is **ok** when both have the public address; **STALE CACHE** when the
+  resolver answers something else (or an old record) and the name server has the right address;
+  **WRONG IP** when the name points elsewhere; **NO ADDRESS** when it does not resolve;
+  **NS NO ANSWER** when no name server answers; **UNKNOWN** when the public address could not be
+  found.
+- **Ports**: a TCP connection with a timeout: **open**, **refused** (the machine answers that
+  nothing listens) or **no answer** (nothing came back in time, or there is no route). The
+  ports are tried at the public address, so that they test the router, also when the name
+  points elsewhere; only when the public address is unknown, at the first address the resolver
+  gives. The part says which: a line under the table. All ports are tried at the same time.
+  A port or name given twice is checked once.
+
+```text
+################################################################################
+Public address
+  203.0.113.7   this network, from api.ipify.org
+################################################################################
+DNS
+  verdict       name                  system resolver   name server    asked
+  ok            myhost.example.com    203.0.113.7       203.0.113.7    ns1.example.com
+  STALE CACHE   other.example.com     198.51.100.4      203.0.113.7    ns1.example.com
+################################################################################
+Ports
+  verdict     name                address        port
+  open        myhost.example.com  203.0.113.7    5000
+  open        myhost.example.com  203.0.113.7    5003
+  no answer   myhost.example.com  203.0.113.7      80
+  tried at the public address 203.0.113.7, whatever the names resolve to
+################################################################################
+Summary
+With a problem (2):
+  other.example.com: the resolver answers 198.51.100.4, the name server 203.0.113.7
+  myhost.example.com: port 80 no answer
+```
+
+Without `--ports`, the ports of a name are the ssh port of its line in the list (as `ssh -G`
+resolves it, so `~/.ssh/config` applies), and 80 and 443. Without names, the names are the DNS
+names of the list (the format of [`ssh_setup_keys.sh`](#ssh_setup_keyssh)): not IP addresses,
+not `.local` names, not names without a dot, and not machines behind a jump host. The list is
+optional when names are given.
+
+A check from inside the network that the name points at depends on the router's loopback
+(hairpin NAT): a router without it does not answer its own public address from inside, so a
+port that works from outside shows *no answer*. Check from another network, or with `--from`
+from a machine there. To use other services for the public address, set `DDNS_IP_SERVICES` to
+their addresses, separated by spaces.
+
+The name server is asked with `dig` (offered as `dnsutils` when missing; without it that column
+says *not checked* and is no problem); on Windows with `Resolve-DnsName`. `curl` is needed here,
+and `ssh` for `--from` and the list. It only reports and never changes anything. The exit code is
+1 when a name does not resolve, points elsewhere, a port does not answer, or the public address
+is unknown, and also for a wrong option or name.
+
 ## git_actions_all.sh
 
 ```bash
@@ -702,6 +781,87 @@ clean list. In another open terminal, `history -a; history -c; history -r` loads
 list there; without `history -a`, `history -c` would drop the commands typed there before
 they reach the file. The exit code is 1 if the file could not be cleaned.
 
+## hw_disks.sh
+
+```bash
+hw_disks.sh                   # every drive
+hw_disks.sh sda nvme0n1       # only these (the names lsblk shows)
+hw_disks.sh --strict          # warning signs and unread drives are an error too
+sudo hw_disks.sh              # with smartctl, as root, for everything
+```
+
+The health of every drive of this machine, one row per drive, read with SMART: the kind (NVMe,
+SSD, HDD, USB, SD card), the size and model, the overall SMART result, the temperature and the
+hours on; the wear (the share of the rated writes used, and the spare blocks left), the
+reallocated, pending and uncorrectable sectors, the media errors of an NVMe drive or the
+interface (CRC) errors of a SATA drive, and the result of the last self-test. No serial numbers
+are shown. Problems are red or yellow in the tables, and the part **Problems** says in a line
+what each one means and what to do. It only reports, and changes nothing on a drive: the exit
+code is 1 when a drive fails, so that cron notices. Warning signs, and drives that could not be
+read, leave it 0 unless `--strict` is given. A drive is asked for 60 seconds at most: a drive
+that does not answer in time shows `unread`.
+
+```text
+################################################################################
+Drives
+drive      kind        size  SMART     temp C   hours  model
+nvme0n1    NVMe      476.9G  PASSED        38   10143  INTEL SSDPEKNU512GZ
+sda        SSD       931.5G  PASSED        36   18000  Samsung SSD 870 EVO 1TB
+sdb        HDD         1.8T  PASSED        52   41200  ST2000DM008-2FR102
+mmcblk0    SD card    29.7G  no SMART       -       -  -
+################################################################################
+Wear and errors
+drive      used %  spare %  realloc  pending   uncorr  errors  last self-test
+nvme0n1         6      100        -        -        -       0  passed
+sda             4      100        0        0        0       0  passed
+sdb             -        -       24        8        2       5  failed
+mmcblk0         -        -        -        -        -       -  -
+################################################################################
+Problems
+sdb        Sectors waiting to be moved: 8. Their data cannot be read now. Back it up and replace the drive.
+sdb        Sectors that cannot be read or corrected: 2. Back it up and replace the drive.
+sdb        The last self-test failed. Back up its data and replace the drive.
+sdb        It is at 52 C, hotter than it should be. Check the airflow and the fans.
+sdb        Sectors moved to spare ones: 24. Watch it: when the number grows, replace the drive.
+sdb        Interface errors: 5, on the cable and not on the surface. Check the cable and the port.
+################################################################################
+Summary
+  4 drives, 2 healthy, 0 with a warning, 1 failing, 1 without SMART
+  mmcblk0: an SD card has no SMART, so its health cannot be read.
+  Read with smartctl (sudo)
+```
+
+Where the data comes from:
+
+- **smartctl** (`smartmontools`, with `jq` to read its `--json` answer) needs root. The script
+  uses it when it runs as root, or when `sudo` asks no password (`sudo -n`: a password typed a
+  moment ago, or none set). It does not run itself again with sudo: type `sudo hw_disks.sh`.
+  When it is not root and some drive shows `unread`, the Summary has one line that says so.
+- **Without root** it asks **udisks** (`udisksctl`, `busctl`), which GNOME Disks uses too and
+  which answers without a password: the SMART result, temperature, hours, wear, spare blocks,
+  media errors and, on SATA drives, the sector counts the drive lists. It gives no USB drives
+  (they show `unread` in yellow) and only a rough result of the last self-test. The Summary
+  says which source was used.
+- A USB drive for which smartctl gives no SMART is asked again with `-d sat`, as most USB
+  bridges need. A drive that still gives none shows `no SMART`.
+- An SD card or eMMC chip (`mmcblk`) has no SMART: it is listed, with a line that says so.
+- Wear of a SATA SSD is `100 - value` of the attribute smartctl names for it (231, 233, 202, 177
+  or 169, such as `Wear_Leveling_Count`, `SSD_Life_Left`, `Media_Wearout_Indicator`); a drive
+  whose attribute smartctl does not name (a KIOXIA, for one) shows `-`.
+
+**Red** (the drive is failing): SMART result FAILED; an NVMe critical warning; wear of 90% or
+more; spare blocks at or below the drive's own limit; 100 or more reallocated sectors; any
+pending or uncorrectable sector; any NVMe media error; a failed last self-test; 60 C or more on
+a hard disk, 80 C or more on an SSD. **Yellow** (a warning sign): wear of 80% or more; spare
+blocks below 80%; 1 to 99 reallocated sectors; any interface (CRC) error of a SATA drive; 50 C
+or more on a hard disk, 70 C or more on an SSD; a drive that could not be read. A drive without
+SMART (an SD card) is no problem.
+
+Options: the names of the drives (`sda`, `nvme0n1`, `/dev/sdb`; a name given twice counts once);
+`--strict`; `-h`/`--help`. Exit code: 0 unless a drive fails (red); with `--strict` 1 also when
+a drive shows a warning sign (yellow) or could not be read; 1 too when no drive is found, a name
+is not a drive or an option is wrong.
+
 ## hw_traffic.sh
 
 ```bash
@@ -901,7 +1061,7 @@ kept in `setup/rstudio/`.
 ~/GitHub/shell_scripts/setup/path_add.sh
 ```
 
-Adds the shell_scripts folder and its `git/`, `r/`, `monitor/` and `pdf/` folders to your PATH, so that
+Adds the shell_scripts folder and its `git/`, `r/`, `monitor/`, `pdf/` and `xlsx/` folders to your PATH, so that
 their scripts run by name from any folder: `git_status_all.sh` instead of
 `~/GitHub/shell_scripts/git/git_status_all.sh`, and `hw_watch.sh` instead of `~/GitHub/shell_scripts/monitor/hw_watch.sh`. It adds one line to
 `~/.bashrc`, which every new terminal reads (and to `~/.zshrc`, if there is one):
@@ -1051,6 +1211,162 @@ install --locked typst-cli`). On Windows it installs both with winget (`Typst.Ty
 `oschwartz10612.Poppler`). The exit code is 1 if a file could not be read or an output could
 not be made; changes between the files are not an error.
 
+## pdf_compress.sh
+
+```bash
+pdf_compress.sh report.pdf                     # makes report_compressed.pdf, next to report.pdf
+pdf_compress.sh a.pdf b.pdf reports            # files and folders (the PDFs in them) together
+pdf_compress.sh --quality screen report.pdf    # smaller still, for the screen only
+pdf_compress.sh --folder small *.pdf           # the copies go into the folder small
+pdf_compress.sh --yes report.pdf               # replaces an existing copy without asking
+```
+
+Makes PDF files smaller, so that they can be sent by e-mail, and shows the size before and
+after for each file. The original is never touched: the smaller copy is written next to it as
+`NAME_compressed.pdf`, or into the folder given with `--folder`. Ghostscript rewrites the file
+with smaller images; text, fonts and drawings are not changed.
+
+`--quality` is how much the images lose: `screen` (72 dpi, the smallest), `ebook` (150 dpi, the
+default: good on a screen and in a print for the office), `printer` or `prepress` (300 dpi).
+A higher level is not always bigger: try another one when a file does not shrink. A report
+with large photos went from 10.3 MB to 85 KB with `ebook` and to 37 KB with `screen`; a report
+of mostly vector graphics lost 50%; a book that is mostly text lost 2% (and grew by 10% with
+`printer`). A lossless level (`mutool clean`) was tried and left out: it saved under 0.2% of
+real reports, and made one file bigger.
+
+Every copy is checked against the original: the same number of pages, the same words (so the
+text can still be searched, in Greek too: the words are compared, not their order), the same
+number of comments, links and form fields, and no more fonts left out of the file than before.
+A copy that fails a check is not kept and counts as failed (with the reason). A copy is also
+kept only when it is at least 10% smaller than the original: otherwise the file counts as
+nothing done ("only 4% smaller: not kept"). With one file there is no banner and no Summary;
+with several, each gets a banner and the Summary comes last. The PDFs of a folder are those directly in it,
+without the `*_compressed.pdf` of an earlier run. A copy that exists is listed and replaced
+only after a `y`; without a terminal, only with `--yes`. Two files that would get the same copy
+(`--folder` with two `x.pdf`) stop the run before anything is made.
+
+One file prints only its own lines:
+
+```text
+  Size:          4.8 MB -> 1.1 MB (-77%)
+  Checked:       12 pages, text, 3 comments, 25 links, same as before
+  Output:        reports/sales_compressed.pdf
+```
+
+Several files:
+
+```text
+################################################################################
+reports/sales.pdf
+  Size:          4.8 MB -> 1.1 MB (-77%)
+  Checked:       12 pages, text, 3 comments, 25 links, same as before
+  Output:        reports/sales_compressed.pdf
+
+################################################################################
+reports/ετήσια έκθεση.pdf
+  Size:          1.8 MB -> 2.0 MB (+10%)
+  Output:        none (not smaller)
+
+################################################################################
+reports/memo.pdf
+  Size:          0.3 MB -> 0.3 MB (-4%)
+  Output:        none (only 4% smaller: not kept)
+
+################################################################################
+reports/scan.pdf
+  Size:          3.1 MB -> 0.9 MB (-70%)
+  Failed:        links: 25 before, 0 after
+  Output:        none (a check failed)
+
+################################################################################
+Summary
+  Sizes:   4.8 MB -> 1.1 MB (-77%)
+  Failed:  reports/scan.pdf
+
+  files   succeeded   failed   nothing done
+      4           1        1              2
+```
+
+It needs `gs` (ghostscript), `mutool` (counts the comments and links) and `pdfinfo`,
+`pdftotext` and `pdffonts` (poppler). On Linux it offers to install them with apt
+(`ghostscript`, `mupdf-tools`, `poppler-utils`). On Windows it installs mutool and poppler with winget
+(`ArtifexSoftware.mutool`, `oschwartz10612.Poppler`). Ghostscript has no winget package, so
+it tells where to download it (ghostscript.com) and finds `gswin64c.exe` in
+`C:\Program Files\gs`, as its installer does not put it on the PATH. The exit
+code is 1 if a file could not be compressed; a file that does not get smaller is not an error.
+
+## pdf_fonts.sh
+
+```bash
+pdf_fonts.sh report.pdf                # the fonts of one file
+pdf_fonts.sh a.pdf folder              # several files and folders, a banner for each file
+pdf_fonts.sh --tsv *.pdf > fonts.tsv   # one line for each font, to open in a spreadsheet
+pdf_fonts.sh -- -odd.pdf               # -- ends the options: for a file name that starts with a dash
+pdf_fonts.sh --strict *.pdf            # text that cannot be searched is an error too
+```
+
+Lists the fonts of PDF files and flags the two that cause trouble. For each font it shows the
+name (without the `ABCDEF+` that marks a subset), whether it is embedded, whether its text can
+be searched, whether it is a subset and its type. A font that is not embedded is not in the
+file: the PDF looks different, or wrong, on a computer without that font, and print shops
+refuse such files. Text that cannot be searched comes out as nonsense when it is copied or
+searched, which matters for Greek: the font has no ToUnicode map, and its encoding does not
+tell the letters either (a font in a plain Latin encoding, such as WinAnsi, is fine without
+one). A subset holds only the letters the file uses: that is normal, and good. It takes files
+and folders (the PDFs in a folder, not those in the folders inside it). Several files get a
+banner each, and the Summary names the files with problems. From 3 files on it also lists the
+fonts that only some of the files use: in a batch made from one template that can be a
+fallback font, which typst takes for letters the main font lacks (information only). With `--tsv`
+it prints one line for each font instead, separated by tabs (file, font, type, embedded, subset, searchable), with the
+titles on the first line. A folder with three reports, one of them sent to print with its fonts
+left out:
+
+```text
+################################################################################
+reports/offer.pdf
+font          embedded   searchable   subset   type
+Helvetica     no         yes          no       Type 1
+Times-Roman   no         yes          no       Type 1
+
+Not embedded: Helvetica, Times-Roman
+  The PDF looks different, or wrong, on a computer without these fonts, and print shops refuse it.
+
+################################################################################
+reports/summary.pdf
+font         embedded   searchable   subset   type
+DejaVuSans   yes        yes          yes      CID TrueType
+
+################################################################################
+reports/ετήσια έκθεση.pdf
+font                   embedded   searchable   subset   type
+DejaVuSans             yes        yes          yes      CID TrueType
+DejaVuSerif-Bold       yes        yes          yes      CID TrueType
+NotoSansThai-Regular   yes        yes          yes      CID TrueType
+
+################################################################################
+Summary
+  3 files read, 6 fonts
+  Not embedded:       reports/offer.pdf (Helvetica, Times-Roman)
+  Fonts used by only some files:
+    DejaVuSans (2 of 3 files), not in: reports/offer.pdf
+    Helvetica (1 of 3 files): reports/offer.pdf
+    Times-Roman (1 of 3 files): reports/offer.pdf
+    DejaVuSerif-Bold (1 of 3 files): reports/ετήσια έκθεση.pdf
+    NotoSansThai-Regular (1 of 3 files): reports/ετήσια έκθεση.pdf
+```
+
+The last list is information only and does not change the exit code. For each font it shows
+how many of the files use it, and the files that use it when they are fewer than half
+(otherwise the files that lack it), at most 5 names and then `+N more`, and at most 10 fonts
+and then `+N more fonts`. A file without fonts (a scan) is not counted.
+
+It needs `pdffonts`, from `poppler-utils`: on Linux it offers to install it (`sudo apt install
+poppler-utils`), and on Windows `pdf_fonts.ps1` installs Poppler with winget
+(`oschwartz10612.Poppler`). The exit code is 1 if a font is not embedded, or a file is
+missing, is not a PDF or cannot be read. A font whose text cannot be searched is shown in
+yellow and named in the Summary, but does not make it 1, as a file can have a symbol font of
+its own (a chart, say) and be fine; `--strict` makes it 1.
+
 ## pdf_grep.sh
 
 ```bash
@@ -1120,6 +1436,70 @@ A file whose name starts with a dash is given after `--` (bash) or as `./name` (
 code is like that of grep: 0 when something was found, 1 when nothing was found, and 2 when a
 file could not be read (missing, not a PDF, protected by a password) or another error
 happened, even if something was found in the other files.
+
+## pdf_info.sh
+
+```bash
+pdf_info.sh report.pdf              # the card of one file
+pdf_info.sh a.pdf b.pdf folder      # several files (a folder stands for the PDFs in it), a banner for each
+pdf_info.sh --tsv *.pdf > info.tsv  # one line for each file, to open in a spreadsheet
+```
+
+(`pdf_info.ps1` expands `*.pdf` itself, since PowerShell does not do it for a script.)
+
+Shows the facts of PDF files, a card for each: the size of the file and the number of pages;
+the page sizes, each size with the pages that have it, named when it is a standard paper (A0 to
+A6, B4, B5, Letter, Legal, Tabloid, Executive) and with its orientation, in points, inches,
+millimeters and centimeters; the rotation of the pages; the PDF version; the title, author,
+subject, keywords, creator (the program that made it), producer and the dates it was created
+and modified; whether the file is encrypted and what that forbids (printing, copying, changing,
+adding notes); whether it is tagged (made for screen readers); and whether it has form fields,
+JavaScript and attached files. A page turned by 90 or 270 degrees counts with its sides
+swapped, as it shows on the screen; a page within 1 point of the first page of a size is of that
+size, and sizes within 2 points of a standard paper get its name.
+What the file does not say shows as `-`. The dates are the ones written in the file. Greek
+prints correctly on Linux (it is meant to in Windows consoles too). Several files get a banner each,
+and a Summary at the end names the files that could not be read. With
+`--tsv` it prints one line for each file instead, separated by tabs (file, bytes, pages, page
+sizes, rotation, version, title, author, subject, keywords, creator, producer, created,
+modified, encrypted, forbidden, tagged, form fields, JavaScript, number of attached files), with
+the titles on the first line. A report with two sizes, one page turned, and a password to change
+it:
+
+```text
+  File:           annual.pdf
+  Size:           1.8 MB (1902996 bytes)
+  Pages:          6
+  Page sizes:     A4 portrait (pages 1-2, 4)
+                    595.28 x 841.89 pt, 8.27 x 11.69 in, 210.00 x 297.00 mm, 21.00 x 29.70 cm
+                  Letter portrait (page 3)
+                    612.00 x 792.00 pt, 8.50 x 11.00 in, 215.90 x 279.40 mm, 21.59 x 27.94 cm
+                  A4 landscape (pages 5-6)
+                    841.89 x 595.28 pt, 11.69 x 8.27 in, 297.00 x 210.00 mm, 29.70 x 21.00 cm
+  Rotation:       90 degrees: pages 6
+  PDF version:    1.7
+  Title:          Ετήσια έκθεση 2026
+  Author:         Ελένη Π., Anna
+  Subject:        -
+  Keywords:       report, ετήσια
+  Creator:        Typst 0.15.1
+  Producer:       -
+  Created:        2026-12-10 14:30:00Z
+  Modified:       2026-12-10 14:30:00Z
+  Encrypted:      yes (AES)
+  Forbidden:      copying, changing, adding notes
+  Tagged:         yes
+  Form fields:    no
+  JavaScript:     no
+  Attached files: 1 (data.csv)
+```
+
+It does not count the comments or the form fields; `pdf_comments.sh` lists the comments. It
+needs `pdfinfo` and `pdfdetach`, from `poppler-utils`: on Linux it offers to install them
+(`sudo apt install poppler-utils`), and on Windows `pdf_info.ps1` installs them with winget
+(`oschwartz10612.Poppler`). The exit code is 1 if a file is missing, is not a PDF, needs a
+password to open or cannot be read (also when `pdfdetach` cannot list its attached files), or a
+folder has no PDF files. A symbolic link to a PDF in a folder counts as a PDF file.
 
 ## pdf_page_size.sh
 
@@ -1673,6 +2053,81 @@ part that runs on the machine is [`lib/shiny_deploy_server.sh`](lib/shiny_deploy
 which it sends there with each login, so the machine needs no copy of it. The exit code is 1
 if an app could not be copied or does not start.
 
+## r_universe_all.sh
+
+```bash
+r_universe_all.sh                       # every R package in ~/GitHub
+r_universe_all.sh golemcat rwf          # only these (package or folder names)
+r_universe_all.sh ~/Projects            # another folder
+r_universe_all.sh --universe sedzinfo   # ask this universe, not that of each owner
+r_universe_all.sh --strict              # a warning (yellow) makes the exit code 1 too
+```
+
+The same question as `r_actions_all.sh`, asked of R-universe instead of GitHub Actions: is the
+package built there, and did it pass? For each R package (a folder with a `DESCRIPTION`, also
+one folder down as in `rwf/rwf`) it takes the owner of the remote `origin`, and asks the universe
+of that owner (`https://<owner>.r-universe.dev`) with one question for all its packages. It also
+reads the registry of the universe (`packages.json` in the repository `<owner>.r-universe.dev`),
+to tell a package that was not built from one that is not in the universe. One line per
+package, the packages with a problem first:
+
+```text
+package      commit   build    built        DESCRIPTION  universe  source linux   windows macos   wasm     other
+golemcrypto  behind   success  17/12 15:39  0.1.0        0.1.0     OK     OK      OK      OK      OK
+    R-universe built c71db9f (manifest); the top of origin is 25be486, pushed less than 24 hours ago: R-universe may not have caught up yet
+geotargets   current  failure  20/11 00:24  0.3.1        0.3.1.9001 ERROR WARNING WARNING WARNING OK       pkgdown ERROR
+    source ERROR: https://github.com/r-universe/ropensci/actions/runs/44627641011/job/135925804656
+    Build: https://github.com/r-universe/ropensci/actions/runs/44627641011
+rwf/rwf      current  success  17/12 13:56  0.1.0        0.1.0     OK     OK      OK      OK      OK
+Not in the universe, nor in its registry: golemmarkets, rrlpm
+```
+
+- **commit**: *current* (green) when the commit that R-universe built is the commit at the top
+  of the default branch of origin (asked with `git ls-remote`, which costs none of GitHub's
+  limit of requests, else with the GitHub API); *behind* when it built an older one: yellow
+  (a warning) while the commit at the top of origin is less than 24 hours old, or its time is
+  not known, as R-universe needs time after a push (often an hour); red (a problem) after that,
+  as then the build of it probably failed. The time of that commit comes from the local clone
+  when it has the commit, else from the API (one more request, only for a package that is
+  behind). *unknown* (red) when the top of origin could not be read
+- **build**: *success* (green), *failure* (red), or *none* (red): the registry lists the package
+  but R-universe has no package of it, as when its first build failed
+- **DESCRIPTION** and **universe**: the version here and the version on R-universe; yellow
+  when they differ although the commit is current (a change that is not pushed?)
+- **source**, **linux**, **windows**, **macos**, **wasm**: the worst result of the jobs of
+  that group (OK, NOTE and WARNING in yellow, ERROR in red); any other job, such as `pkgdown`,
+  is named at the end when it did not pass, in the same colors
+
+Under a package that has a problem, a line for each job that failed (ERROR, in red) or has a
+WARNING, with the link to its log (the page of the job on GitHub, in the repository
+`r-universe/<owner>`), and the link to the whole build. A NOTE is shown in the table only; a
+WARNING, also in a job such as `pkgdown`, puts the package under "To look at". When
+the build failed but no job reports an error, it says so: if the log ends after `* DONE`, R-universe
+failed, not the package; such a failure is reported at
+https://github.com/r-universe-org/help/issues (the script does not fetch the log: it shows the
+link). A package with files in Git LFS is flagged (the files of its folder that the
+`.gitattributes` of the repository sends to the `lfs` filter, as `git check-attr` says), as
+R-universe gets the pointer files, not the data and the build may break. A `.gitattributes`
+with LFS patterns but no such file does not count.
+
+Below the table: the packages that the registry lists but that were not built and are not in
+the folder (red), and the packages that are not in the universe, nor in its registry (gray; most
+packages are not meant to be there). The Summary lists the packages with a problem, the
+packages to look at (a WARNING, behind for less than a day, another version, Git LFS), the packages that are not on GitHub,
+and the owners without a universe. A package in a repository with several packages is compared
+with the latest commit of the repository.
+
+`--universe NAME` asks one universe for all the packages, whatever the owner of their
+repository. It only asks; it never changes anything, needs no token, and asks R-universe one
+question per universe (about a second). With `--universe`, only the packages of the folder
+are asked about: the rest of the registry of that universe is not reported. Needs `curl` and
+`jq`.
+
+The exit code is 1 when a package failed, was not built at all or from a commit older than a
+day (and its commit time is known), or could not be read; and when none of the packages is on
+R-universe. Warnings (yellow) leave it 0, unless `--strict` is given: then they make it 1 too.
+It has no table of totals.
+
 ## rstudio_setup.sh
 
 ```bash
@@ -1990,6 +2445,92 @@ file with scp, only the network is measured: no disk, no ssh encryption. Gigabit
 Ethernet gives about 940 Mbit/s. Needs `iperf3` on both machines (it offers to install
 it here) and the port open on the other one.
 
+## ssh_health_all.sh
+
+```bash
+ssh_health_all.sh                          # every machine of ~/.ssh/machines.txt
+ssh_health_all.sh myhost.example.com pi    # only the machines named
+ssh_health_all.sh --list ~/servers.txt     # another list
+ssh_health_all.sh --strict                 # a yellow finding makes the exit code 1 too
+```
+
+One report on the health of every machine of `~/.ssh/machines.txt`, the list of
+[`ssh_setup_keys.sh`](#ssh_setup_keyssh) (the same format, as for [`ssh_run_all.sh`](#ssh_run_allsh)),
+or of the machines named (by host name, `user@host` or the line of the list). It only
+reads: each machine gets one short read-only script over ssh, without `sudo`, which prints
+what it finds, and nothing is changed or installed. The machines can be Linux Mint, Ubuntu,
+Debian and Raspberry Pi OS. Up to 8 are asked at the same time. The logins must not ask for a
+password (`ssh_setup_keys.sh` sets that up): a machine that asks is reported, not waited for,
+and a machine that does not answer in 90 seconds is stopped.
+
+The output is a table of all machines, with the problems colored (yellow: look at it, red:
+act), then a part for each machine that has problems, then Summary:
+
+```text
+################################################################################
+Machines
+machine              status         up    load  RAM  disk  mount  reboot    updates  security  failed  temp  power       ntp  shiny    apache
+myhost.example.com   ok          12d 4h  0.30/4  25%   40%  /      no              0         0       0   45C  -           yes  -        running
+pi.example.com:2222  7 problems   1d 3h  0.30/4  25%   40%  /      yes, 10d       30         2       2   83C  now         no   stopped  running
+old.example.com      unreachable
+
+################################################################################
+pi.example.com:2222
+  reboot required since 07/12/2026 (10 days), for: libc6 linux-image-6.1
+  30 updates pending, 2 of them for security (from the last apt update)
+  failed units: ssh-keygen.service foo.service
+  temperature is 83 C
+  power supply, now: under-voltage, throttled
+  the clock is not synced (NTP)
+  Shiny Server is not running (failed)
+
+################################################################################
+old.example.com
+  cannot reach it: ssh: connect to host old.example.com port 22: Connection refused
+
+################################################################################
+Summary
+Checked 3 machines
+Healthy: myhost.example.com
+Problems on: pi.example.com:2222
+Could not check: old.example.com
+```
+
+A machine with only yellow findings shows in the table in yellow and is named in the Summary
+(`Warnings on: ...`, in yellow), but it does not change the exit code unless `--strict` is given.
+
+What it looks at, and the limits (yellow / red):
+
+| Column | What | Yellow | Red |
+|---|---|---|---|
+| status | whether the machine could be reached | | no login, a password asked, an unknown host key, no answer |
+| up | uptime | | |
+| load | 5 minute load / number of CPUs | per CPU 1 or more | 2 or more |
+| RAM | used: what is not available | 90% | 95% |
+| disk, mount | the fullest local filesystem (ext4, xfs, btrfs, vfat, ntfs, ...); the part for the machine lists every one over the limits | 90% | 95% |
+| reboot | `/var/run/reboot-required`, since when, and the packages; without it (Raspberry Pi OS): the modules of the running kernel are gone from `/lib/modules` | required | required for 7 days or more (not known for the kernel check, so always yellow) |
+| updates, security | pending updates, from a simulation of `apt-get dist-upgrade` | 20 or more | any security update |
+| failed | failed systemd units | | any |
+| temp | the hottest sensor | 70 C | 80 C |
+| power | Raspberry Pi: `vcgencmd get_throttled`, now and since the boot | since the boot | now |
+| ntp | is the clock synced (`timedatectl`) | not synced | |
+| shiny, apache | where installed: running or not | starting | not running |
+
+A `?` (grey) is something the machine could not tell, and a `-` is something it does not have
+(a Pi has `power`, other machines do not; no Shiny Server installed). The update counts are
+those of the last `apt update` of the machine: the script does not refresh them, as that needs
+`sudo`. Where `update-notifier-common` is installed (Ubuntu, Linux Mint) the packages tell whether a
+reboot is required. Raspberry Pi OS has no such file, so there the script checks whether the
+modules of the running kernel are gone from `/lib/modules` (as after a kernel upgrade). The
+column says `?` only where neither can tell. For `power` the
+user on the Pi must be in the `video` group, as for `hw_watch.sh`. Only apt systems have update
+counts.
+
+Options: `--list file` takes another list. `--strict` makes a yellow finding count for the exit
+code too. The exit code is 1 when a machine cannot be reached or has a red problem (with
+`--strict`, a yellow one too), so cron notices; yellow findings alone leave it 0. There is no
+table of totals.
+
 ## ssh_run_all.sh
 
 ```bash
@@ -2209,6 +2750,86 @@ them). In a running tmux,
 `tmux source-file ~/.tmux.conf` loads the updated plugins. The exit code is 1 if a
 plugin could not be updated or a script of it cannot run.
 
+## xlsx_compare.sh
+
+```bash
+xlsx_compare.sh before.xlsx after.xlsx            # makes after_compare.xlsx, next to after.xlsx
+xlsx_compare.sh before.xlsx after.xlsx diff.xlsx  # into diff.xlsx (a folder gets NAME_compare.xlsx)
+xlsx_compare.sh before after                      # two folders: into after/compare/
+xlsx_compare.sh before after out                  # ... or into the folder out
+xlsx_compare.sh --tolerance 1e-9 before.xlsx after.xlsx   # numbers this close are the same
+xlsx_compare.sh --formulas before.xlsx after.xlsx         # compare formulas, not their values
+xlsx_compare.sh --limit 50 before.xlsx after.xlsx         # list 50 cells of each kind, not 20
+xlsx_compare.sh --no-report before.xlsx after.xlsx        # only say it, write no report
+xlsx_compare.sh --yes before.xlsx after.xlsx              # replaces a report without asking
+```
+
+Compares two Excel workbooks cell by cell and says what is different: the sheets that are in
+one of them only; for each sheet the cells that changed, as `Sheet!B7: old -> new` in reading
+order (the first 20 of each kind in each sheet, then how many more); and the cells that are filled in one of
+them only. All the differences go to an .xlsx report (up to the 1048575 rows of an Excel sheet; if there are more, the terminal says so) with a row for each: the sheet, the cell,
+the value before, the value after, the kind of difference and the type of both values. Sheets
+are matched by name, not by place.
+
+Cells are read as they are stored: a number is a number and a text is a text, so the text `"1"`
+is not the number 1 (the terminal puts such a text in quotes). Numbers are compared exactly;
+`--tolerance` gives the most two numbers may be apart (1e-12 of rounding noise is a change
+without it). A date or a time is what its format shows. An empty cell, a cell with an empty
+text and a cell that is not there are the same. Text is compared exactly, with its spaces and
+capitals. A formula has the value Excel saved with it: a file made by a program that did not
+calculate has none, and `--formulas` compares the formulas instead (a cell with a formula is
+shown as `=A1+A2`). Formats and colors are not compared. Two folders are paired by file name;
+the .xlsx files found on one side only are listed. A pair without differences gets no report.
+A report that is there already is replaced only after a `y`, asked for each pair that really
+has differences; without a terminal, only with `--yes` (else that pair fails). Two files print
+just the comparison, with no banner and no Summary. Two folders get a banner for each pair and
+end with a `Summary` and the table of how many pairs got a report, failed or needed none. Two folders, where `real.xlsx` has changes and `ετήσια έκθεση.xlsx` (a
+Greek name, with a space) has one:
+
+```text
+################################################################################
+real.xlsx
+  Sheets:         3 before, 3 after
+  Compared:       3 sheets, 2 changed
+  Cells:          3 changed, 1 filled only in before, 1 filled only in after
+
+  Data
+    Changed: 2 cells
+      Data!B2: 0.1 -> 0.15
+      Data!A3: 2 -> "2"
+    Filled only in before: 1 cell
+      Data!C5: d -> (empty)
+
+  Ελληνικά
+    Filled only in after: 1 cell
+      Ελληνικά!B9: (empty) -> 8.5
+  Output:         after/compare/real_compare.xlsx
+
+################################################################################
+ετήσια έκθεση.xlsx
+  Sheets:         3 before, 3 after
+  Compared:       3 sheets, none changed
+  Output:         none (no differences)
+
+################################################################################
+Summary
+  With differences:     real.xlsx
+  Without differences:  ετήσια έκθεση.xlsx
+  Only in before:       old.xlsx
+  Only in after:        new.xlsx
+
+  pairs   succeeded   failed   nothing done
+      2           1        0              1
+```
+
+It needs R with the `openxlsx2` package; on Linux it offers to install R with apt, and the
+package into your R library (with `--yes` it installs the package without asking). The exit
+code is 1 for a file that could not be read, a report that could not be made or that exists
+without `--yes` and without a terminal, and a wrong option or argument; differences between
+the workbooks are not an error.
+
+(The R code is in `lib/xlsx_compare.R`, which the .sh and the .ps1 both run.)
+
 ## Windows
 
 The `.ps1` scripts do the same as the bash ones, with the same arguments and questions, in
@@ -2230,6 +2851,8 @@ What is different on Windows:
 - Switches are written the PowerShell way: `-NoFetch`, `-DeleteMerged`, `-Check`, `-DryRun`, `-Strict`,
   `-AsCran`, `-Manual`, `-NoExamples`, `-To`, `-Skip`, `-Only`, `-List`, `-Size`, `-History`, `-Yes`, `-Time`, `-ReadOnly`,
   `-ChangedOnly`, `-Text`, `-Labels`, `-Exact`, `-Word`, `-Count`, `-Missing`,
+  `-Universe`, `-Quality`, `-Folder`, `-From`, `-Ports`, `-Timeout`, `-Tolerance`, `-Formulas`,
+  `-Limit`, `-NoReport`,
   `-Key`, `-Parallel`, `-Clean`, `-Accept`, `-NoApps`, `-Problems`, `-NoTest`, `-Apps`,
   `-Name` and `-HttpsPort` for `shiny_server_https.ps1`, `-Root` for `r_manifest_update_all.ps1`, `r_shiny_deploy_all.ps1` and `r_install_dependencies_all.ps1` (or `$env:ROOT`), and `-Site` for
   `sites_check.ps1` (or `$env:SITE`).
@@ -2240,6 +2863,12 @@ What is different on Windows:
   needs, such as roxygen2 and pkgdown, which go into your R library. Without winget, the
   script only says what is missing. R is found where its installer put it, even though it is
   not on the PATH.
+- `ddns_check.ps1` asks the name servers with `Resolve-DnsName -Server`, the public address
+  with `Invoke-RestMethod` and the ports with `System.Net.Sockets.TcpClient`, so it needs
+  neither `dig` nor `curl`; only `-From` and the list need ssh (the OpenSSH Client, added as a
+  Windows feature when missing, as `ssh_run_all.ps1` does). Windows answers a connection to a
+  closed port only after about 2 seconds, so with `-Timeout 1` a closed port can show
+  *no answer* instead of *refused*.
 - `git_pull_all.ps1` and `git_push_all.ps1` fetch one repository at a time, not 8 as their bash
   versions do, and `git_actions_all.ps1` asks GitHub about one repository at a time, so they
   are slower. `git_status_all.ps1` and `git_branches_all.ps1` fetch 8 at a time, as their bash
@@ -2252,6 +2881,13 @@ What is different on Windows:
   (`ArtifexSoftware.mutool`) when a repository has a PDF.
 - `history_dedup.sh` has no Windows version: it cleans the history of bash, and PowerShell keeps
   its own (PSReadLine's `ConsoleHost_history.txt`).
+- `hw_disks.ps1` takes the numbers `Get-Disk` shows (as `speed_disk.ps1`) instead of the names
+  of lsblk. It asks Windows (`Get-PhysicalDisk`, `Get-StorageReliabilityCounter`) for the
+  health, temperature, hours, wear and uncorrected errors, with no sector counts and no
+  self-test (shown as `-`); some drives give less without administrator. In a PowerShell window
+  run as administrator it uses smartctl instead, installing it with winget when it is missing,
+  and shows what the bash script shows. smartctl has no time limit there (the bash script gives
+  it 60 seconds).
 - `hw_watch.ps1` shows the RAM, the CPU speed (above the base speed when it boosts) and load, and
   how busy each GPU is, by name, with the temperature, speed and memory of NVIDIA cards
   (`nvidia-smi`). Windows itself reports only the temperatures of its ACPI thermal zones and no
@@ -2277,8 +2913,18 @@ What is different on Windows:
   `%USERPROFILE%`. The window it runs in has it at once, and so do new windows; VS Code and the
   terminals it opened only once VS Code is started again. To undo it: in the Start menu,
   *Edit environment variables for your account*, then *Path*.
-- `r_actions_all.ps1` and `r_pkgdown_stale_all.ps1` need neither curl nor jq, as PowerShell
-  asks GitHub itself. A token for one run:
+- `pdf_compress.ps1` installs mutool and Poppler with winget (`ArtifexSoftware.mutool`,
+  `oschwartz10612.Poppler`), but not Ghostscript, which has no winget package: it says where to
+  download it (ghostscript.com), and finds `gswin64c.exe` in `C:\Program Files\gs`.
+- `pdf_fonts.ps1` and `pdf_info.ps1` install Poppler with winget (`oschwartz10612.Poppler`),
+  expand a wildcard such as `*.pdf` themselves (PowerShell does not expand it for a script),
+  and take `--tsv` (and `pdf_fonts.ps1` `--strict`) as the bash scripts do. In Windows
+  PowerShell 5.1, `>` writes UTF-16, so write a `--tsv` file with
+  `| Out-File -Encoding utf8 fonts.tsv`. PowerShell takes `--` itself, so a file name that
+  starts with a dash is written `./-odd.pdf`.
+- `r_actions_all.ps1`, `r_pkgdown_stale_all.ps1` and `r_universe_all.ps1` need neither curl nor
+  jq, as PowerShell asks GitHub (and R-universe) itself; `r_universe_all.ps1` gives
+  `git ls-remote` no time limit (the bash script gives it 30 seconds). A token for one run:
   `$env:GITHUB_TOKEN = 'ghp_...'; .\r\r_actions_all.ps1; Remove-Item Env:GITHUB_TOKEN`.
 - `r_cmd_check_all.ps1` (and so `git_push_prepared_all.ps1`) builds packages with C/C++ code
   only with Rtools installed; `-Manual` and `r_pdf_all.ps1` need LaTeX, which they install as
@@ -2320,6 +2966,10 @@ What is different on Windows:
   (`ar51an.iPerf3`). The other machine has to run Linux: iperf3 on Windows cannot run as a
   background server.
 - `hw_traffic.sh` has no Windows version: `speedometer` is a Linux program.
+- `ssh_health_all.ps1` checks the same Linux machines with the OpenSSH client of Windows (added
+  when missing, as `ssh_run_all.ps1` does), 8 at a time like the bash script (processes that
+  write to files, so it needs no `-Parallel`). If Ctrl+C stops it, it stops the ssh processes
+  and removes its temporary folder.
 - `ssh_run_all.ps1` takes the command in quotes, as one argument (`ssh_run_all.ps1 'df -h /'`):
   PowerShell takes any beginning of an option's name for the option, so a `-y` of the command
   would be taken for `-Yes`; a command of several words without quotes, or `-Yes` written
@@ -2336,6 +2986,9 @@ What is different on Windows:
   `Get-Service ssh-agent | Set-Service -StartupType Automatic; Start-Service ssh-agent`.
 - `tmux_setup.sh` and `tmux_update_plugins.sh` have no Windows version: tmux runs on Linux and
   macOS (and in WSL).
+- `xlsx_compare.ps1` installs R with winget (`RProject.R`), and the R package openxlsx2 into
+  your R library, without asking, when they are missing. On Windows the files of two folders
+  are paired whatever the case of their names.
 
 ## Checks
 

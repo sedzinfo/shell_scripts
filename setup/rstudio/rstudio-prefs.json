@@ -1,9 +1,7 @@
 {
-    "copilot_enabled": true,
     "editor_theme": "Tomorrow Night Bright",
     "pdf_previewer": "system",
     "posix_terminal_shell": "bash",
-    "copilot_indexing_enabled": true,
     "jobs_tab_visibility": "shown",
     "show_doc_outline_rmd": true,
     "rmd_chunk_output_inline": false,
@@ -51,7 +49,6 @@
     "code_formatter": "styler",
     "syntax_color_console": true,
     "text_rendering": "geometricPrecision",
-    "assistant": "copilot",
     "check_arguments_to_r_function_calls": true,
     "check_unexpected_assignment_in_function_call": true,
     "warn_if_no_such_variable_in_scope": true,

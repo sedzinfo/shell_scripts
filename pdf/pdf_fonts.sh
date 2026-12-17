@@ -55,7 +55,7 @@ for arg in "${args[@]}"; do
   if [ -d "$arg" ]; then
     found=()
     while IFS= read -r name; do found+=("${arg%/}/$name"); done \
-      < <(find "$arg" -maxdepth 1 \( -type f -o -type l \) -iname '*.pdf' -printf '%f\n' | LC_ALL=C sort)
+      < <(pdf_names "$arg")
     if [ ${#found[@]} -gt 0 ]; then items+=("${found[@]}"); else items+=("$arg"); fi
   else
     items+=("$arg")
@@ -101,13 +101,6 @@ read_fonts() {
     else font_search+=(no); fi
   done < <(printf '%s\n' "$out" | tail -n +3)
 }
-
-# the arguments as one list, such as a, b, c
-join_list() { local text='' item; for item in "$@"; do text+="${text:+, }$item"; done; printf '%s' "$text"; }
-
-# a table cell: the text padded to the width, then in the color
-# (padded by characters: printf pads by bytes, which is wrong for Greek names)
-cell() { printf '%s%s%*s%s' "$3" "$1" "$(($2 - ${#1}))" '' "$reset"; }
 
 # a list of at most 5 items, then +N more
 short_list() { local text='' n=0 item; for item in "$@"; do

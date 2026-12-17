@@ -145,6 +145,127 @@
   another number. `pdf_compare.ps1` takes memory for the whole page, so a page with a long
   unchanged start can use more there.
 
+## pdf_info
+
+- `pdf_page_size` shows nothing that `pdf_info` does not: `pdf_info` shows the size of every
+  page, in the same four units, with the name of the paper and the rotation (2026-12-17).
+  Decide whether to keep `pdf_page_size`; if it goes, update the README table, its section and
+  the lists of scripts.
+- `pdf_info.ps1` has run only in PowerShell 7 on Linux (poppler 24.02). Not tried on Windows:
+  Windows PowerShell 5.1, Greek titles and file names in its console, the pdfinfo of the
+  Poppler that winget installs (it may word "Encrypted:" or the dates differently), and the
+  rounding of the units in 5.1.
+- It does not count comments or form fields: pdfinfo only says whether there is a form.
+  Counting them needs mutool and a JavaScript program, as in `pdf_comments`. Decide whether it
+  is worth a second program.
+
+## pdf_fonts
+
+- `pdf_fonts.ps1` has run only in PowerShell 7 on Linux, with pdffonts 24.02 (2026-12-17). Not
+  tried on Windows: Windows PowerShell 5.1, Greek file names in its console, the pdffonts of
+  the Poppler that winget installs (its table could have other columns), the wildcard
+  expansion, and `| Out-File -Encoding utf8` for `--tsv`.
+- A font counts as searchable when it has a ToUnicode map or a plain Latin encoding (WinAnsi,
+  MacRoman, Standard, MacExpert, PDFDoc). A font with a `Custom` encoding and no map (often a
+  Type 1 symbol font) shows as not searchable, which can be too strict. Decide.
+- `pdf_comments.ps1` has the `--tsv` weaknesses that the review fixed in `pdf_fonts.ps1` and
+  `pdf_info.ps1`: its rows go to Write-Host, so `>` does not get them; it does not expand
+  `*.pdf`; and its help says `> notes.tsv`, which is UTF-16 in Windows PowerShell 5.1. Decide
+  whether to fix it the same way.
+
+## pdf_compress
+
+- `pdf_compress.ps1` has run only in PowerShell 7 on Linux, with Ghostscript 10.02 and mutool
+  1.23 (2026-12-17). Not tried on Windows: Windows PowerShell 5.1, finding `gswin64c.exe`
+  where the Ghostscript installer puts it, Greek file names, and the winget packages
+  `ArtifexSoftware.mutool` and `oschwartz10612.Poppler`.
+- Not tried on a scanned PDF (only images), an encrypted PDF or a tagged (accessible) one.
+  Ghostscript drops the tags of an accessible PDF, and the script does not check for them.
+
+## xlsx_compare
+
+- `xlsx_compare.ps1` has run only in PowerShell 7 on Linux (2026-12-17). Not tried on Windows:
+  Windows PowerShell 5.1, Greek file and sheet names in its console, R installed by winget,
+  and openxlsx2 installed into the user's R library. Not tried anywhere: the offer to install
+  openxlsx2 when it is missing, a workbook saved by Excel itself (the tests used files of
+  openxlsx2 and LibreOffice), chart sheets and `.xlsm` files.
+- Only `.xlsx` files are compared, not `.xlsm` or `.xls`. Decide whether they should be.
+- `pdf_compare` and `xlsx_compare` repeat about 100 lines of the same logic: two files or two
+  folders paired by name, the name of the output, the question for an output that exists, and
+  the lists of files on one side only. A helper in lib could take the extension and the output
+  name.
+
+## hw_disks
+
+- Tested with stand-ins for `smartctl`, `sudo` and `lsblk` (smartctl 7.x JSON of a healthy and
+  a worn NVMe drive, a SATA SSD, a failing HDD, SMART FAILED, a USB drive that needs `-d sat`,
+  an SD card), and on this PC without root, through udisks (2026-12-17). Not tried: real
+  smartctl output as root (sudo needs a password here), a real SD card, a real USB drive that
+  needs `-d sat`, and a drive with real problems. The NVMe self-test keys come from smartctl's
+  documentation, not from a drive.
+- `hw_disks.ps1` has run only in PowerShell 7 on Linux, with stand-ins for the Windows cmdlets
+  and smartctl. Not tried on Windows: Windows PowerShell 5.1, what
+  `Get-StorageReliabilityCounter` gives for real drives (with and without administrator),
+  `smartctl /dev/pdN`, and the winget id `smartmontools.smartmontools`. smartctl has no time
+  limit there, so a drive that hangs would hang the script.
+- The wear of a SATA SSD whose wear attribute smartctl does not name shows `-` (this PC's
+  KIOXIA EXCERIA; its attribute 169 is probably the life left). Decide whether to read it by
+  model.
+
+## ssh_health_all
+
+- Tested only with a stand-in `ssh`, as this PC has no `~/.ssh/machines.txt` (2026-12-17). Not
+  tried: real machines, a real Raspberry Pi (`vcgencmd get_throttled`), Windows PowerShell 5.1,
+  and the OpenSSH client of Windows with the long base64 command line.
+- On Raspberry Pi OS a reboot is taken as due when the modules of the running kernel are gone
+  from `/lib/modules`. Not tried on a real Pi: if a kernel upgrade there keeps the old modules
+  until `apt autoremove`, the check misses the reboot.
+- `SSH_HEALTH_ROOT`, in the script sent to the machines, exists only for the tests (it stands
+  for `/`); it is empty in real use.
+- `parse_line` and the reading of the list of machines (`ssh -G`, the labels, the duplicates)
+  are now in `ssh_run_all`, `ssh_health_all`, `ddns_check` and `setup/ssh_setup_keys`, bash and
+  PowerShell. A `read_machines` in lib would replace the copies.
+
+## ddns_check
+
+- Tried only on Linux: bash, and the .ps1 in PowerShell 7, where it uses `dig` for the name
+  servers (2026-12-17). Not tried on Windows: `Resolve-DnsName -Server` (it tells a "does not
+  exist" answer from a timeout by the error message, which may differ in a Windows in another
+  language), `TcpClient`, the runspace pool that looks the names up 8 at a time, adding the
+  OpenSSH Client, and the 2 seconds Windows takes to refuse a connection.
+- Not tried with a real `--from` machine, as this PC has no `~/.ssh/machines.txt`. The real
+  name was checked read-only: its DNS was right, 5000, 5003 and 5004 answered, and port 80 did
+  not (see shiny_server_https).
+- A name server that does not answer counts as a problem. Decide whether that is too strict
+  for cron (a server down for a minute), and whether cron should run it.
+
+## r_universe_all
+
+- `r_universe_all.ps1` has run only in PowerShell 7 on Linux (2026-12-17). Not tried in
+  Windows PowerShell 5.1: the time of a commit read from the API (a date in 7, text in 5.1),
+  `git check-attr --stdin` with non-ASCII file names, and `git ls-remote` without a time limit.
+- The failure paths (a failed build, a job with an ERROR, a package in the registry but not
+  built, a universe that cannot be read) were tried with stand-in answers; the only real failed
+  build was geotargets, in the rOpenSci universe.
+- The API does not say whether a build failed after `* DONE` (on R-universe's side): the script
+  guesses from "no job has an error" and shows the link. Decide whether it should fetch the
+  log, which needs the GitHub API.
+- A repository with several packages shows all of them as behind when any of them changes.
+  Decide whether only the commits that touch the folder of a package should count.
+- A 404 for a universe (seen once, while R-universe was rebuilding) shows as "No R-universe for
+  the owner" and is not tried again. Decide whether it should be.
+- On 2026-12-17, 7 golem packages were behind: R-universe had built the commits from before the
+  last push. Check that they get built.
+
+## r_actions_all
+
+- `r_actions_all.sh` and `.ps1` print no banners, against the rule that every part starts with
+  one (found 2026-12-17).
+- In a .ps1 that loads lib, a variable named `status`, `token`, `apiError` or `apiStop` is the
+  same variable as lib's, so `Get-GitHub` overwrites it: `r_universe_all.ps1` had this bug
+  (fixed). Check `r_actions_all.ps1`, `r_pkgdown_stale_all.ps1` and the other scripts that call
+  `Get-GitHub`.
+
 ## ssh_setup_keys
 
 - In `ssh_setup_keys.sh`, a "cannot reach it" line ends with the `\r` that ssh puts at the end
@@ -160,15 +281,16 @@
 
 ## Fewer scripts
 
-- There are 41 scripts, and it is hard to tell them apart (2026-12-17). The README's table
+- There are 54 scripts, and it is hard to tell them apart (2026-12-17). The README's table
   "Which script does what" lists them, and each one answers `--help` (`-?` on Windows).
-  Decide whether these become options of another script, which would leave 39:
+  Decide whether these become options of another script, which would leave 52:
   - `r_manifest_check_all` as `r_manifest_update_all --check`, the way `--check` means
     "only shows what it would do" in the other scripts.
   - `r_pkgdown_stale_all` as `r_pkgdown_all --stale`, which would build only the sites
     that are out of date.
 - `git_actions_all` and `r_actions_all` both read GitHub Actions: the first lists every
   workflow of every repository, the second only the build and check of each R package.
+- `pdf_page_size` could go too: `pdf_info` shows the same (see pdf_info).
 
 ## git_actions_all
 

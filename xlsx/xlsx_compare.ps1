@@ -45,7 +45,6 @@ param(
 # the functions that several scripts share
 try { . "$PSScriptRoot/../lib/helpers.ps1" } catch { Write-Host $_; exit 1 }
 
-$sep = [IO.Path]::DirectorySeparatorChar
 $assumeYes = $Yes.IsPresent; $makeReport = -not $NoReport.IsPresent
 $mode = 'values'
 if ($Formulas.IsPresent) { $mode = 'formulas' }
@@ -108,11 +107,6 @@ if ($LASTEXITCODE -ne 0) {
 
 $tmpRoot = Join-Path ([IO.Path]::GetTempPath()) "xlsx_compare_$PID"
 $null = New-Item -ItemType Directory -Force -Path $tmpRoot
-
-# a path in full, also one that does not exist yet
-function Get-FullPath([string]$path) {
-  return $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($path)
-}
 
 # compares two workbooks and writes the report. Returns Failed, whether there are Differences
 # and whether a report was Made
@@ -183,13 +177,6 @@ function Compare-Pair([string]$before, [string]$after, [string]$output) {
 # the report of a pair, from the name of the second file: NAME_compare.xlsx
 function Get-OutputName([string]$file) {
   return ((Split-Path $file -Leaf) -replace '\.[Xx][Ll][Ss][Xx]$', '') + '_compare.xlsx'
-}
-
-# a path made of a folder and a name, without a second slash after a folder such as /
-function Join-Name([string]$folder, [string]$name) {
-  if (-not $folder) { return $name }
-  if ($folder.EndsWith('/') -or $folder.EndsWith('\')) { return "$folder$name" }
-  return "$folder$sep$name"
 }
 
 # the .xlsx files of a folder (not those of the folders inside it, and not the temporary files
