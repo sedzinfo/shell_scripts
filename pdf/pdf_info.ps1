@@ -12,6 +12,7 @@
 #   pdf_info.ps1 report.pdf              the card of one file
 #   pdf_info.ps1 a.pdf b.pdf folder      several files, a banner for each
 #   pdf_info.ps1 --tsv *.pdf > info.tsv  one line for each file, to open in a spreadsheet
+# With several files the Summary at the end names the files that could not be read.
 # The exit code is 1 if a file is missing, is not a PDF or cannot be read.
 
 param(
@@ -103,11 +104,12 @@ function Get-InfoField([string[]]$info, [string]$name) {
 }
 
 # a PDF date, as pdfinfo -isodates gives it, 2026-12-10T14:30:00+02, with a space for the T
-function Get-DateText([string]$text) { return $text -replace 'T', ' ' }
+function Get-DateText([string]$text) { return $text -creplace '^(\d{4}-\d{2}-\d{2})T', '$1 ' }
 
 # the pages of a file by size, as pdf_info.sh: the sizes (label, units, pages, how many) and the
 # rotations (angle, pages). A page turned by 90 or 270 degrees counts with its sides swapped,
-# as it shows on the screen. Pages whose sides differ by less than a point are one size.
+# as it shows on the screen. A page whose sides are within a point of the first page of a size
+# is of that size.
 function Get-PageSizes([string]$path, [int]$pages) {
   $c = [cultureinfo]::InvariantCulture
   $widths = @{}; $heights = @{}; $rotations = @{}
@@ -119,16 +121,21 @@ function Get-PageSizes([string]$path, [int]$pages) {
       $rotations[[int]$Matches[1]] = ((([int]$Matches[2]) % 360) + 360) % 360
     }
   }
-  $order = @(); $pageLists = @{}; $labels = @{}; $unitTexts = @{}; $turned = @{}
+  $order = @(); $pageLists = @{}; $labels = @{}; $unitTexts = @{}; $turned = @{}; $groupW = @{}; $groupH = @{}
   for ($p = 1; $p -le $pages; $p++) {
     if (-not $widths.ContainsKey($p)) { continue }
     $dw = $widths[$p]; $dh = $heights[$p]
     $angle = 0
     if ($rotations.ContainsKey($p)) { $angle = $rotations[$p] }
     if ($angle -eq 90 -or $angle -eq 270) { $dw = $heights[$p]; $dh = $widths[$p] }
-    $key = '{0} x {1}' -f [math]::Round($dw).ToString($c), [math]::Round($dh).ToString($c)
-    if (-not $pageLists.ContainsKey($key)) {
+    $key = $null
+    foreach ($k in $order) {
+      if ([math]::Abs($dw - $groupW[$k]) -le 1 -and [math]::Abs($dh - $groupH[$k]) -le 1) { $key = $k; break }
+    }
+    if ($null -eq $key) {
+      $key = $p
       $order += $key
+      $groupW[$key] = $dw; $groupH[$key] = $dh
       $pageLists[$key] = @()
       $orientation = 'square'
       if ($dw -lt $dh) { $orientation = 'portrait' } elseif ($dw -gt $dh) { $orientation = 'landscape' }
@@ -211,7 +218,13 @@ function Read-PdfFile([string]$file) {
   }
   $facts.attached = $names -join ', '
   $facts.nAttached = 0
-  foreach ($line in @(pdfdetach -list $path 2> $null)) {
+  $listing = @(pdfdetach -list $path 2> $null)
+  if ($LASTEXITCODE -ne 0) {
+    # "none" would be a claim about a file that could not be asked
+    Write-Problem "Error: pdfdetach cannot list the attached files of '$file'."
+    return $null
+  }
+  foreach ($line in $listing) {
     if ($line -match '^(\d+) embedded files?') { $facts.nAttached = [int]$Matches[1] }
   }
   $sizes = Get-PageSizes $path $facts.pages
@@ -280,15 +293,22 @@ function Write-Row([string]$file, [hashtable]$f) {
 # the files: a folder stands for the PDF files in it, by name
 $files = @()
 $failed = $false
+$bad = @()
+$readOk = 0
 foreach ($arg in $paths) {
   if (Test-Path -LiteralPath $arg -PathType Container) {
     $names = [string[]]@(Get-ChildItem -LiteralPath $arg -File | Where-Object { $_.Extension -ieq '.pdf' } | ForEach-Object { $_.Name })
     if ($names.Count -eq 0) {
       Write-Problem "Error: no PDF files in '$arg'."
-      $failed = $true
+      $failed = $true; $bad += $arg
     }
     [Array]::Sort($names, [StringComparer]::Ordinal)
     foreach ($name in $names) { $files += Join-Path $arg $name }
+  } elseif ($arg -match '[*?]' -and -not (Test-Path -LiteralPath $arg)) {
+    # PowerShell does not expand *.pdf for a script, as the shell does for pdf_info.sh
+    $found = [string[]]@(Get-ChildItem -Path $arg -File | ForEach-Object { $_.FullName })
+    [Array]::Sort($found, [StringComparer]::Ordinal)
+    if ($found.Count -eq 0) { $files += $arg } else { $files += $found }
   } else {
     $files += $arg
   }
@@ -308,11 +328,12 @@ try {
     if (-not $tsv -and $several) { Write-Host ''; Write-Banner $file }
     if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
       Write-Problem "Error: File '$file' not found."
-      $failed = $true
+      $failed = $true; $bad += $file
       continue
     }
     $facts = Read-PdfFile $file
-    if (-not $facts) { $failed = $true; continue }
+    if (-not $facts) { $failed = $true; $bad += $file; continue }
+    $readOk++
     if ($tsv) {
       if ($first) {
         Write-Host (@('file', 'bytes', 'pages', 'page_sizes', 'rotation', 'pdf_version', 'title', 'author', 'subject', 'keywords',
@@ -324,6 +345,12 @@ try {
     } else {
       Write-Card $file $facts $several
     }
+  }
+  if (-not $tsv -and $several) {
+    Write-Host ''; Write-Banner 'Summary'
+    Write-Host "  $(Format-Count $readOk 'file') read"
+    if ($bad.Count -eq 0) { Write-Host '  All files could be read.' }
+    else { Write-Host '  ' -NoNewline; Write-Host 'Cannot be read:' -ForegroundColor Red -NoNewline; Write-Host (' ' + ($bad -join ', ')) }
   }
 } finally {
   if ($oldEncoding) { try { [Console]::OutputEncoding = $oldEncoding } catch { Write-Verbose 'The console encoding could not be restored.' } }

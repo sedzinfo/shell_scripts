@@ -4,9 +4,11 @@
 # left), reallocated, pending and uncorrectable sectors, media and interface errors, and the
 # result of the last self-test. Problems are yellow or red, with a line that says what they
 # mean. No serial numbers are shown. It only reports: the exit code is 1 when a drive fails,
-# shows warning signs or could not be read, so that cron notices.
+# so that cron notices. Warning signs, and drives that could not be read, leave it 0 unless
+# --strict is given.
 #   hw_disks.sh                   every drive
 #   hw_disks.sh sda nvme0n1       only these drives (the names lsblk shows)
+#   hw_disks.sh --strict          warning signs and unread drives are an error too
 # smartctl (smartmontools) reads the drives, and needs root: run it with sudo, or the script
 # uses sudo itself when that asks no password. Without root it asks udisks, which gives
 # the health, temperature, hours, wear and sector counts of NVMe and SATA drives without a
@@ -24,12 +26,13 @@
 # shellcheck source-path=SCRIPTDIR
 . "$(dirname "${BASH_SOURCE[0]}")/../lib/helpers.sh" || exit 1
 
-drives=()
+drives=(); strict=0
 while [ $# -gt 0 ]; do
 	case "$1" in
 		-h|--help) sed -n '2,/^$/{s/^# \{0,1\}//;p}' "$0"; exit 0 ;;
+		--strict)  strict=1 ;;
 		-*)        echo "Unknown option: $1 (see --help)"; exit 1 ;;
-		*)         drives+=("${1#/dev/}") ;;
+		*)         name=${1#/dev/}; [[ " ${drives[*]} " == *" $name "* ]] || drives+=("$name") ;;
 	esac
 	shift
 done
@@ -62,6 +65,10 @@ if command -v smartctl > /dev/null; then
 		runner=(sudo -n); smartctl_ok=1
 	fi
 fi
+# a drive that is asleep, failing or behind a bad USB bridge can make smartctl wait for a
+# long time: every call to the drives gets a time limit, and an answer that does not come in
+# time is read as no answer
+limit=(); command -v timeout > /dev/null && limit=(timeout -k 5 60)
 udisks_ok=0
 if command -v udisksctl > /dev/null && command -v busctl > /dev/null; then udisks_ok=1; fi
 
@@ -171,7 +178,7 @@ describe() {
 run_smartctl() {
 	local name=$1
 	shift
-	"${runner[@]}" smartctl -a --json "$@" "/dev/$name" 2> /dev/null
+	"${limit[@]}" "${runner[@]}" smartctl -a --json "$@" "/dev/$name" 2> /dev/null
 }
 
 # the fields of the drive from smartctl; a USB drive that gives no SMART is asked again as
@@ -189,16 +196,16 @@ smartctl_record() {
 # the fields of the drive from udisks, which answers without a password
 udisks_record() {
 	local name=$1 object interface method props attrs
-	object=$(udisksctl info -b "/dev/$name" 2> /dev/null | awk -F"'" '/^ *Drive:/ { print $2 }')
+	object=$("${limit[@]}" udisksctl info -b "/dev/$name" 2> /dev/null | awk -F"'" '/^ *Drive:/ { print $2 }')
 	[ -z "$object" ] || [ "$object" = / ] && return
 	if [ "$kind" = NVMe ]; then
 		interface=org.freedesktop.UDisks2.NVMe.Controller
 	else
 		interface=org.freedesktop.UDisks2.Drive.Ata
 	fi
-	props=$(busctl --system --json=short call org.freedesktop.UDisks2 "$object" \
+	props=$("${limit[@]}" busctl --system --json=short call org.freedesktop.UDisks2 "$object" \
 		org.freedesktop.DBus.Properties GetAll s "$interface" 2> /dev/null) || return
-	attrs=$(busctl --system --json=short call org.freedesktop.UDisks2 "$object" \
+	attrs=$("${limit[@]}" busctl --system --json=short call org.freedesktop.UDisks2 "$object" \
 		"$interface" SmartGetAttributes 'a{sv}' 0 2> /dev/null) || attrs=null
 	if [ "$kind" = NVMe ]; then method=$udisks_nvme_jq; else method=$udisks_ata_jq; fi
 	jq -rn --argjson p "$props" --argjson a "${attrs:-null}" "$method" 2> /dev/null
@@ -229,12 +236,8 @@ judge() {
 	if [ "$supported" = no ]; then
 		l_smart=3; return
 	elif [ "$supported" = unread ]; then
-		l_smart=1
-		if [ $smartctl_ok -eq 1 ]; then
-			problem 1 "SMART could not be read: smartctl could not open the drive."
-		else
-			problem 1 "SMART cannot be read without root. Run: sudo $(basename "$0") $name"
-		fi
+		l_smart=1; level=1
+		[ $smartctl_ok -eq 1 ] && problem 1 "SMART could not be read: smartctl gave no usable answer."
 		return
 	fi
 	if is_number "$crit" && [ "$crit" -gt 0 ]; then
@@ -305,7 +308,7 @@ judge() {
 dash() { [ "$1" = - ] && echo 3 || echo "$2"; }
 
 rows_one=(); rows_two=(); unavailable=()
-healthy=0; warnings=0; failing=0; without=0
+healthy=0; warnings=0; failing=0; without=0; unread=0
 for name in "${drives[@]}"; do
 	describe "$name"
 	record=""
@@ -340,6 +343,7 @@ for name in "${drives[@]}"; do
 		esac
 	fi
 	[ "$supported" != yes ] && { temp=-; hours=-; selftest=-; }
+	[ "$supported" = unread ] && unread=$((unread + 1))
 
 	case "$supported/$level" in
 		no/*) without=$((without + 1)) ;;
@@ -386,10 +390,19 @@ done
 if [ $smartctl_ok -eq 1 ]; then
 	printf '  %sRead with smartctl%s%s\n' "$grey" "$([ ${#runner[@]} -gt 0 ] && echo ' (sudo)')" "$reset"
 elif [ $udisks_ok -eq 1 ]; then
-	printf '  %sRead through udisks, without root: no USB drives and less of the self-tests. sudo %s reads them with smartctl%s\n' \
-		"$grey" "$(basename "$0")" "$reset"
+	printf '  %sRead through udisks, without root: no USB drives and less of the self-tests%s\n' "$grey" "$reset"
 else
-	printf '  %sNothing to read the drives with: install smartmontools and run sudo %s%s\n' "$grey" "$(basename "$0")" "$reset"
+	printf '  %sNothing to read the drives with without root%s\n' "$grey" "$reset"
+fi
+# one hint, when root would read what could not be read
+if [ $smartctl_ok -eq 0 ] && [ $unread -gt 0 ]; then
+	if command -v smartctl > /dev/null; then
+		printf '  %sThe drives that show unread: sudo %s reads those too%s\n' "$grey" "$(basename "$0")" "$reset"
+	else
+		printf '  %sThe drives that show unread: install smartmontools and run sudo %s to read those%s\n' "$grey" "$(basename "$0")" "$reset"
+	fi
 fi
 
-[ $((warnings + failing)) -eq 0 ] || exit 1
+# red problems are an error; yellow ones only with --strict
+[ "$failing" -eq 0 ] || exit 1
+[ "$strict" -eq 0 ] || [ "$warnings" -eq 0 ] || exit 1

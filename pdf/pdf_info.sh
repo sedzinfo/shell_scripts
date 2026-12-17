@@ -13,6 +13,7 @@
 #   pdf_info.sh report.pdf              the card of one file
 #   pdf_info.sh a.pdf b.pdf folder      several files, a banner for each
 #   pdf_info.sh --tsv *.pdf > info.tsv  one line for each file, to open in a spreadsheet
+# With several files the Summary at the end names the files that could not be read.
 # The exit code is 1 if a file is missing, is not a PDF or cannot be read.
 
 tsv=0; args=()
@@ -41,7 +42,8 @@ command -v pdfdetach > /dev/null || { echo "pdfdetach is missing: sudo apt insta
 # The pages of a file by size, as awk prints them, the same in pdf_info.sh and pdf_info.ps1: one
 # line for each size (the label, its four units, the pages that have it and how many they are),
 # and one for each rotation. A page turned by 90 or 270 degrees counts with its sides swapped,
-# as it shows on the screen. Pages whose sides differ by less than a point are one size.
+# as it shows on the screen. A page whose sides are within a point of the first page of a size
+# is of that size.
 # shellcheck disable=SC2016  # the awk program is not for the shell
 sizes_awk='
 function normal(r) { return ((r % 360) + 360) % 360 }
@@ -78,9 +80,13 @@ END {
     if (!(p in w)) continue
     dw = w[p]; dh = h[p]
     if (r[p] == 90 || r[p] == 270) { dw = h[p]; dh = w[p] }
-    key = sprintf("%.0f x %.0f", dw, dh)
-    if (!(key in pagelist)) {
-      order[++groups] = key
+    key = ""
+    for (g = 1; g <= groups; g++) {
+      k = order[g]
+      if (dw - gw[k] <= 1 && gw[k] - dw <= 1 && dh - gh[k] <= 1 && gh[k] - dh <= 1) { key = k; break }
+    }
+    if (key == "") {
+      key = p; order[++groups] = key; gw[key] = dw; gh[key] = dh
       orientation = (dw + 0 < dh + 0) ? "portrait" : ((dw + 0 > dh + 0) ? "landscape" : "square")
       paperName = paper(dw, dh)
       label[key] = (paperName == "") ? orientation : paperName " " orientation
@@ -100,7 +106,9 @@ END {
 field() { printf '%s\n' "$info" | sed -n "s/^$1:[[:space:]]*//p" | head -n 1 | sed 's/[[:space:]]*$//'; }
 
 # a PDF date, as pdfinfo -isodates gives it, 2026-12-10T14:30:00+02, with a space for the T
-date_text() { printf '%s' "${1/T/ }"; }
+date_text() {
+  if [[ $1 =~ ^([0-9]{4}-[0-9]{2}-[0-9]{2})T(.*)$ ]]; then printf '%s %s' "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"; else printf '%s' "$1"; fi
+}
 
 # a number of bytes as KB, MB or GB
 human() {
@@ -151,7 +159,12 @@ read_file() {
     encrypted=yes
   fi
   attached=$(pdfdetach -enc UTF-8 -list "$file" 2> /dev/null | sed -n 's/^[0-9]*: //p' | paste -sd, - | sed 's/,/, /g')
-  n_attached=$(pdfdetach -list "$file" 2> /dev/null | sed -n 's/^\([0-9]*\) embedded files\{0,1\}.*/\1/p')
+  if ! listing=$(pdfdetach -list "$file" 2> /dev/null); then
+    # "none" would be a claim about a file that could not be asked
+    if [ "$tsv" -eq 1 ]; then echo "Error: pdfdetach cannot list the attached files of '$file'." >&2; else echo "Error: pdfdetach cannot list the attached files of '$file'."; fi
+    return 1
+  fi
+  n_attached=$(printf '%s\n' "$listing" | sed -n 's/^\([0-9]*\) embedded files\{0,1\}.*/\1/p')
   n_attached=${n_attached:-0}
   size_lines=$(pdfinfo -enc UTF-8 -f 1 -l "$pages" "$file" 2> /dev/null | LC_ALL=C awk -v pages="$pages" "$sizes_awk")
   return 0
@@ -222,14 +235,14 @@ row() {
 }
 
 # the files: a folder stands for the PDF files in it, by name
-files=(); failed=0
+files=(); failed=0; bad=(); read_ok=0
 for arg in "${args[@]}"; do
   if [ -d "$arg" ]; then
     found=()
-    while IFS= read -r f; do found+=("$f"); done < <(find "$arg" -maxdepth 1 -type f -iname '*.pdf' | LC_ALL=C sort)
+    while IFS= read -r f; do found+=("$f"); done < <(find "$arg" -maxdepth 1 \( -type f -o -type l \) -iname '*.pdf' | LC_ALL=C sort)
     if [ ${#found[@]} -eq 0 ]; then
       if [ "$tsv" -eq 1 ]; then echo "Error: no PDF files in '$arg'." >&2; else echo "Error: no PDF files in '$arg'."; fi
-      failed=1
+      failed=1; bad+=("$arg")
     fi
     files+=("${found[@]}")
   else
@@ -245,10 +258,11 @@ for file in "${files[@]}"; do
   if [ "$tsv" -eq 0 ] && [ "$several" -eq 1 ]; then echo; banner "${bold}$file${reset}"; fi
   if [ ! -f "$file" ]; then
     if [ "$tsv" -eq 1 ]; then echo "Error: File '$file' not found." >&2; else echo "Error: File '$file' not found."; fi
-    failed=1
+    failed=1; bad+=("$file")
     continue
   fi
-  read_file "$file" || { failed=1; continue; }
+  read_file "$file" || { failed=1; bad+=("$file"); continue; }
+  read_ok=$((read_ok + 1))
   if [ "$tsv" -eq 1 ]; then
     if [ "$first" -eq 1 ]; then
       printf 'file\tbytes\tpages\tpage_sizes\trotation\tpdf_version\ttitle\tauthor\tsubject\tkeywords\tcreator\tproducer\tcreated\tmodified\tencrypted\tforbidden\ttagged\tform_fields\tjavascript\tattached_files\n'
@@ -259,4 +273,15 @@ for file in "${files[@]}"; do
     card "$file"
   fi
 done
+
+if [ "$tsv" -eq 0 ] && [ "$several" -eq 1 ]; then
+  echo; banner Summary
+  echo "  $(count "$read_ok" file) read"
+  if [ ${#bad[@]} -eq 0 ]; then
+    echo "  All files could be read."
+  else
+    list=''; for f in "${bad[@]}"; do list+="${list:+, }$f"; done
+    echo "  ${red}Cannot be read:${reset} $list"
+  fi
+fi
 exit $failed

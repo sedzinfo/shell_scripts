@@ -4,9 +4,11 @@
 # left), reallocated, pending and uncorrectable sectors, media and interface errors, and the
 # result of the last self-test. Problems are yellow or red, with a line that says what they
 # mean. No serial numbers are shown. It only reports: the exit code is 1 when a drive fails,
-# shows warning signs or could not be read, so that the Task Scheduler notices.
+# so that the Task Scheduler notices. Warning signs, and drives that could not be read, leave
+# it 0 unless --strict is given.
 #   hw_disks.ps1                  every drive
 #   hw_disks.ps1 0 2              only these drives (the numbers Get-Disk shows)
+#   hw_disks.ps1 --strict         warning signs and unread drives are an error too
 # With smartctl (smartmontools: winget install smartmontools) and PowerShell run as
 # administrator, smartctl reads the drives, with all the counters. Otherwise Windows is asked
 # (Get-PhysicalDisk and Get-StorageReliabilityCounter): the health, temperature, hours, wear
@@ -29,8 +31,12 @@ param(
 # the functions that several scripts share
 try { . "$PSScriptRoot/../lib/helpers.ps1" } catch { Write-Host $_; exit 1 }
 
+$strict = $false
+$names = @()
 foreach ($arg in $Drives) {
-  if ($arg -like '-*') { Write-Host "Unknown option: $arg (help: hw_disks.ps1 -?)"; exit 1 }
+  if ($arg -eq '--strict') { $strict = $true }
+  elseif ($arg -like '-*') { Write-Host "Unknown option: $arg (help: hw_disks.ps1 -?)"; exit 1 }
+  else { $names += $arg }
 }
 
 if (-not (Get-Command Get-Disk -ErrorAction SilentlyContinue)) {
@@ -52,15 +58,15 @@ function Format-Bytes([double]$bytes) {
 
 # whole drives, not their partitions; no empty card readers or virtual disks (VHD files)
 $all = @(Get-Disk | Where-Object { $_.Size -gt 0 -and $_.BusType -ne 'File Backed Virtual' } | Sort-Object Number)
-if ($Drives.Count -eq 0) {
+if ($names.Count -eq 0) {
   $disks = $all
 } else {
   $disks = @()
-  foreach ($arg in $Drives) {
+  foreach ($arg in $names) {
     # 1, PhysicalDrive1 or \\.\PhysicalDrive1
-    $disk = if ($arg -match '(\d+)$') { $all | Where-Object { $_.Number -eq [int]$Matches[1] } }
+    $disk = if ($arg -match '^(?:\\\\\.\\)?(?:PhysicalDrive)?(\d+)$') { $all | Where-Object { $_.Number -eq [int]$Matches[1] } }
     if (-not $disk) { Write-Host "Not a drive: $arg (the numbers are the ones Get-Disk shows, such as 0 or 1)"; exit 1 }
-    $disks += $disk
+    if ($disks.Number -notcontains $disk.Number) { $disks += $disk }
   }
 }
 if ($disks.Count -eq 0) { Write-Host 'No drives found'; exit 1 }
@@ -80,6 +86,12 @@ function Find-Smartctl {
   return $found
 }
 $smartctl = Find-Smartctl
+# smartctl is installed only in an administrator window, where winget asks nothing more: a
+# scheduled task must not wait for a question
+if (-not $smartctl -and (Test-Administrator)) {
+  Install-Program 'smartmontools.smartmontools'
+  $smartctl = Find-Smartctl
+}
 $smartctl_ok = [bool]($smartctl -and (Test-Administrator))
 
 # a value as text: a dash when it is not there, true or false for a boolean
@@ -188,6 +200,9 @@ function Get-WindowsFields($disk) {
   $fields = New-Fields 'no'
   $physical = Get-PhysicalDisk -ErrorAction SilentlyContinue | Where-Object { $_.DeviceId -eq "$($disk.Number)" }
   if (-not $physical) { return $fields }
+  # Windows often gives no health (Unknown, many USB drives) and no counters without
+  # administrator: that is unread, not a drive without SMART
+  $unread = if (Test-Administrator) { 'no' } else { 'unread' }
   switch ([string]$physical.HealthStatus) {
     'Healthy'   { $fields.Supported = 'yes'; $fields.Passed = 'true' }
     'Warning'   { $fields.Supported = 'yes'; $fields.Passed = 'warning' }
@@ -197,7 +212,7 @@ function Get-WindowsFields($disk) {
   $counter = $physical | Get-StorageReliabilityCounter -ErrorAction SilentlyContinue
   if ($counter) {
     $fields.Supported = 'yes'
-    $fields.Temp = ConvertTo-Text $counter.Temperature
+    if ([double]$counter.Temperature -gt 0) { $fields.Temp = ConvertTo-Text $counter.Temperature }
     $fields.Hours = ConvertTo-Text $counter.PowerOnHours
     $fields.Used = ConvertTo-Text $counter.Wear
     if ($null -ne $counter.ReadErrorsUncorrected -or $null -ne $counter.WriteErrorsUncorrected) {
@@ -205,6 +220,7 @@ function Get-WindowsFields($disk) {
       $fields.ErrKind = 'media'
     }
   }
+  $fields.Supported = if ($fields.Supported -eq 'no') { $unread } else { $fields.Supported }
   return $fields
 }
 
@@ -237,9 +253,8 @@ function Test-Drive($f, [string]$kind) {
   $l = @{ smart = 0; temp = 0; used = 0; spare = 0; real = 0; pend = 0; unc = 0; err = 0; self = 0 }
   if ($f.Supported -eq 'no') { $l.smart = 3; return $l }
   if ($f.Supported -eq 'unread') {
-    $l.smart = 1
-    if ($smartctl_ok) { Add-Problem 1 'SMART could not be read: smartctl could not open the drive.' }
-    else { Add-Problem 1 'SMART cannot be read without administrator. Run PowerShell as administrator.' }
+    $l.smart = 1; $script:level = 1
+    if ($smartctl_ok) { Add-Problem 1 'SMART could not be read: smartctl gave no usable answer.' }
     return $l
   }
   if ((Test-Number $f.Crit) -and [int]$f.Crit -gt 0) {
@@ -336,7 +351,7 @@ function Write-Cells($cells) {
 }
 
 $rows_one = @(); $rows_two = @(); $unavailable = @()
-$healthy = 0; $warnings = 0; $failing = 0; $without = 0
+$healthy = 0; $warnings = 0; $failing = 0; $without = 0; $unread = 0
 foreach ($disk in $disks) {
   $script:name = "$($disk.Number)"
   $kind = Get-Kind $disk
@@ -367,6 +382,7 @@ foreach ($disk in $disks) {
   }
   if ($f.Supported -ne 'yes') { $f.Temp = '-'; $f.Hours = '-'; $f.SelfTest = '-' }
 
+  if ($f.Supported -eq 'unread') { $unread++ }
   if ($f.Supported -eq 'no') { $without++ }
   elseif ($script:level -eq 0) { $healthy++ }
   elseif ($script:level -eq 1) { $warnings++ }
@@ -433,4 +449,10 @@ if ($smartctl_ok) {
   Write-Host '  Read through Windows: no sector counts and no self-tests. Install smartmontools (winget install smartmontools) and run as administrator to read them with smartctl' -ForegroundColor DarkGray
 }
 
-if ($warnings + $failing -gt 0) { exit 1 }
+# one hint, when administrator would read what could not be read
+if ($unread -gt 0 -and -not (Test-Administrator)) {
+  Write-Host '  The drives that show unread: run PowerShell as administrator to read those too' -ForegroundColor DarkGray
+}
+
+# red problems are an error; yellow ones only with --strict
+if ($failing -gt 0 -or ($strict -and $warnings -gt 0)) { exit 1 }
