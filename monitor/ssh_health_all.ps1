@@ -32,7 +32,8 @@
 param(
   [Parameter(Position = 0, ValueFromRemainingArguments = $true)]
   [string[]]$Names,
-  [string]$List
+  [string]$List,
+  [switch]$Strict
 )
 
 # the functions that several scripts share
@@ -257,8 +258,10 @@ foreach ($machine in $machines) {
   $machine.Name = $machine.Resolved.HostName
   if ($machine.Resolved.Port -ne '22') { $machine.Name += ':' + $machine.Resolved.Port }
 }
+# (the short names are kept in Short, so that every machine of a pair gets its label)
+foreach ($machine in $machines) { $machine | Add-Member -NotePropertyName Short -NotePropertyValue $machine.Name }
 foreach ($machine in $machines) {
-  if (@($machines | Where-Object { $_.Name -ceq $machine.Name }).Count -gt 1) { $machine.Name = $machine.Resolved.Label }
+  if (@($machines | Where-Object { $_.Short -ceq $machine.Short }).Count -gt 1) { $machine.Name = $machine.Resolved.Label }
 }
 
 # the machines to check: those named, or all
@@ -286,7 +289,7 @@ New-Item -ItemType Directory -Path $tmp | Out-Null
 # to $tmp\N.out, what ssh said to N.out.err. No terminal, no password, no hanging on a machine
 # that waits: after 90 seconds a machine is stopped. Each run gets its Code (255 when ssh could
 # not log in, 124 when nothing came back in 90 seconds) and its files
-$runs = @(); $index = 0
+$runs = @(); $index = 0; $running = @(); $finished = $false
 foreach ($machine in $selected) {
   $runs += [pscustomobject]@{ Machine = $machine; Out = (Join-Path $tmp "$index.out"); Process = $null; Start = $null; Code = $null }
   $index++
@@ -294,7 +297,6 @@ foreach ($machine in $selected) {
 Write-Progress -Activity "Checking $(Format-Count $runs.Count 'machine')"
 try {
   $waiting = [System.Collections.Queue]::new($runs)
-  $running = @()
   while ($waiting.Count -gt 0 -or $running.Count -gt 0) {
     while ($waiting.Count -gt 0 -and $running.Count -lt 8) {
       $run = $waiting.Dequeue()
@@ -314,8 +316,14 @@ try {
     }
     Start-Sleep -Milliseconds 100
   }
+  $finished = $true
 } finally {
   Write-Progress -Activity 'Checking' -Completed
+  # stopped with Ctrl-C: no ssh is left running, and the folder of the answers goes
+  if (-not $finished) {
+    foreach ($run in $running) { try { $run.Process.Kill() } catch { } }
+    Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
+  }
 }
 
 # the colors of the levels: r red, y yellow, g grey (unknown or nothing), o green
@@ -409,7 +417,10 @@ function Test-Machine([int]$row, [string]$name, [string]$path) {
   } else { Set-Cell $row 5 '-' 'g'; Set-Cell $row 6 '' 'g' }
   # reboot
   $reboot = '?'; if ($v.ContainsKey('reboot') -and $v.reboot -ne '') { $reboot = $v.reboot }
-  if ($reboot -eq '1') {
+  if ($reboot -eq '1' -and $v.reboot_why -eq 'kernel') {
+    Set-Cell $row 7 'yes' 'y'
+    Add-Problem 'y' 'reboot required: the modules of the running kernel are gone (a kernel upgrade)'
+  } elseif ($reboot -eq '1') {
     $days = 0; if (Test-Number $v.reboot_days) { $days = [long]$v.reboot_days }
     $level = 'y'; if ($days -ge 7) { $level = 'r' }
     Set-Cell $row 7 "yes, ${days}d" $level
@@ -485,7 +496,7 @@ function Get-ReachFailure($run) {
   return $text
 }
 
-$okNames = @(); $problemNames = @(); $lostNames = @()
+$okNames = @(); $problemNames = @(); $warningNames = @(); $lostNames = @()
 $problemsOf = @{}; $stateOf = @{}
 for ($row = 0; $row -lt $runs.Count; $row++) {
   $run = $runs[$row]; $name = $run.Machine.Name
@@ -497,7 +508,8 @@ for ($row = 0; $row -lt $runs.Count; $row++) {
       Set-Cell $row 1 'ok' 'o'; $okNames += $name; $stateOf[$row] = 'ok'
     } else {
       $level = 'y'; if ($script:plevels -contains 'r') { $level = 'r' }
-      Set-Cell $row 1 (Format-Count $script:ptexts.Count 'problem') $level; $problemNames += $name; $stateOf[$row] = 'problems'
+      Set-Cell $row 1 (Format-Count $script:ptexts.Count 'problem') $level; $stateOf[$row] = 'problems'
+      if ($level -eq 'r') { $problemNames += $name } else { $warningNames += $name }
     }
   } else {
     $reason = Get-ReachFailure $run
@@ -555,8 +567,10 @@ Write-Host ''
 Write-Banner 'Summary' Cyan
 Write-Host "Checked $(Format-Count $runs.Count 'machine')"
 if ($okNames.Count -gt 0) { Write-Host "Healthy: $($okNames -join ' ')" -ForegroundColor Green }
+if ($warningNames.Count -gt 0) { Write-Host "Warnings on: $($warningNames -join ' ')" -ForegroundColor Yellow }
 if ($problemNames.Count -gt 0) { Write-Host "Problems on: $($problemNames -join ' ')" -ForegroundColor Red }
 if ($lostNames.Count -gt 0) { Write-Host "Could not check: $($lostNames -join ' ')" -ForegroundColor Red }
 Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
-if ($problemNames.Count -gt 0 -or $lostNames.Count -gt 0) { exit 1 }
+# red findings and machines that could not be checked make the exit code 1; yellow ones only with -Strict
+if ($problemNames.Count -gt 0 -or $lostNames.Count -gt 0 -or ($Strict -and $warningNames.Count -gt 0)) { exit 1 }
 exit 0

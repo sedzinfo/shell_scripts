@@ -186,7 +186,7 @@ compress_one() (  # file, output
   work=$(mktemp -d "$tmp_root/file.XXXXXX") || exit 1
   # the file is copied under a name of ASCII letters, so that no program sees a name with
   # Greek or other letters or a space (the file can be on another drive)
-  cp -- "$file" "$work/in.pdf" || { echo "${red}Error: cannot copy '$file'.${reset}"; exit 1; }
+  cp -- "$file" "$work/in.pdf" 2> /dev/null || { echo "${red}Error: cannot copy '$file'.${reset}"; exit 1; }
   cd "$work" || exit 1
   export LC_ALL=C
   pages=$(page_count in.pdf)

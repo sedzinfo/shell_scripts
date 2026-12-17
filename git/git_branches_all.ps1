@@ -97,9 +97,9 @@ try {
       Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName '.git') })
   }
   $found = @($found | Where-Object { $only.Count -eq 0 -or $only -ccontains $_.Name })
-  $names = @($found | ForEach-Object { $_.Name })
+  $sortKeys = @($found | ForEach-Object { $_.Name })
   $candidates = @($found)
-  if ($candidates.Count -gt 1) { [Array]::Sort($names, $candidates, $ordinal) }
+  if ($candidates.Count -gt 1) { [Array]::Sort($sortKeys, $candidates, $ordinal) }
   if ($candidates.Count -eq 0) {
     if ($only.Count -gt 0) { Write-Host "No git repositories named $($only -join ' ') in $Root" } else { Write-Host "No git repositories in $Root" }
     exit 1
@@ -115,8 +115,8 @@ try {
       $repositories += $candidate
     }
   }
-  $names = @($repositories | ForEach-Object { $_.Name })
-  if ($repositories.Count -gt 1) { [Array]::Sort($names, $repositories, $ordinal) }
+  $sortKeys = @($repositories | ForEach-Object { $_.Name })
+  if ($repositories.Count -gt 1) { [Array]::Sort($sortKeys, $repositories, $ordinal) }
   $withOrigin = @($repositories | Where-Object {
     git -C $_.FullName remote get-url origin *> $null
     $LASTEXITCODE -eq 0

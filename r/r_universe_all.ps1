@@ -3,7 +3,8 @@
 # each R package in Documents\GitHub (or the folder given) it asks the universe of the owner of
 # its repository (https://<owner>.r-universe.dev, the owner of the remote origin) and shows:
 #   commit    current: R-universe built the commit at the top of the default branch of origin
-#             behind: it built an older one (it may not have caught up yet, or the build failed)
+#             behind: it built an older one: yellow while the commit at the top of origin is less
+#             than 24 hours old (or its time is not known), red after that
 #   build     success, failure, or none: the registry lists the package but it was not built
 #   versions  in DESCRIPTION here, and on R-universe
 #   checks    the worst result of the jobs: source, linux, windows, macos and wasm (OK, NOTE,
@@ -13,19 +14,23 @@
 # its log ends after * DONE): such a failure is reported at
 # https://github.com/r-universe-org/help/issues. The registry (packages.json in the repository
 # <owner>.r-universe.dev) is read too, to tell a package that was not built from one that is
-# not in the universe. A package whose .gitattributes has filter=lfs is flagged: R-universe
-# gets the pointer files, not the data.
+# not in the universe. A package with files in Git LFS is flagged: R-universe gets the pointer
+# files, not the data.
 #   r_universe_all.ps1 [folder] [package ...]   every package, or only the ones named
 #   r_universe_all.ps1 -Universe sedzinfo       ask this universe, not that of each owner
+#   r_universe_all.ps1 -Strict                  a warning (yellow) is a problem too
 # A package is a folder with a DESCRIPTION: a repository, or a folder in one (rwf\rwf). The
 # folder is given as a path (~\GitHub, ., ..\work, C:\work): a plain word is a package. Nothing
-# is changed, and no token is needed. The exit code is 1 when a package failed, was not built
-# from its latest commit or at all, or could not be read.
+# is changed, and no token is needed. The exit code is 1 when a package failed, was not built at
+# all or from a commit older than a day, or could not be read, and when none of the packages is
+# on R-universe; with -Strict also for a warning. With -Universe, only the packages in the
+# folder are asked about, not the rest of the registry.
 
 param(
   [Parameter(Position = 0, ValueFromRemainingArguments = $true)]
   [string[]]$Names,
-  [string]$Universe
+  [string]$Universe,
+  [switch]$Strict
 )
 
 # the functions that several scripts share
@@ -45,8 +50,14 @@ if ($PSBoundParameters.ContainsKey('Universe')) {
 $Root = $null; $only = @()
 foreach ($arg in $Names) {
   if ($arg -like '-*') { Write-Host "Unknown option: $arg (help: r_universe_all.ps1 -?)"; exit 1 }
+  if ($arg -eq '') { Write-Host 'Empty argument'; exit 1 }
   $path = $arg.Trim().Trim('"') -replace '^~', $HOME
-  if (-not $Root -and ($arg -match '[\\/]|^[A-Za-z]:' -or $arg -in '~', '.', '..')) { $Root = $path } else { $only += $arg }
+  if ($arg -match '[\\/]|^[A-Za-z]:' -or $arg -in '~', '.', '..') {
+    if ($Root) { Write-Host "Only one folder can be given: $arg"; exit 1 }
+    $Root = $path
+  } else {
+    $only += $arg
+  }
 }
 # the folder given, or Documents\GitHub (where GitHub Desktop puts the repositories), or ~\GitHub
 if (-not $Root) {
@@ -82,10 +93,11 @@ foreach ($description in $descriptions) {
   if ($only.Count -gt 0 -and -not ($only | Where-Object { $_ -ceq $name -or $_ -ceq $folder })) { continue }
   $short = if ($dir -eq $Root) { $folder } else { Get-Relative $dir }
   $label = if ($folder -ceq $name) { $short } else { "$short ($name)" }
+  if ($label.Length -gt 30) { $label = $label.Substring(0, 27) + '...' }
   $packages += [pscustomobject]@{
     Dir = $dir; Name = $name; Short = $short; Label = $label
     Version = Get-Field $description.FullName 'Version'
-    Top = ''; Slug = ''; Universe = ''
+    Slug = ''; Universe = ''
   }
 }
 if ($packages.Count -eq 0) {
@@ -119,9 +131,10 @@ function Get-Web([string]$uri) {
 
 # a JSON array from the text of an answer, or $null when it is none
 function Read-Array([string]$text) {
+  if ($text -notmatch '^\s*\[') { return $null }
   try { $value = ConvertFrom-Json -InputObject $text -ErrorAction Stop } catch { return $null }
-  if ($value -isnot [array]) { return $null }
-  return , $value
+  # PowerShell 7 gives one object for an array of one, and nothing for an empty array
+  return , @($value | Where-Object { $null -ne $_ })
 }
 
 # the commit at the top of the default branch of origin of a package: git ls-remote asks the
@@ -150,6 +163,41 @@ function Get-TopCommit($package) {
   return $tops[$package.Slug]
 }
 
+# when the top commit of a package was made, in seconds since 1970: from the clone when it has
+# the commit, else from the API. 0 when it cannot be read. Asked once per repository
+$topTimes = @{}
+function Get-CommitTime($package, [string]$sha) {
+  if (-not $topTimes.ContainsKey($package.Slug)) {
+    $when = 0
+    $text = git -C $package.Dir log -1 --format=%ct $sha 2> $null | Select-Object -First 1
+    if ("$text" -match '^[0-9]+$') {
+      $when = [long]$text
+    } else {
+      if (-not $script:token) { $script:token = Get-GitHubToken }
+      $answer = Get-GitHub "repos/$($package.Slug)/commits/$sha"
+      if ($script:status -eq 200 -and $answer.commit.committer.date) {
+        $date = $answer.commit.committer.date
+        try {
+          # PowerShell 7 reads the date as a date, Windows PowerShell 5.1 as text
+          if ($date -isnot [datetime]) { $date = [datetime]::Parse([string]$date, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AdjustToUniversal) }
+          $when = [long]($date.ToUniversalTime() - [datetime]::new(1970, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)).TotalSeconds
+        } catch { $when = 0 }
+      }
+    }
+    $topTimes[$package.Slug] = $when
+  }
+  return $topTimes[$package.Slug]
+}
+
+# whether a package has files in Git LFS: the files of its folder whose filter attribute, from
+# the .gitattributes of the repository, is lfs
+function Test-Lfs($package) {
+  $files = @(git -C $package.Dir ls-files 2> $null)
+  if ($files.Count -eq 0) { return $false }
+  $found = @($files | git -C $package.Dir check-attr --stdin filter 2> $null | Where-Object { $_ -match ': filter: lfs$' })
+  return ($found.Count -gt 0)
+}
+
 # how bad a check result is: -1 none, 0 OK, 1 NOTE, 2 WARNING, 3 ERROR (and anything else)
 function Get-Severity([string]$check) {
   switch ($check) {
@@ -164,7 +212,7 @@ function Get-Severity([string]$check) {
 function Get-SeverityColor([int]$level) {
   switch ($level) {
     0 { return 'Green' }
-    2 { return 'Yellow' }
+    { $_ -in 1, 2 } { return 'Yellow' }
     3 { return 'Red' }
     default { return 'DarkGray' }
   }
@@ -195,9 +243,7 @@ function Format-When($value) {
 # the packages: the repository on GitHub, from the remote origin, and so the universe
 $noGitHub = @()
 foreach ($package in $packages) {
-  $top = git -C $package.Dir rev-parse --show-toplevel 2> $null
   $url = git -C $package.Dir remote get-url origin 2> $null
-  $package.Top = if ($top) { "$top" -replace '/', [IO.Path]::DirectorySeparatorChar } else { '' }
   if ($url -and ("$url".TrimEnd('/') -match 'github\.com[:/]+([^/]+)/([^/]+?)(\.git)?$')) {
     $package.Slug = "$($Matches[1])/$($Matches[2])"
     $package.Universe = if ($fixed) { $fixed } else { $Matches[1].ToLower() }
@@ -238,7 +284,7 @@ foreach ($universe in @($packages | Where-Object { $_.Universe } | ForEach-Objec
   $web = Get-Web "https://raw.githubusercontent.com/$universe/$hostName/HEAD/packages.json"
   if ($web.Code -eq '200') { $registry = Read-Array $web.Body }
   if ($null -eq $registry -and (Test-Path -LiteralPath (Join-Path $Root "$hostName\packages.json"))) {
-    $registry = Read-Array (Get-Content -LiteralPath (Join-Path $Root "$hostName\packages.json") -Raw)
+    $registry = Read-Array (Get-Content -LiteralPath (Join-Path $Root "$hostName\packages.json") -Raw -Encoding UTF8)
   }
   if ($null -eq $registry) { Write-Host "The registry of $universe could not be read" -ForegroundColor DarkGray }
   $registered = @(); if ($null -ne $registry) { $registered = @($registry | ForEach-Object { $_.package }) }
@@ -249,7 +295,7 @@ foreach ($universe in @($packages | Where-Object { $_.Universe } | ForEach-Objec
     $row = @{
       Label = $package.Label; Rank = 3; Commit = '-'; CommitColor = 'DarkGray'; Build = '-'; BuildColor = 'DarkGray'
       When = '-'; Lv = [string]$package.Version; Uv = '-'; Cells = @('-', '-', '-', '-', '-')
-      CellColors = @('DarkGray', 'DarkGray', 'DarkGray', 'DarkGray', 'DarkGray'); Other = ''; Details = @()
+      CellColors = @('DarkGray', 'DarkGray', 'DarkGray', 'DarkGray', 'DarkGray'); Other = @(); Details = @()
     }
     if ($row.Lv.Length -gt $vw) { $vw = $row.Lv.Length }
     $item = $builtByName[$package.Name]
@@ -268,7 +314,7 @@ foreach ($universe in @($packages | Where-Object { $_.Universe } | ForEach-Objec
       continue
     }
     $version = [string]$item.Version
-    $status = [string]$item._status
+    $buildStatus = [string]$item._status
     $sha = if ($item._commit) { [string]$item._commit.id } else { '' }
     $subject = if ($item._commit -and $item._commit.message) { ([string]$item._commit.message -split "`n")[0] } else { '' }
     $buildurl = [string]$item._buildurl
@@ -285,21 +331,35 @@ foreach ($universe in @($packages | Where-Object { $_.Universe } | ForEach-Objec
     } elseif ($topSha -eq $sha) {
       $row.Commit = 'current'; $row.CommitColor = 'Green'
     } else {
-      $row.Commit = 'behind'; $row.CommitColor = 'Red'; $row.Rank = 1; $reasons += 'behind'
+      # after a push R-universe needs time (often an hour): a day is allowed
+      $row.Commit = 'behind'
       $shown = if ($sha) { $sha.Substring(0, [Math]::Min(7, $sha.Length)) } else { '' }
       if ($subject) { $shown += " ($subject)" }
-      $row.Details += "R-universe built $shown; the top of origin is $($topSha.Substring(0, 7)): it may not have caught up yet, or the build of it failed"
+      $builtText = "R-universe built $shown; the top of origin is $($topSha.Substring(0, 7))"
+      $topTime = Get-CommitTime $package $topSha
+      $age = ([datetime]::UtcNow - [datetime]::new(1970, 1, 1, 0, 0, 0, [DateTimeKind]::Utc)).TotalSeconds - $topTime
+      if ($topTime -gt 0 -and $age -ge 86400) {
+        $row.CommitColor = 'Red'; $row.Rank = 1; $reasons += 'behind'
+        $row.Details += "$builtText, pushed more than 24 hours ago: the build of it may have failed"
+      } else {
+        $row.CommitColor = 'Yellow'; if ($row.Rank -eq 3) { $row.Rank = 2 }; $notes += 'behind'
+        if ($topTime -gt 0) {
+          $row.Details += "$builtText, pushed less than 24 hours ago: R-universe may not have caught up yet"
+        } else {
+          $row.Details += "$builtText, pushed at a time that could not be read: R-universe may not have caught up yet, or the build of it failed"
+        }
+      }
     }
 
     # the build, and its jobs by group
-    if ($status -eq 'success') {
+    if ($buildStatus -eq 'success') {
       $row.Build = 'success'; $row.BuildColor = 'Green'
     } else {
-      $row.Build = if ($status) { $status } else { '-' }; $row.BuildColor = 'Red'; $row.Rank = 1; $reasons += $row.Build
+      $row.Build = if ($buildStatus) { $buildStatus } else { '-' }; $row.BuildColor = 'Red'; $row.Rank = 1; $reasons += $row.Build
     }
     $worst = @{}; $worstText = @{}
     foreach ($group in $groupNames) { $worst[$group] = -1; $worstText[$group] = '-' }
-    $other = @(); $anyError = $false; $errors = @(); $warnings = @()
+    $other = @(); $otherWarn = @(); $anyError = $false; $errors = @(); $warnings = @()
     foreach ($job in @($item._jobs)) {
       if (-not $job) { continue }
       $config = [string]$job.config
@@ -315,7 +375,7 @@ foreach ($universe in @($packages | Where-Object { $_.Universe } | ForEach-Objec
       }
       $level = Get-Severity $check
       if ($group -eq 'other') {
-        if ($check -ne 'OK') { $other += "$config $check" }
+        if ($check -ne 'OK') { $other += @{ Text = "$config $check"; Color = (Get-SeverityColor $level) } }
       } elseif ($level -gt $worst[$group]) {
         $worst[$group] = $level; $worstText[$group] = $check
       }
@@ -323,9 +383,14 @@ foreach ($universe in @($packages | Where-Object { $_.Universe } | ForEach-Objec
         $anyError = $true; $errors += "$config ${check}: $buildurl/job/$($job.job)"
       } elseif ($level -eq 2) {
         $warnings += "$config ${check}: $buildurl/job/$($job.job)"
+        if ($group -eq 'other') { $otherWarn += "$config WARNING" }
       }
     }
-    $row.Other = $other -join ', '
+    if ($otherWarn.Count -gt 0) {
+      if ($row.Rank -eq 3) { $row.Rank = 2 }
+      $notes += $otherWarn
+    }
+    $row.Other = $other
     for ($g = 0; $g -lt 5; $g++) {
       $group = $groupNames[$g]
       $row.Cells[$g] = $worstText[$group]
@@ -336,12 +401,12 @@ foreach ($universe in @($packages | Where-Object { $_.Universe } | ForEach-Objec
         $notes += "$group WARNING"
       }
     }
-    if ($row.Other -match 'ERROR|FAIL') { $anyError = $true; $reasons += 'other job' }
+    if (($row.Other | ForEach-Object { $_.Text }) -match 'ERROR|FAIL') { $anyError = $true; $reasons += 'other job' }
     if ($anyError) { $row.Rank = 1 }
 
     # the links to the logs of what failed, and the guess for a build that failed without a job
     $row.Details += $errors
-    if ($status -ne 'success') {
+    if ($buildStatus -ne 'success') {
       $row.Details += "Build: $buildurl"
       if ($failure) { $row.Details += "Reason: $failure" }
       if (-not $anyError) {
@@ -357,9 +422,7 @@ foreach ($universe in @($packages | Where-Object { $_.Universe } | ForEach-Objec
       $notes += 'version'
     }
     # Git LFS: R-universe gets the pointer files, not the data
-    $lfs = @($package.Top, $package.Dir | Where-Object { $_ } | ForEach-Object { Join-Path $_ '.gitattributes' } |
-      Where-Object { (Test-Path -LiteralPath $_ -PathType Leaf) -and (Select-String -LiteralPath $_ -Pattern 'filter=lfs' -SimpleMatch -Quiet) })
-    if ($lfs.Count -gt 0) {
+    if (Test-Lfs $package) {
       if ($row.Rank -eq 3) { $row.Rank = 2 }
       $row.Details += 'Uses Git LFS: R-universe gets the pointer files, not the data'
       $notes += 'LFS'
@@ -385,7 +448,11 @@ foreach ($universe in @($packages | Where-Object { $_.Universe } | ForEach-Objec
         Write-Cell $row.Uv.PadRight($uw) $(if ($row.Uv -ne '-' -and $row.Lv -cne $row.Uv) { 'Yellow' } else { '' }); Write-Host '  ' -NoNewline
         for ($g = 0; $g -lt 5; $g++) { Write-Cell ($row.Cells[$g].PadRight(7) + ' ') $row.CellColors[$g] }
         Write-Host ' ' -NoNewline
-        Write-Host $row.Other -ForegroundColor Red
+        for ($o = 0; $o -lt $row.Other.Count; $o++) {
+          if ($o -gt 0) { Write-Host ', ' -NoNewline }
+          Write-Cell $row.Other[$o].Text $row.Other[$o].Color
+        }
+        Write-Host ''
         foreach ($line in $row.Details) { if ($line) { Write-Host "    $line" } }
       }
     }
@@ -393,7 +460,9 @@ foreach ($universe in @($packages | Where-Object { $_.Universe } | ForEach-Objec
 
   # the packages of the registry that are not here, and were not built
   $notLocal = @()
-  foreach ($name in $registered) {
+  # (with -Universe only the packages of the folder count: the registry of another universe is
+  # not the folder's business)
+  foreach ($name in $(if ($fixed) { @() } else { $registered })) {
     if (-not $name) { continue }
     if ($only.Count -gt 0 -and -not ($only | Where-Object { $_ -ceq $name })) { continue }
     if ($packages | Where-Object { $_.Name -ceq $name }) { continue }
@@ -428,6 +497,7 @@ if ($seen -eq 0) {
   exit 1
 }
 if ($looks.Count -gt 0) {
+  if ($Strict) { exit 1 }
   Write-Host 'No problems' -ForegroundColor Green
 } else {
   Write-Host 'Every package is built on R-universe from its latest commit, and its checks passed' -ForegroundColor Green
