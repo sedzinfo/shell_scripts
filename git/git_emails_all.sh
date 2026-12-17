@@ -212,7 +212,8 @@ not_searched() {
   local parts=()
   [ "$1" -gt 0 ] && parts+=("$(count "$1" "binary file")")
   [ "$2" -gt 0 ] && parts+=("$(count "$2" "Git LFS pointer file")")
-  local IFS=','; echo "${parts[*]/#/}" | sed 's/,/, /g'
+  local IFS=','; local joined="${parts[*]}"
+  echo "${joined//,/, }"
 }
 
 # an address padded to a width, for a table: the text first, then the color

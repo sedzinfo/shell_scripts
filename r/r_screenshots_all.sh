@@ -122,6 +122,13 @@ hide_js <- sprintf(
       style.textContent = %s;
       document.head.appendChild(style);
     }
+    // a menu of the navigation bar that stays open after its item was clicked
+    document.querySelectorAll('.dropdown-menu.show, .dropdown-toggle.show, .dropdown.show').forEach(function(e) {
+      e.classList.remove('show');
+    });
+    document.querySelectorAll('.dropdown-toggle[aria-expanded]').forEach(function(e) {
+      e.setAttribute('aria-expanded', 'false');
+    });
     if (document.activeElement) document.activeElement.blur();
     window.scrollTo(0, 0);
   })()", jsonlite::toJSON(hide_css, auto_unbox = TRUE)
