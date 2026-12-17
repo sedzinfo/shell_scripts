@@ -7,6 +7,12 @@
 in PowerShell 7 on Linux, with stand-ins for the Windows parts. Their sections below say what
 was not tried.
 
+For whoever picks this up: the rules for these scripts are in `AGENTS.md`
+of the sedzinfo repository (github.com/sedzinfo/sedzinfo, section shell_scripts), as this
+repository has no `AGENTS.md` of its own. The checks that CI runs, and how to run them by hand,
+are in the README section Checks. Set `SHELL_SCRIPTS_NO_PAUSE=1` (in PowerShell
+`$env:SHELL_SCRIPTS_NO_PAUSE = '1'`) so that a script run by an agent does not wait for Enter.
+
 - Run each `.ps1` in Windows PowerShell 5.1 and in PowerShell 7 on real files and machines:
   - `pdf\pdf_info.ps1 *.pdf` and `pdf\pdf_fonts.ps1 --strict *.pdf` on a folder of real PDFs,
     Greek file names too
