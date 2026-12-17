@@ -22,10 +22,10 @@
 # The labels are five words, in this order: Before, After, Changed, Page, no page; the first
 # ones can be given alone. -ChangedOnly leaves the pages that are the same out of the output
 # (and makes no output for a file without changes).
-# The pages are lined up first by text and look, then by text alone, and what is left between
-# two such pages in the same place on both sides is taken as the same page, changed. The exit
-# code is 1 if a file could not be read or an output could not be made; changes are not an
-# error.
+# Pages are lined up by content: first those with the same text and look, then, between
+# those, those with the same text (a changed look); the pages still left in the same place on
+# both sides are taken as one page that changed. The exit code is 1 if a file could not be
+# read or an output could not be made; changes are not an error.
 
 param(
   [Parameter(Position = 0, ValueFromRemainingArguments = $true)]
