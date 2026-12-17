@@ -17,7 +17,9 @@
 #   pdf_grep.sh -w art reports/               whole words only: art, not part or smart
 #   pdf_grep.sh --exact Έκθεση reports/       the same case and accents only
 # The pattern is plain text, so a | cannot be searched for. With -e PATTERN, every other
-# argument is a file or a folder (a pattern that starts with a dash needs it). The files are
+# argument is a file or a folder (a pattern that starts with a dash needs it); a file that
+# starts with a dash is given after -- or as ./name. A link to a PDF is searched like the
+# PDF, a link to a folder is not followed. The files are
 # searched in the order given, those of a folder sorted by name. A file that is not a PDF is an
 # error, as is one that is missing or has a password. The exit code is 0 when something was
 # found, 1 when nothing was found and 2 when a file could not be read or another error
@@ -55,6 +57,7 @@ if [ -z "$pattern" ] || [ ${#args[@]} -eq 0 ]; then
   exit 2
 fi
 # the patterns: the parts of the text between |
+[[ $pattern == *'|' ]] && { echo "Error: a pattern is empty."; exit 2; }
 IFS='|' read -r -a patterns <<< "$pattern"
 for part in "${patterns[@]}"; do
   [ -n "${part//[[:space:]]/}" ] || { echo "Error: a pattern is empty."; exit 2; }
@@ -122,8 +125,8 @@ sub fold {
   return ($folded, \@where, \@gone);
 }
 
-my @patterns = grep { $_ ne '' } map { my ($f) = fold(squeeze($_)); $f } @raw;
-if (!@patterns) { print STDERR "empty pattern\n"; exit 2 }
+my @patterns = map { my ($f) = fold(squeeze($_)); $f } @raw;
+if (grep { $_ eq '' } @patterns) { print STDERR "empty pattern\n"; exit 2 }
 
 sub letter { return $_[0] ne '' && $_[0] =~ /^[\p{L}\p{N}\p{M}]/ }
 
@@ -176,6 +179,10 @@ for my $n (1 .. @pages) {
 print "$total\n";
 print "$_\n" for @out;
 EOF
+
+# a pattern that folds to nothing (only accents) is empty too: say so once, before any file
+perl "$code" "$exact" 0 '' '' '' /dev/null "${patterns[@]}" > /dev/null 2>&1 || {
+  echo "Error: a pattern is empty."; exit 2; }
 
 # the numbers of the colors: only on a terminal (helpers.sh leaves them empty otherwise)
 mark="$bold$red"
@@ -233,7 +240,7 @@ search_folder() {
   while IFS= read -r -d '' file; do
     found=1
     search_file "$file"
-  done < <(find "$dir" -type f -iname '*.pdf' -print0 | LC_ALL=C sort -z)
+  done < <(find "$dir" \( -type f -o -type l \) -iname '*.pdf' -print0 | LC_ALL=C sort -z)
   if [ $found -eq 0 ]; then cannot "$dir" "Error: '$dir' has no PDF files." "no PDF files"; fi
 }
 

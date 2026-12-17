@@ -30,7 +30,7 @@
 # Without that file every address found is listed, and nothing is a problem.
 #   git_emails_all.sh [folder] [repository ...]   every repository, or only the ones named
 # The exit code is 1 if one of the addresses that must not appear is in a tracked file, or a
-# file could not be read.
+# file could not be read (or not searched, as mutool or unzip is missing).
 
 # the functions that several scripts share
 # shellcheck source-path=SCRIPTDIR
@@ -66,6 +66,7 @@ if [ -f "$emails_file" ]; then
   have_config=1; number=0
   while IFS= read -r line || [ -n "$line" ]; do
     number=$((number + 1))
+    [ $number -eq 1 ] && line=${line#$'\xef\xbb\xbf'}   # the BOM that Notepad adds
     line=${line%$'\r'}; line=${line%%#*}
     read -r word rest <<< "$line"
     [ -z "$word" ] && continue
@@ -77,7 +78,8 @@ if [ -f "$emails_file" ]; then
              skip_repo[$rest]=1 ;;
       owner) [ -n "$rest" ] || { echo "$emails_file, line $number: owner needs a name"; exit 1; }
              owner=$rest ;;
-      *@*)   printf '%s\n' "${word,,}" >> "$tmp/bad" ;;
+      *@*)   [ -z "$rest" ] || { echo "$emails_file, line $number: one address on a line, not: $line"; exit 1; }
+             printf '%s\n' "${word,,}" >> "$tmp/bad" ;;
       *)     echo "$emails_file, line $number: not an address, ok, skip or owner: $word"; exit 1 ;;
     esac
   done < "$emails_file"
@@ -96,7 +98,8 @@ for dir in "$root"/*; do
   if ! url=$(git -C "$dir" remote get-url origin 2> /dev/null); then
     skipped+=("$repo|no origin"); continue
   fi
-  account=$(sed -nE 's#^.*github\.com[:/]+([^/]+)/.*$#\1#p' <<< "$url")
+  # the account after the host (a login, a port or a www. may come first), never a credential
+  account=$(sed -nE 's#^([a-z][a-z0-9+.-]*://)?([^/@]*@)?(www\.)?github\.com(:[0-9]+)?[:/]+([^/@:]+)/.*$#\5#Ip' <<< "$url")
   if [ -z "$account" ]; then
     skipped+=("$repo|origin is not on GitHub")
   elif [ "${account,,}" != "${owner,,}" ]; then
@@ -172,6 +175,10 @@ for (var p = 0; p < doc.countPages(); p++) {
 }
 JS
 
+# the files that have their own reader below, so that git grep leaves them out (otherwise an
+# uncompressed PDF is found twice, and a pointer with such a name is counted twice)
+special=(); for e in pdf docx xlsx pptx odt ods odp; do special+=(":(exclude,icase)*.$e"); done
+
 # whether a file is a Git LFS pointer, the few lines that stand for a file kept in LFS
 is_pointer() { [ "$(head -c 23 "$1" 2> /dev/null | tr -d '\0')" = 'version https://git-lfs' ]; }
 
@@ -227,16 +234,16 @@ widest() {
 }
 
 problem_repos=(); problem_count=0; read_failed=0
-total_binary=0; total_pointers=0
+total_binary=0; total_pointers=0; tool_missing=0
 for dir in "${repos[@]}"; do
   repo=$(basename "$dir")
   : > "$records"; unreadable=(); binary=0; pointers=0
 
   # the text files: git grep reads the files of the working tree that git tracks, and not the
   # binary ones. With -z a line is the file, the line number and the match, each ended by NUL
-  LC_ALL=C git -C "$dir" grep -I -n -o -z -E "$email" 2> /dev/null | tr '\0' '\t' |
+  LC_ALL=C git -C "$dir" grep -I -n -o -z -E "$email" -- . "${special[@]}" 2> /dev/null | tr '\0' '\t' |
     awk -F'\t' '{ print $1 ":" $2 "\t" $3 }' >> "$records"
-  pointers=$(git -C "$dir" grep -I -l -e '^version https://git-lfs.github.com/spec/v1$' 2> /dev/null | wc -l)
+  pointers=$(git -C "$dir" grep -I -l -e '^version https://git-lfs.github.com/spec/v1$' -- . "${special[@]}" 2> /dev/null | wc -l)
   declare -A is_text=()
   while IFS= read -r -d '' file; do is_text[$file]=1; done < <(git -C "$dir" grep -I -l -z -e '' 2> /dev/null)
 
@@ -250,9 +257,9 @@ for dir in "${repos[@]}"; do
       pdf|docx|xlsx|pptx|odt|ods|odp)
         if is_pointer "$path"; then pointers=$((pointers + 1)); continue; fi
         if [ "${ext,,}" = pdf ]; then
-          if [ $have_mutool -eq 1 ]; then read_pdf "$path" "$file"; else binary=$((binary + 1)); fi
+          if [ $have_mutool -eq 1 ]; then read_pdf "$path" "$file"; else tool_missing=$((tool_missing + 1)); fi
         else
-          if [ $have_unzip -eq 1 ]; then read_office "$path" "$file"; else binary=$((binary + 1)); fi
+          if [ $have_unzip -eq 1 ]; then read_office "$path" "$file"; else tool_missing=$((tool_missing + 1)); fi
         fi ;;
       *)
         [ -n "${is_text[$file]:-}" ] || { [ -s "$path" ] && binary=$((binary + 1)); } ;;
@@ -368,15 +375,23 @@ if [ $total_binary -gt 0 ] || [ $total_pointers -gt 0 ]; then
 fi
 [ $have_mutool -eq 0 ] && [ $need_pdf -eq 1 ] && echo "${yellow}mutool is missing: PDF files were not searched${reset}"
 [ $have_unzip -eq 0 ] && [ $need_office -eq 1 ] && echo "${yellow}unzip is missing: Office files were not searched${reset}"
+[ $tool_missing -gt 0 ] && echo "${yellow}Incomplete: $(count "$tool_missing" "PDF or Office file") not searched${reset}"
 if [ $have_config -eq 0 ]; then
   echo "No list of your addresses, so every address found is shown, and none is a problem."
   echo "To have your own reported, make ${emails_file/#$HOME/\~}, outside any repository:"
   echo "  ok anna@example.com       the one address that may appear in a repository"
   echo "  anna@example.org          another address of yours: it must not appear"
 elif [ $problem_count -gt 0 ]; then
-  echo "${red}Addresses that must not appear: $(count "$problem_count" place) in ${problem_repos[*]}${reset}"
+  names=$(printf '%s, ' "${problem_repos[@]}"); names=${names%, }
+  echo "${red}Addresses that must not appear: $(count "$problem_count" place) in $names${reset}"
+elif [ ${#repos[@]} -eq 0 ]; then
+  echo "No repository was looked at, so nothing was checked"
+elif [ ! -s "$tmp/bad" ]; then
+  echo "emails.txt lists no address that must not appear, so nothing was checked"
+elif [ $tool_missing -gt 0 ]; then
+  echo "${yellow}Not complete: no address that must not appear was found, but some files were not searched${reset}"
 else
   echo "${green}None of your addresses that must not appear is in a tracked file${reset}"
 fi
 [ $read_failed -gt 0 ] && echo "${yellow}$(count "$read_failed" file) could not be read${reset}"
-[ $problem_count -eq 0 ] && [ $read_failed -eq 0 ]
+[ $problem_count -eq 0 ] && [ $read_failed -eq 0 ] && [ $tool_missing -eq 0 ]

@@ -20,8 +20,10 @@
 # git branch name commit. Nothing on GitHub is deleted, and neither is the current branch, a
 # branch in a worktree, or a branch whose commits are not all on GitHub. A branch merged on
 # GitHub with Squash and merge or Rebase and merge does not show as merged, as its commits
-# are not in the target: it shows as upstream gone, or on GitHub. The exit code is 1 if a
-# branch could not be deleted.
+# are not in the target: it shows as upstream gone, or on GitHub. A branch that has no
+# commits of its own yet (the same commit as the target) is merged too. Nothing is deleted
+# in a repository that could not be fetched, and with --no-fetch the comparison is with the
+# last fetch. The exit code is 1 if a branch could not be deleted.
 
 # the functions that several scripts share
 # shellcheck source-path=SCRIPTDIR
@@ -52,11 +54,19 @@ root=$(cd "$root" && pwd)
 # their branches, so the same ones would be listed, and deleted, twice), and the folder that
 # holds the repository itself comes before one that holds only a worktree of it
 candidates=(); repos=(); with_origin=(); declare -A seen=()
-# * and not */: the / would put sedzinfo after sedzinfo.github.io in the C locale
-for dir in "$root"/*; do
-  [ -e "$dir/.git" ] || continue
-  wanted "$(basename "$dir")" && candidates+=("$dir")
-done
+if [ -e "$root/.git" ]; then
+  # the folder is itself a repository (such as /var/www/html)
+  wanted "$(basename "$root")" && candidates+=("$root")
+else
+  # * and not */: the / would put sedzinfo after sedzinfo.github.io in the C locale
+  for dir in "$root"/*; do
+    [ -e "$dir/.git" ] || continue
+    wanted "$(basename "$dir")" && candidates+=("$dir")
+  done
+fi
+if [ ${#candidates[@]} -eq 0 ]; then
+  echo "No git repositories${only[*]:+ named ${only[*]}} in $root"; exit 1
+fi
 for kind in -d -f; do
   for dir in "${candidates[@]}"; do
     test "$kind" "$dir/.git" || continue
@@ -70,16 +80,16 @@ mapfile -t repos < <(printf '%s\n' "${repos[@]}" | LC_ALL=C sort)
 for dir in "${repos[@]}"; do
   git -C "$dir" remote get-url origin > /dev/null 2>&1 && with_origin+=("$dir")
 done
-if [ ${#repos[@]} -eq 0 ]; then
-  echo "No git repositories${only[*]:+ named ${only[*]}} in $root"; exit 1
-fi
 
 # all fetched first, 8 at a time; git deletes the local copy of the branches that were
 # deleted on GitHub (fetch.prune), which "upstream gone" needs
 if [ $fetch -eq 1 ]; then
-  export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=fetch.prune GIT_CONFIG_VALUE_0=true
+  # added after the git settings the environment may already hold, which are put back after
+  n=${GIT_CONFIG_COUNT:-0}; had_count=${GIT_CONFIG_COUNT+1}; old_count=${GIT_CONFIG_COUNT:-}
+  export GIT_CONFIG_COUNT=$((n + 1)) "GIT_CONFIG_KEY_$n=fetch.prune" "GIT_CONFIG_VALUE_$n=true"
   fetch_all "${with_origin[@]}"
-  unset GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0
+  unset "GIT_CONFIG_KEY_$n" "GIT_CONFIG_VALUE_$n"
+  if [ -n "$had_count" ]; then export GIT_CONFIG_COUNT=$old_count; else unset GIT_CONFIG_COUNT; fi
 fi
 
 # a number of branches, in the plural unless 1 (count in the lib does not know words that end in ch)
@@ -95,7 +105,7 @@ titles=("" merged "upstream gone" "on GitHub" "only here" "in worktree")
 inspect() {
   local dir=$1 repo current default name b sha t up track wt n
   local state detail rank row width=6 day text note="" target
-  local remote_refs="" targets=() rows=() sorted=() colors=("" "$green" "$yellow" "" "$red" "$grey")
+  local stale=0 remote_refs="" targets=() rows=() sorted=() colors=("" "$green" "$yellow" "" "$red" "$grey")
   local -A merged_into=()
   repo=$(basename "$dir")
   current=$(git -C "$dir" symbolic-ref -q --short HEAD) || current=""
@@ -105,7 +115,7 @@ inspect() {
   fi
   if [ $fetch -eq 1 ]; then
     fetch_result "$dir"
-    [ "$fetched" -eq 1 ] || { unfetched+=("$repo"); note="  ${yellow}not fetched${reset}"; }
+    [ "$fetched" -eq 1 ] || { unfetched+=("$repo"); note="  ${yellow}not fetched${reset}"; stale=1; }
   fi
 
   # the branches of origin that a branch can be merged into: its default branch first
@@ -165,7 +175,9 @@ inspect() {
     [ -n "$detail" ] && printf '  %s' "$detail"
     echo
     states[rank]=$((states[rank] + 1)); listed=$((listed + 1))
-    if [ "$rank" -eq 1 ]; then
+    # not in a repository that could not be fetched: origin's branches there are as old as the
+    # last fetch, and may no longer be what is on GitHub
+    if [ "$rank" -eq 1 ] && [ $stale -eq 0 ]; then
       delete_dirs+=("$dir"); delete_repos+=("$repo"); delete_branches+=("$b")
       delete_targets+=("$target"); delete_shas+=("$sha")
     fi
@@ -234,7 +246,10 @@ else
   state_line
 fi
 [ $no_origin -gt 0 ] && echo "${yellow}No origin to compare with in $no_origin of them${reset}"
-[ ${#unfetched[@]} -gt 0 ] && echo "${yellow}Not fetched: ${unfetched[*]}${reset}"
+if [ ${#unfetched[@]} -gt 0 ]; then
+  suffix=""; [ $delete -eq 1 ] && suffix=" (nothing is deleted there)"
+  echo "${yellow}Not fetched: ${unfetched[*]}${suffix}${reset}"
+fi
 if [ $delete -eq 0 ]; then
   [ "${states[1]}" -gt 0 ] && echo "Add --delete-merged to delete the $(branches "${states[1]}" merged)"
   exit 0

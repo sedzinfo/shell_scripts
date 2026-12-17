@@ -1,28 +1,29 @@
-<#
-.SYNOPSIS
-Makes PDF files smaller, so that they can be sent by e-mail, and shows the size before and
-after for each file, such as "4.8 MB -> 1.1 MB (-77%)". The original is never touched: the
-smaller copy is written next to it as NAME_compressed.pdf, or into the folder given with
--Folder. Uses ghostscript (gs) to rewrite the file with smaller images, mutool (MuPDF) to
-count the comments and links, and pdfinfo, pdftotext and pdffonts (Poppler) to check the
-result; winget installs them when they are missing.
-  pdf_compress.ps1 report.pdf                  makes report_compressed.pdf next to it
-  pdf_compress.ps1 a.pdf b.pdf folder          files and folders (the PDFs in them) together
-  pdf_compress.ps1 -Quality screen report.pdf    smaller still, for the screen only
-  pdf_compress.ps1 -Folder small *.pdf         the copies go into the folder small
-  pdf_compress.ps1 -Yes report.pdf             replaces an existing copy without asking
-The quality is how much the images lose: screen (72 dpi, the smallest), ebook (150 dpi, the
-default: good on a screen and in a print for the office), printer (300 dpi) or prepress
-(300 dpi, colors kept). Text and drawings are not changed at any level. The PDFs found in a
-folder are those directly in it, without the *_compressed.pdf of an earlier run.
-Every result is checked against the original: the same number of pages, the same words (so
-the text can still be searched, in Greek too), the same number of comments, links and form
-fields, and no more fonts left out of the file. A copy that fails a check, or that is not
-smaller, is not kept. When a copy exists, it asks before it replaces it (nothing is replaced
-without a terminal, unless -Yes is given). It ends with a Summary and a table of how many
-files were made smaller, failed or needed nothing. The exit code is 1 if a file could not
-be compressed (a file that does not get smaller is not an error).
-#>
+# .SYNOPSIS
+# Makes PDF files smaller, so that they can be sent by e-mail, and shows the size before and
+# after for each file, such as "4.8 MB -> 1.1 MB (-77%)". The original is never touched: the
+# smaller copy is written next to it as NAME_compressed.pdf, or into the folder given with
+# -Folder. Uses ghostscript (gs) to rewrite the file with smaller images, mutool (MuPDF) to
+# count the comments and links, and pdfinfo, pdftotext and pdffonts (Poppler) to check the
+# result; winget installs the last two when they are missing (ghostscript has no winget
+# package: install it from ghostscript.com).
+#   pdf_compress.ps1 report.pdf                   makes report_compressed.pdf next to it
+#   pdf_compress.ps1 a.pdf b.pdf folder           files and folders (the PDFs in them) together
+#   pdf_compress.ps1 -Quality screen report.pdf   smaller still, for the screen only
+#   pdf_compress.ps1 -Folder small *.pdf          the copies go into the folder small
+#   pdf_compress.ps1 -Yes report.pdf              replaces an existing copy without asking
+# The quality is how much the images lose: screen (72 dpi, the smallest), ebook (150 dpi, the
+# default: good on a screen and in a print for the office), printer (300 dpi) or prepress
+# (300 dpi, colors kept). Text and drawings are not changed at any level. The PDFs found in a
+# folder are those directly in it, without the *_compressed.pdf of an earlier run.
+# Every result is checked against the original: the same number of pages, the same words (so
+# the text can still be searched, in Greek too), the same number of comments, links and form
+# fields, and no more fonts left out of the file. A copy that fails a check is not kept. A copy
+# is kept only when it is at least 10% smaller than the original: otherwise the file counts
+# as nothing done ("only 4% smaller: not kept"). When a copy exists, it asks before it
+# replaces it (nothing is replaced without a terminal, unless -Yes is given). With several
+# files, each gets a banner and the end is a Summary with a table of how many files were made
+# smaller, failed or needed nothing. The exit code is 1 if a file could not be compressed (a
+# file that does not get smaller is not an error).
 
 param(
   [Parameter(Position = 0, ValueFromRemainingArguments = $true)]

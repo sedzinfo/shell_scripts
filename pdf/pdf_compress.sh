@@ -5,22 +5,24 @@
 # --folder. Uses ghostscript (gs) to rewrite the file with smaller images, mutool (MuPDF) to
 # count the comments and links, and pdfinfo, pdftotext and pdffonts (poppler-utils) to check
 # the result.
-#   pdf_compress.sh report.pdf                  makes report_compressed.pdf next to it
-#   pdf_compress.sh a.pdf b.pdf folder          files and folders (the PDFs in them) together
-#   pdf_compress.sh --quality screen report.pdf    smaller still, for the screen only
-#   pdf_compress.sh --folder small *.pdf        the copies go into the folder small
-#   pdf_compress.sh --yes report.pdf            replaces an existing copy without asking
+#   pdf_compress.sh report.pdf                   makes report_compressed.pdf next to it
+#   pdf_compress.sh a.pdf b.pdf folder           files and folders (the PDFs in them) together
+#   pdf_compress.sh --quality screen report.pdf  smaller still, for the screen only
+#   pdf_compress.sh --folder small *.pdf         the copies go into the folder small
+#   pdf_compress.sh --yes report.pdf             replaces an existing copy without asking
 # The quality is how much the images lose: screen (72 dpi, the smallest), ebook (150 dpi, the
 # default: good on a screen and in a print for the office), printer (300 dpi) or prepress
 # (300 dpi, colors kept). Text and drawings are not changed at any level. The PDFs found in a
 # folder are those directly in it, without the *_compressed.pdf of an earlier run.
 # Every result is checked against the original: the same number of pages, the same words (so
 # the text can still be searched, in Greek too), the same number of comments, links and form
-# fields, and no more fonts left out of the file. A copy that fails a check, or that is not
-# smaller, is not kept. When a copy exists, it asks before it replaces it (nothing is replaced
-# without a terminal, unless --yes is given). It ends with a Summary and a table of how many
-# files were made smaller, failed or needed nothing. The exit code is 1 if a file could not
-# be compressed (a file that does not get smaller is not an error).
+# fields, and no more fonts left out of the file. A copy that fails a check is not kept. A copy
+# is kept only when it is at least 10% smaller than the original: otherwise the file counts
+# as nothing done ("only 4% smaller: not kept"). When a copy exists, it asks before it
+# replaces it (nothing is replaced without a terminal, unless --yes is given). With several
+# files, each gets a banner and the end is a Summary with a table of how many files were made
+# smaller, failed or needed nothing. The exit code is 1 if a file could not be compressed (a
+# file that does not get smaller is not an error).
 
 # the functions that several scripts share
 # shellcheck source-path=SCRIPTDIR
@@ -31,11 +33,11 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --yes)          yes=1 ;;
     --quality)
-      [ $# -ge 2 ] || { echo "--quality needs a level: screen, ebook, printer or prepress"; exit 1; }
+      { [ $# -ge 2 ] && [[ $2 != -* ]]; } || { echo "--quality needs a level: screen, ebook, printer or prepress"; exit 1; }
       quality=$2; shift ;;
     --quality=*)    quality=${1#--quality=} ;;
     --folder)
-      [ $# -ge 2 ] || { echo "--folder needs the folder for the copies"; exit 1; }
+      { [ $# -ge 2 ] && [[ $2 != -* ]]; } || { echo "--folder needs the folder for the copies"; exit 1; }
       folder=$2; shift ;;
     --folder=*)     folder=${1#--folder=} ;;
     -h|--help)      sed -n '2,/^$/{s/^# \{0,1\}//;p}' "$0"; exit 0 ;;
@@ -85,7 +87,8 @@ for file in "${files[@]}"; do
     else outputs+=("$dir/$name"); fi
   fi
 done
-duplicates=$(printf '%s\n' "${outputs[@]}" | sort | uniq -d)
+# compared as full paths: x.pdf and ./x.pdf are the same file
+duplicates=$(printf '%s\n' "${outputs[@]}" | while IFS= read -r out; do realpath -m -- "$out"; done | sort | uniq -d)
 if [ -n "$duplicates" ]; then
   echo "Error: two files would get the same copy (give them one at a time):"
   sed 's/^/  /' <<< "$duplicates"; exit 1
@@ -157,12 +160,17 @@ page_count() { pdfinfo "$1" 2> /dev/null | awk '/^Pages:/ { print $2; exit }'; }
 
 # the words of a PDF into a file, one a line and sorted: the order they are read in can change
 # when the file is written again, the words must not
-words_of() {  # file, words file
-  pdftotext -q "$1" - 2> /dev/null | tr -s ' \t\r\n\f\v' '\n' | LC_ALL=C sort | awk 'NF' > "$2"
+words_of() {  # file, words file; returns 1 when pdftotext cannot read the file
+  pdftotext -q "$1" "$2.raw" 2> /dev/null || return 1
+  tr -s ' \t\r\n\f\v' '\n' < "$2.raw" | LC_ALL=C sort | awk 'NF' > "$2"
 }
 
-# the number of fonts that are not embedded in a PDF
-fonts_left_out() { pdffonts "$1" 2> /dev/null | awk 'NR > 2 && $(NF - 4) == "no" { n++ } END { print n + 0 }'; }
+# the number of fonts that are not embedded in a PDF; returns 1 when pdffonts cannot read it
+fonts_left_out() {
+  local list
+  list=$(pdffonts "$1" 2> /dev/null) || return 1
+  awk 'NR > 2 && $(NF - 4) == "no" { n++ } END { print n + 0 }' <<< "$list"
+}
 
 # the numbers that mutool prints: comments, links and form fields; nothing when it cannot read
 # the file
@@ -197,9 +205,16 @@ compress_one() (  # file, output
 
   before=$(stat -c %s in.pdf); after=$(stat -c %s out.pdf)
   change="$(size_text "$before") -> $(size_text "$after") ($(percent_text "$before" "$after"))"
-  if [ "$after" -ge "$before" ]; then
+  # a copy is kept only when it is at least 10% smaller
+  if [ $((after * 10)) -gt $((before * 9)) ]; then
     echo "  Size:          $change"
-    echo "  Output:        none (not smaller)"
+    if [ "$after" -ge "$before" ]; then
+      echo "  Output:        none (not smaller)"
+    else
+      saved=$(( (before - after) * 100 / before ))
+      if [ "$saved" -lt 1 ]; then saved_text="less than 1%"; else saved_text="only $saved%"; fi
+      echo "  Output:        none ($saved_text smaller: not kept)"
+    fi
     echo "0 $before $after" > "$result"
     exit 0
   fi
@@ -208,8 +223,9 @@ compress_one() (  # file, output
   problems=()
   pages_after=$(page_count out.pdf)
   [ "${pages_after:-0}" = "$pages" ] || problems+=("pages: $pages before, ${pages_after:-0} after")
-  words_of in.pdf in.words; words_of out.pdf out.words
-  if ! cmp -s in.words out.words; then
+  if ! words_of in.pdf in.words || ! words_of out.pdf out.words; then
+    problems+=("pdftotext cannot read the file, so the text was not compared")
+  elif ! cmp -s in.words out.words; then
     problems+=("text: $(count "$(wc -l < in.words)" word) before, $(wc -l < out.words) after")
   fi
   counts_before=$(counts_of in.pdf); counts_after=$(counts_of out.pdf)
@@ -222,8 +238,11 @@ compress_one() (  # file, output
     [ "$links_before" = "$links_after" ] || problems+=("links: $links_before before, $links_after after")
     [ "$fields_before" = "$fields_after" ] || problems+=("form fields: $fields_before before, $fields_after after")
   fi
-  left_before=$(fonts_left_out in.pdf); left_after=$(fonts_left_out out.pdf)
-  [ "$left_after" -le "$left_before" ] || problems+=("fonts: $left_before not embedded before, $left_after after")
+  if left_before=$(fonts_left_out in.pdf) && left_after=$(fonts_left_out out.pdf); then
+    [ "$left_after" -le "$left_before" ] || problems+=("fonts: $left_before not embedded before, $left_after after")
+  else
+    problems+=("pdffonts cannot read the file, so the fonts were not compared")
+  fi
 
   echo "  Size:          $change"
   if [ ${#problems[@]} -gt 0 ]; then
@@ -231,7 +250,8 @@ compress_one() (  # file, output
     echo "  Output:        none (a check failed)"
     exit 1
   fi
-  checked="$(count "$pages" page), text"
+  checked="$(count "$pages" page)"
+  [ -s in.words ] && checked+=", text"
   [ "$comments_before" -gt 0 ] && checked+=", $(count "$comments_before" comment)"
   [ "$links_before" -gt 0 ] && checked+=", $(count "$links_before" link)"
   [ "$fields_before" -gt 0 ] && checked+=", $(count "$fields_before" 'form field')"
@@ -242,6 +262,12 @@ compress_one() (  # file, output
   echo "1 $before $after" > "$result"
   echo "  Output:        $output"
 )
+
+# one file: no banner and no Summary, the exit code is the file's
+if [ ${#files[@]} -eq 1 ]; then
+  compress_one "${files[0]}" "${outputs[0]}"
+  exit $?
+fi
 
 made=0; failed=0; nothing=0; failed_names=(); saved_before=0; saved_after=0
 for i in "${!files[@]}"; do

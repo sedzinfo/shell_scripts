@@ -51,7 +51,7 @@ foreach ($arg in $Paths) {
   $pathArgs += ($arg.Trim().Trim('"') -replace '^~', $HOME)
 }
 if ($pathArgs.Count -lt 2 -or $pathArgs.Count -gt 3) {
-  Write-Host 'Usage: pdf_compare.ps1 [-ChangedOnly] [-Text] [-Labels WORDS] [-Yes] before after [output]'
+  Write-Host 'Usage: pdf_compare.ps1 [-ChangedOnly] [-Text] [-Labels "A,B,C,D,E"] [-Yes] before after [output]'
   exit 1
 }
 # a folder without the slash at its end (but not a drive: C:\)
@@ -321,7 +321,9 @@ function Write-PageDiff([string[]]$x, [string[]]$y, [int]$cap) {
   $h1 = $n1 - 1; $h2 = $n2 - 1
   while ($h1 -ge $lo -and $h2 -ge $lo -and [string]::Equals($x[$h1], $y[$h2])) { $h1--; $h2-- }
   $m = 0
-  if ($lo -le $h1 -and $lo -le $h2) { $m = Get-Lcs $x $y $lo $h1 $lo $h2 }
+  # a block above 1000000 cells is not lined up (the same limit in pdf_compare.sh): all its
+  # lines are shown as removed and added
+  if ($lo -le $h1 -and $lo -le $h2 -and ($h1 - $lo + 1) * ($h2 - $lo + 1) -le 1000000) { $m = Get-Lcs $x $y $lo $h1 $lo $h2 }
   $g1 = @($script:oi); $g2 = @($script:oj)
   $total = 0; $p = $lo; $q = $lo
   $shown = New-Object System.Collections.Generic.List[string]
@@ -365,9 +367,9 @@ function Compare-Pair([string]$before, [string]$after, [string]$output) {
   # root folder, which is this one (the files can be on other drives, or have any name); and
   # no Greek letter or other is then in what is passed to the programs
   try {
-    $null = New-Item -ItemType Directory -Path $work
-    Copy-Item -LiteralPath $before -Destination (Join-Path $work 'before.pdf')
-    Copy-Item -LiteralPath $after -Destination (Join-Path $work 'after.pdf')
+    $null = New-Item -ItemType Directory -Path $work -ErrorAction Stop
+    Copy-Item -LiteralPath $before -Destination (Join-Path $work 'before.pdf') -ErrorAction Stop
+    Copy-Item -LiteralPath $after -Destination (Join-Path $work 'after.pdf') -ErrorAction Stop
   } catch {
     Write-Host "Error: cannot copy the files to $work" -ForegroundColor Red; return $result
   }
@@ -445,8 +447,8 @@ function Compare-Pair([string]$before, [string]$after, [string]$output) {
     Pop-Location
   }
   try {
-    $null = New-Item -ItemType Directory -Force -Path (Split-Path $outputFull -Parent)
-    Move-Item -LiteralPath (Join-Path $work 'out.pdf') -Destination $outputFull -Force
+    $null = New-Item -ItemType Directory -Force -Path (Split-Path $outputFull -Parent) -ErrorAction Stop
+    Move-Item -LiteralPath (Join-Path $work 'out.pdf') -Destination $outputFull -Force -ErrorAction Stop
   } catch {
     Write-Host "Error: cannot write '$output'." -ForegroundColor Red; return $result
   }
@@ -472,8 +474,9 @@ function Compare-All {
   # what is compared: the files of each pair, how they are called, and the output of each
   $befores = @(); $afters = @(); $outputs = @(); $titles = @(); $onlyBefore = @(); $onlyAfter = @()
   if ($folders) {
-    $listBefore = @(Get-ChildItem -LiteralPath $beforeArg -File | Where-Object { $_.Extension -ieq '.pdf' } | ForEach-Object Name)
-    $listAfter = @(Get-ChildItem -LiteralPath $afterArg -File | Where-Object { $_.Extension -ieq '.pdf' } | ForEach-Object Name)
+    # typed string[], so that Sort uses the ordinal comparer (an object[] is sorted without it)
+    [string[]]$listBefore = @(Get-ChildItem -LiteralPath $beforeArg -File | Where-Object { $_.Extension -ieq '.pdf' } | ForEach-Object Name)
+    [string[]]$listAfter = @(Get-ChildItem -LiteralPath $afterArg -File | Where-Object { $_.Extension -ieq '.pdf' } | ForEach-Object Name)
     [Array]::Sort($listBefore, [StringComparer]::Ordinal); [Array]::Sort($listAfter, [StringComparer]::Ordinal)
     $outDir = $outputArg
     if (-not $outDir) { $outDir = Join-Name $afterArg 'compare' }
@@ -561,5 +564,11 @@ function Compare-All {
 }
 
 $status = 1
-try { $status = Compare-All } finally { Remove-Temporary $tmpRoot }
+# Greek and other letters of the PDF text and of the names are shown as they are
+$oldEncoding = $null
+try { $oldEncoding = [Console]::OutputEncoding; [Console]::OutputEncoding = $utf8 } catch { $oldEncoding = $null }
+try { $status = Compare-All } finally {
+  if ($oldEncoding) { try { [Console]::OutputEncoding = $oldEncoding } catch { Write-Verbose 'The console encoding could not be restored.' } }
+  Remove-Temporary $tmpRoot
+}
 exit $status

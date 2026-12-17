@@ -68,7 +68,7 @@ fi
 # a drive that is asleep, failing or behind a bad USB bridge can make smartctl wait for a
 # long time: every call to the drives gets a time limit, and an answer that does not come in
 # time is read as no answer
-limit=(); command -v timeout > /dev/null && limit=(timeout -k 5 60)
+within=(); command -v timeout > /dev/null && within=(timeout -k 5 60)
 udisks_ok=0
 if command -v udisksctl > /dev/null && command -v busctl > /dev/null; then udisks_ok=1; fi
 
@@ -178,7 +178,7 @@ describe() {
 run_smartctl() {
 	local name=$1
 	shift
-	"${limit[@]}" "${runner[@]}" smartctl -a --json "$@" "/dev/$name" 2> /dev/null
+	"${within[@]}" "${runner[@]}" smartctl -a --json "$@" "/dev/$name" 2> /dev/null
 }
 
 # the fields of the drive from smartctl; a USB drive that gives no SMART is asked again as
@@ -196,16 +196,16 @@ smartctl_record() {
 # the fields of the drive from udisks, which answers without a password
 udisks_record() {
 	local name=$1 object interface method props attrs
-	object=$("${limit[@]}" udisksctl info -b "/dev/$name" 2> /dev/null | awk -F"'" '/^ *Drive:/ { print $2 }')
+	object=$("${within[@]}" udisksctl info -b "/dev/$name" 2> /dev/null | awk -F"'" '/^ *Drive:/ { print $2 }')
 	[ -z "$object" ] || [ "$object" = / ] && return
 	if [ "$kind" = NVMe ]; then
 		interface=org.freedesktop.UDisks2.NVMe.Controller
 	else
 		interface=org.freedesktop.UDisks2.Drive.Ata
 	fi
-	props=$("${limit[@]}" busctl --system --json=short call org.freedesktop.UDisks2 "$object" \
+	props=$("${within[@]}" busctl --system --json=short call org.freedesktop.UDisks2 "$object" \
 		org.freedesktop.DBus.Properties GetAll s "$interface" 2> /dev/null) || return
-	attrs=$("${limit[@]}" busctl --system --json=short call org.freedesktop.UDisks2 "$object" \
+	attrs=$("${within[@]}" busctl --system --json=short call org.freedesktop.UDisks2 "$object" \
 		"$interface" SmartGetAttributes 'a{sv}' 0 2> /dev/null) || attrs=null
 	if [ "$kind" = NVMe ]; then method=$udisks_nvme_jq; else method=$udisks_ata_jq; fi
 	jq -rn --argjson p "$props" --argjson a "${attrs:-null}" "$method" 2> /dev/null

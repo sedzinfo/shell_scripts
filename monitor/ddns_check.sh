@@ -7,7 +7,7 @@
 # The public address is that of this network by default, from api.ipify.org (or, when that
 # does not answer, ipv4.icanhazip.com). With --from it is that of another network, asked over
 # ssh: the machine there runs curl against the same services. A name of ~/.ssh/machines.txt
-# works as well as a login such as 'dimitrios@myhost.example.com -p 5000'.
+# works as well as a login such as 'me@myhost.example.com -p 5000'.
 # A check from inside the network that the name points at depends on the router's loopback
 # (hairpin NAT): without it the router does not answer its own public address from inside,
 # and a port that works from outside shows "no answer". Check from another network then, or
@@ -15,7 +15,7 @@
 #   ddns_check.sh                                 the DNS names of ~/.ssh/machines.txt
 #   ddns_check.sh myhost.example.com              this name (or several)
 #   ddns_check.sh --ports 5000,5003,80 myhost.example.com
-#   ddns_check.sh --from 'dimitrios@myhost.example.com -p 5000' myhost.example.com
+#   ddns_check.sh --from 'me@myhost.example.com -p 5000' myhost.example.com
 #   ddns_check.sh --from myhost.example.com       the network of that machine of the list
 #   ddns_check.sh --list ~/servers.txt            another list of machines
 #   ddns_check.sh --timeout 10                    seconds a port has to answer (default 5)
@@ -24,8 +24,10 @@
 # setup/ssh_setup_keys.sh): not IP addresses, not .local names, not names without a dot,
 # and not machines behind a jump host. Another service for the public address:
 # DDNS_IP_SERVICES='https://one.example https://two.example' ddns_check.sh
-# It only reports, and never changes anything. The exit code is 1 when a name does not
-# resolve, points elsewhere or its public address is unknown, or a port does not answer.
+# The ports are tried at the public address, so that they test the router, or at the address
+# of the resolver when the public address is unknown. It only reports, and never changes
+# anything. The exit code is 1 when a name does not resolve, points elsewhere or its public
+# address is unknown, or a port does not answer, and for a wrong option or name.
 # Needs curl, ssh for --from or the list, and dig (offered as dnsutils) for the name server.
 
 # the functions that several scripts share
@@ -36,11 +38,11 @@ file="$HOME/.ssh/machines.txt"; list_given=0; from=""; ports=""; limit=5; names=
 while [ $# -gt 0 ]; do
   case "$1" in
     --from|--ports|--list|--timeout)
-      [ $# -ge 2 ] || { echo "$1 needs a value (see --help)"; exit 2; }
+      [ $# -ge 2 ] && [ -n "$2" ] || { echo "$1 needs a value (see --help)"; exit 1; }
       case "$1" in --from) from=$2 ;; --ports) ports=$2 ;; --list) file=$2; list_given=1 ;; --timeout) limit=$2 ;; esac
       shift ;;
     -h|--help) sed -n '2,/^$/{s/^# \{0,1\}//;p}' "$0"; exit 0 ;;
-    -*)        echo "Unknown option: $1 (see --help)"; exit 2 ;;
+    -*)        echo "Unknown option: $1 (see --help)"; exit 1 ;;
     *)         names+=("$1") ;;
   esac
   shift
@@ -50,38 +52,39 @@ is_ipv4() { [[ "$1" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]]; }
 
 if [ -n "$ports" ]; then
   if ! [[ "$ports" =~ ^[0-9]+(,[0-9]+)*$ ]]; then
-    echo "Not a list of ports such as 5000,5003,80: $ports"; exit 2
+    echo "Not a list of ports such as 5000,5003,80: $ports"; exit 1
   fi
+  # a number of 1 to 5 digits (leading zeros allowed), so that no number overflows
   for port in ${ports//,/ }; do
-    [ $((10#$port)) -ge 1 ] && [ $((10#$port)) -le 65535 ] || { echo "Not a port (1 to 65535): $port"; exit 2; }
+    [[ "$port" =~ ^0*[1-9][0-9]{0,4}$ ]] && [ $((10#$port)) -le 65535 ] || { echo "Not a port (1 to 65535): $port"; exit 1; }
   done
 fi
-if ! [[ "$limit" =~ ^[0-9]+$ ]] || [ $((10#$limit)) -eq 0 ]; then
-  echo "--timeout takes a number of seconds, not: $limit"; exit 2
+if ! [[ "$limit" =~ ^0*[1-9][0-9]{0,4}$ ]]; then
+  echo "--timeout takes a number of seconds, not: $limit"; exit 1
 fi
 limit=$((10#$limit))
 given=()
 for name in "${names[@]}"; do
   lower=${name%.}; lower=${lower,,}
   if is_ipv4 "$lower" || [[ "$lower" == *:* ]]; then
-    echo "Not a DNS name: $name (it is an IP address)"; exit 2
+    echo "Not a DNS name: $name (it is an IP address)"; exit 1
   fi
-  [[ "$lower" =~ ^[a-z0-9_]([a-z0-9_.-]*[a-z0-9_])?$ ]] || { echo "Not a DNS name: $name"; exit 2; }
-  given+=("$lower")
+  [[ "$lower" =~ ^[a-z0-9_]([a-z0-9_.-]*[a-z0-9_])?$ ]] || { echo "Not a DNS name: $name"; exit 1; }
+  [[ " ${given[*]} " == *" $lower "* ]] || given+=("$lower")
 done
 names=("${given[@]}")
 if [ $list_given -eq 1 ] && [ ! -f "$file" ]; then
-  echo "No list of machines: $file (setup/ssh_setup_keys.sh --help says how to write it)"; exit 2
+  echo "No list of machines: $file (setup/ssh_setup_keys.sh --help says how to write it)"; exit 1
 fi
 if [ ${#names[@]} -eq 0 ] && [ ! -f "$file" ]; then
-  echo "No names given, and no list of machines: $file (see --help)"; exit 2
+  echo "No names given, and no list of machines: $file (see --help)"; exit 1
 fi
 
 ip_services=(https://api.ipify.org https://ipv4.icanhazip.com)
 if [ -n "${DDNS_IP_SERVICES:-}" ]; then
   read -r -a ip_services <<< "$DDNS_IP_SERVICES"
   for url in "${ip_services[@]}"; do
-    [[ "$url" =~ ^https?://[^\'\"]+$ ]] || { echo "Not an address in DDNS_IP_SERVICES: $url"; exit 2; }
+    [[ "$url" =~ ^https?://[^\'\"]+$ ]] || { echo "Not an address in DDNS_IP_SERVICES: $url"; exit 1; }
   done
 fi
 
@@ -151,7 +154,7 @@ if [ ${#names[@]} -eq 0 ]; then
     [[ " ${names[*]} " == *" $host "* ]] || names+=("$host")
   done
   if [ ${#names[@]} -eq 0 ]; then
-    echo "No DNS names in $file (IP addresses, .local names and names without a dot are skipped)"; exit 2
+    echo "No DNS names in $file (IP addresses, .local names and names without a dot are skipped)"; exit 1
   fi
 fi
 
@@ -164,7 +167,7 @@ if [ -n "$from" ]; then
   done
   parse_line "$from_line"
   from_login=("${login_args[@]}"); from_destination=$destination
-  [ -n "$from_destination" ] || { echo "Not a machine: $from (see --help)"; exit 2; }
+  [ -n "$from_destination" ] || { echo "Not a machine: $from (see --help)"; exit 1; }
 fi
 
 # the public address that the names should point at, into expected, with where it comes from
@@ -221,6 +224,16 @@ table() {
 
 # a list of addresses, one per line, as one line
 joined() { local text=${1//$'\n'/, }; printf '%s' "${text:--}"; }
+# the same for a table cell: one address and how many more, so that a round robin name does
+# not make a row of hundreds of characters; the public address first when it is in the list
+short() {
+  local first count
+  count=$(grep -c . <<< "$1")
+  if [ "$count" -le 1 ]; then joined "$1"; return 0; fi
+  first=$(head -n 1 <<< "$1")
+  if [ -n "$expected" ] && has_ip "$1" "$expected"; then first=$expected; fi
+  printf '%s (+%s)' "$first" "$((count - 1))"
+}
 has_ip() { grep -qxF -- "$2" <<< "$1"; }
 sort_ips() { LC_ALL=C sort -u -t. -k1,1n -k2,2n -k3,3n -k4,4n; }
 
@@ -241,20 +254,25 @@ name_servers() {
 # asks the name servers of a name for its A record, the first that answers: the addresses into
 # auth_ips, the server into auth_server, and in auth_state: answered, cname (the name is an
 # alias: auth_text says of what), none (no name server found), down (none answered) or
-# skipped (no dig). auth_text is what the table shows
+# skipped (no dig). auth_text is what the table shows. A server that refuses, fails
+# (SERVFAIL) or only refers to another server did not answer: the next one is asked. Only
+# NOERROR or NXDOMAIN from a server that is the authority (flag aa), or with an answer, counts
 auth_ips=""; auth_server=""; auth_state=""; auth_text=""
 ask_name_server() {
-  local server servers answer target
+  local server servers answer target status
   auth_ips=""; auth_server="-"; auth_text=""
   if [ $has_dig -eq 0 ]; then auth_state=skipped; auth_text="not checked (dig is missing)"; return 0; fi
   mapfile -t servers < <(name_servers "$1")
   if [ ${#servers[@]} -eq 0 ]; then auth_state=none; auth_text="no name server found"; return 0; fi
   for server in "${servers[@]}"; do
-    answer=$(dig +short +time=3 +tries=1 @"$server" A "$1" 2> /dev/null) || continue
+    answer=$(dig +time=3 +tries=1 +noall +comments +answer @"$server" A "$1" 2> /dev/null) || continue
+    status=$(sed -n 's/.*->>HEADER<<-.*status: \([A-Z]*\).*/\1/p' <<< "$answer" | head -n 1)
+    [ "$status" = NOERROR ] || [ "$status" = NXDOMAIN ] || continue
+    auth_ips=$(awk '$1 !~ /^;/ && $3 == "IN" && $4 == "A" { print $5 }' <<< "$answer" | sort_ips)
+    target=$(awk '$1 !~ /^;/ && $3 == "IN" && $4 == "CNAME" { print $5; exit }' <<< "$answer")
+    if [ -z "$auth_ips" ] && [ -z "$target" ] && ! grep -q '^;; flags:[^;]* aa' <<< "$answer"; then continue; fi
     auth_server=$server; auth_state=answered
-    auth_ips=$(grep -E '^([0-9]{1,3}\.){3}[0-9]{1,3}$' <<< "$answer" | sort_ips)
     if [ -z "$auth_ips" ]; then
-      target=$(grep -v '^;' <<< "$answer" | head -n 1)
       if [ -n "$target" ]; then auth_state=cname; auth_text="CNAME ${target%.}"; else auth_text="no A record"; fi
     else
       auth_text=$(joined "$auth_ips")
@@ -275,13 +293,16 @@ check_port() {
   else echo "no answer"; fi > "$tmp/port.$1"
 }
 
-# the ports of a name, into name_ports: those given, or the ssh ports of its lines in the
-# list, then 80 and 443
+# the ports of a name, into name_ports: those given, each once, or the ssh ports of its lines
+# in the list, then 80 and 443
 ports_of() {
   local i port
   name_ports=()
   if [ -n "$ports" ]; then
-    for port in ${ports//,/ }; do name_ports+=("$((10#$port))"); done
+    for port in ${ports//,/ }; do
+      port=$((10#$port))
+      [[ " ${name_ports[*]} " == *" $port "* ]] || name_ports+=("$port")
+    done
     return 0
   fi
   for i in "${!m_hosts[@]}"; do
@@ -303,12 +324,24 @@ else
   problems+=("public address: could not be found")
 fi
 
+# in the background for in_parallel: the lookups of the name with this index, into files
+dns_lookup() {
+  system_a "${names[$1]}" > "$tmp/dns.$1.system"
+  ask_name_server "${names[$1]}"
+  printf '%s\n' "$auth_state" > "$tmp/dns.$1.state"; printf '%s\n' "$auth_server" > "$tmp/dns.$1.server"
+  printf '%s\n' "$auth_ips" > "$tmp/dns.$1.ips"; printf '%s\n' "$auth_text" > "$tmp/dns.$1.text"
+}
+
 banner "DNS"
 rows=$'verdict\tname\tsystem resolver\tname server\tasked'
-declare -A name_address=()
-for name in "${names[@]}"; do
-  sys_ips=$(system_a "$name")
-  ask_name_server "$name"
+dns_indices=()
+for i in "${!names[@]}"; do dns_indices+=("$i"); done
+in_parallel dns_lookup "${dns_indices[@]}"
+for i in "${!names[@]}"; do
+  name=${names[$i]}
+  sys_ips=$(cat "$tmp/dns.$i.system")
+  auth_state=$(cat "$tmp/dns.$i.state"); auth_server=$(cat "$tmp/dns.$i.server")
+  auth_ips=$(cat "$tmp/dns.$i.ips"); auth_text=$(cat "$tmp/dns.$i.text")
   verdict=ok; why=""
   if [ -z "$sys_ips" ]; then
     verdict="NO ADDRESS"; why="does not resolve"
@@ -329,8 +362,8 @@ for name in "${names[@]}"; do
     verdict="NS NO ANSWER"; why="no name server answers"
   fi
   [ "$verdict" = ok ] || problems+=("$name: $why")
-  name_address[$name]=$(head -n 1 <<< "$sys_ips")
-  rows+=$'\n'"$verdict"$'\t'"$name"$'\t'"$(joined "$sys_ips")"$'\t'"$auth_text"$'\t'"$auth_server"
+  if [ "$auth_state" = answered ] && [ -n "$auth_ips" ]; then auth_text=$(short "$auth_ips"); fi
+  rows+=$'\n'"$verdict"$'\t'"$name"$'\t'"$(short "$sys_ips")"$'\t'"$auth_text"$'\t'"$auth_server"
 done
 table "" <<< "$rows"
 
@@ -338,8 +371,10 @@ banner "Ports"
 job_names=(); job_addresses=(); job_ports=()
 for name in "${names[@]}"; do
   ports_of "$name"
+  port_address=$expected
+  [ -n "$port_address" ] || port_address=$(system_a "$name" | head -n 1)
   for port in "${name_ports[@]}"; do
-    job_names+=("$name"); job_addresses+=("${name_address[$name]}"); job_ports+=("$port")
+    job_names+=("$name"); job_addresses+=("$port_address"); job_ports+=("$port")
   done
 done
 checked=()
@@ -356,6 +391,11 @@ for i in "${!job_ports[@]}"; do
   rows+=$'\n'"$verdict"$'\t'"${job_names[$i]}"$'\t'"${job_addresses[$i]:--}"$'\t'"${job_ports[$i]}"
 done
 table 4 <<< "$rows"
+if [ -n "$expected" ]; then
+  echo "  tried at the public address $expected, whatever the names resolve to"
+else
+  echo "  tried at the first address each name resolves to (the public address is unknown)"
+fi
 
 banner "Summary"
 if [ ${#problems[@]} -gt 0 ]; then

@@ -42,7 +42,9 @@ while [ $# -gt 0 ]; do
     --yes)          yes=1 ;;
     --text)         show_text=1 ;;
     --labels)
-      [ $# -ge 2 ] || { echo "--labels needs the words, such as --labels \"Before,After,Changed\""; exit 1; }
+      if [ $# -lt 2 ] || [[ $2 == -* ]]; then
+        echo "--labels needs the words, such as --labels \"Before,After,Changed\""; exit 1
+      fi
       labels=$2; shift ;;
     --labels=*)     labels=${1#--labels=} ;;
     -h|--help)      sed -n '2,/^$/{s/^# \{0,1\}//;p}' "$0"; exit 0 ;;
@@ -53,7 +55,7 @@ while [ $# -gt 0 ]; do
 done
 
 if [ ${#paths[@]} -lt 2 ] || [ ${#paths[@]} -gt 3 ]; then
-  echo "Usage: pdf_compare.sh [--changed-only] [--text] [--labels WORDS] [--yes] before after [output]"
+  echo "Usage: pdf_compare.sh [--changed-only] [--text] [--labels 'A,B,C,D,E'] [--yes] before after [output]"
   exit 1
 fi
 before_arg=${paths[0]}; after_arg=${paths[1]}; output_arg=${paths[2]:-}
@@ -62,6 +64,9 @@ for arg in "$before_arg" "$after_arg"; do
 done
 if [ -d "$before_arg" ] && [ -d "$after_arg" ]; then
   folders=1
+  # no slash at the end of a folder (but / stays), as in the .ps1
+  while [ "${#before_arg}" -gt 1 ] && [ "${before_arg%/}" != "$before_arg" ]; do before_arg=${before_arg%/}; done
+  while [ "${#after_arg}" -gt 1 ] && [ "${after_arg%/}" != "$after_arg" ]; do after_arg=${after_arg%/}; done
 elif [ -f "$before_arg" ] && [ -f "$after_arg" ]; then
   folders=0
 else
@@ -204,10 +209,12 @@ function gap(lo1, hi1, lo2, hi2,    m, k, a, b, x, y) {
 }
 FILENAME == "bsize.txt" { BW[FNR] = $1; BH[FNR] = $2 }
 FILENAME == "asize.txt" { AW[FNR] = $1; AH[FNR] = $2 }
-FILENAME == "btext.txt" { T1[FNR] = $0 }
-FILENAME == "atext.txt" { T2[FNR] = $0 }
-FILENAME == "bhash.txt" { H1[FNR] = $1 }
-FILENAME == "ahash.txt" { H2[FNR] = $1 }
+# the texts and hashes are stored as strings (the "" at the end): a page whose text is only
+# a number would be compared as a number otherwise, and 10 would be the same as 10.0
+FILENAME == "btext.txt" { T1[FNR] = $0 "" }
+FILENAME == "atext.txt" { T2[FNR] = $0 "" }
+FILENAME == "bhash.txt" { H1[FNR] = $1 "" }
+FILENAME == "ahash.txt" { H2[FNR] = $1 "" }
 FILENAME == "plan_all.csv" { P[FNR] = $0; np = FNR }
 FILENAME == "blines.txt" { k = index($0, "\t"); r = substr($0, 1, k - 1); BN[r]++; BL[r, BN[r]] = substr($0, k + 1) }
 FILENAME == "alines.txt" { k = index($0, "\t"); r = substr($0, 1, k - 1); AN[r]++; AL[r, AN[r]] = substr($0, k + 1) }
@@ -223,7 +230,9 @@ function diff_page(i, j,    n1, n2, k, lo, h1, h2, m, x, y, a, b) {
   while (lo <= n1 && lo <= n2 && X[lo] == Y[lo]) lo++
   h1 = n1; h2 = n2
   while (h1 >= lo && h2 >= lo && X[h1] == Y[h2]) { h1--; h2-- }
-  m = (lo <= h1 && lo <= h2) ? lcs(X, Y, lo, h1, lo, h2) : 0
+  # the table of the lines is (lines before) x (lines after) cells: a block above the limit is
+  # not lined up, all its lines are shown as removed and added (the same limit in the .ps1)
+  m = (lo <= h1 && lo <= h2 && (h1 - lo + 1) * (h2 - lo + 1) <= 1000000) ? lcs(X, Y, lo, h1, lo, h2) : 0
   total = 0; x = lo; y = lo
   for (k = 1; k <= m + 1; k++) {
     a = (k <= m) ? OI[k] : h1 + 1

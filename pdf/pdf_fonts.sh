@@ -8,9 +8,11 @@
 # does not tell the letters either (a font in a plain Latin encoding is fine without one). A
 # subset holds only the letters the file uses: that is normal, and good. It takes files and
 # folders (the PDFs in a folder, not those in the folders inside it); several files get a banner
-# each, and the Summary names the files with problems. With --tsv it prints one line for each
-# font instead, separated by tabs (file, font, type, embedded, subset, searchable), with the
-# titles on the first line, to open in a spreadsheet.
+# each, and the Summary names the files with problems. From 3 files on it also lists the fonts
+# that only some of the files use: in a batch made from one template that can be a fallback
+# font, which typst takes for letters the main font lacks (information only). With --tsv it
+# prints one line for each font instead, separated by tabs (file, font, type, embedded, subset,
+# searchable), with the titles on the first line, to open in a spreadsheet.
 # Uses pdffonts (poppler-utils); when it is missing, it offers to install it (sudo apt install
 # poppler-utils).
 #   pdf_fonts.sh report.pdf                the fonts of one file
@@ -151,7 +153,7 @@ for file in "${items[@]}"; do
   # its message is not taken for one about the file before it
   if [ "$tsv" -eq 0 ] && [ ${#items[@]} -gt 1 ]; then echo; banner "${bold}$file${reset}"; fi
   if [ -d "$file" ]; then message="Error: no PDF files in '$file'."
-  elif [ ! -f "$file" ]; then message="Error: File '$file' not found."
+  elif [ ! -f "$file" ] && [ ! -L "$file" ]; then message="Error: File '$file' not found."
   else message=''; fi
   if [ -z "$message" ] && ! read_fonts "$file"; then message="Error: $read_error"; fi
   if [ -n "$message" ]; then

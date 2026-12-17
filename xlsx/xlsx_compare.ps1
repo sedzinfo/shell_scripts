@@ -1,9 +1,9 @@
 # .SYNOPSIS
 # Compares two Excel workbooks cell by cell, or the workbooks of two folders that have the same
 # name, and says what is different: the sheets that are in one of them only; for each sheet the
-# cells that changed, as Sheet!B7: old -> new in reading order (up to 20 for each sheet, and how
-# many more); and the cells that are filled in one of them only. All the differences go to an
-# .xlsx report (sheet, cell, before, after, kind), as many as there are.
+# cells that changed, as Sheet!B7: old -> new in reading order (up to 20 for each kind of
+# difference in each sheet, and how many more); and the cells that are filled in one of them only. All the differences go to an
+# .xlsx report (sheet, cell, before, after, kind), all of them, up to the 1048575 rows of an Excel sheet.
 #   xlsx_compare.ps1 before.xlsx after.xlsx            report: after_compare.xlsx, next to after.xlsx
 #   xlsx_compare.ps1 before.xlsx after.xlsx diff.xlsx  into diff.xlsx (a folder gets NAME_compare.xlsx)
 #   xlsx_compare.ps1 before after                      two folders: reports into after\compare\
@@ -26,9 +26,10 @@
 # reports go to the folder "compare" in the second folder, or to the output folder given, and
 # the files found on one side only are listed. A pair without differences gets no report. When
 # a report exists, it asks before it replaces it (nothing is replaced without a terminal,
-# unless -Yes is given). Needs R with its openxlsx2 package; winget installs R, and the package
+# unless -Yes is given). Two folders end with a Summary and a table of the pairs; two files do not. Needs R with its openxlsx2 package; winget installs R, and the package
 # goes into your R library, when they are missing.
-# The exit code is 1 if a file could not be read or a report could not be made; differences
+# The exit code is 1 for a file that could not be read, a report that could not be made or that
+# exists without -Yes and without a terminal, and a wrong option or argument; differences
 # are not an error.
 
 param(
@@ -60,7 +61,7 @@ if ($pathArgs.Count -lt 2 -or $pathArgs.Count -gt 3) {
 if ($Tolerance -notmatch '^([0-9]+\.?[0-9]*|\.[0-9]+)([eE][-+]?[0-9]+)?$') {
   Write-Host "The tolerance must be a number that is not negative: $Tolerance"; exit 1
 }
-if ($Limit -notmatch '^[0-9]+$') { Write-Host "The limit must be a whole number: $Limit"; exit 1 }
+if ($Limit -notmatch '^[0-9]{1,9}$') { Write-Host "The limit must be a whole number: $Limit"; exit 1 }
 # a folder without the slash at its end (but not a drive: C:\)
 function Remove-Slash([string]$path) {
   $trimmed = $path.TrimEnd('/', '\')
@@ -135,13 +136,14 @@ function Compare-Pair([string]$before, [string]$after, [string]$output) {
   $savedFolder = [Environment]::CurrentDirectory
   [Environment]::CurrentDirectory = $work
   try {
-    & $rscript compare.R before.xlsx after.xlsx $reportFile text.txt $Tolerance $Limit $mode 2> error.log
+    # stderr as plain strings: Windows PowerShell 5.1 would make error records of the lines
+    $errorLines = @(& $rscript compare.R before.xlsx after.xlsx $reportFile text.txt $Tolerance $Limit $mode 2>&1 | ForEach-Object { "$_" })
     $status = $LASTEXITCODE
     $text = @()
     if (Test-Path -LiteralPath 'text.txt') { $text = @(Get-Content -LiteralPath 'text.txt' -Encoding UTF8) }
     if ($status -ne 0 -and $status -ne 10) {
       foreach ($line in $text) { Write-Host $line -ForegroundColor Red }
-      if (Test-Path -LiteralPath 'error.log') { Get-Content -LiteralPath 'error.log' | ForEach-Object { Write-Host "  $_" } }
+      foreach ($line in $errorLines) { if ($line) { Write-Host "  $line" } }
       if ($text.Count -eq 0) { Write-Host "Error: R failed on '$before' and '$after'." -ForegroundColor Red }
       return $result
     }
@@ -157,6 +159,15 @@ function Compare-Pair([string]$before, [string]$after, [string]$output) {
   }
   $result.Failed = $false; $result.Differences = $true
   if (-not $makeReport) { return $result }
+  # a report that exists is replaced only when asked, or with -Yes
+  if ((Test-Path -LiteralPath $outputFull) -and -not $assumeYes) {
+    Write-Host ('  {0,-16}{1}' -f 'Already there:', $output)
+    if ([Console]::IsInputRedirected) {
+      Write-Host 'Not a terminal, so nothing can be asked: add -Yes to replace it' -ForegroundColor Red
+      $result.Failed = $true; return $result
+    }
+    if (-not (Test-Yes 'Replace it?')) { Write-Host 'Nothing was changed'; return $result }
+  }
   try {
     $null = New-Item -ItemType Directory -Force -Path (Split-Path $outputFull -Parent)
     Move-Item -LiteralPath (Join-Path $work 'report.xlsx') -Destination $outputFull -Force
@@ -190,14 +201,16 @@ function Get-WorkbookNames([string]$folder) {
 }
 
 function Compare-All {
+  # file names are the same in any case on Windows, not on Linux
+  $sameName = { param($list, $name) if ($env:OS -eq 'Windows_NT') { return $list -contains $name } else { return $list -ccontains $name } }
   # what is compared: the files of each pair, how they are called, and the report of each
   $befores = @(); $afters = @(); $outputs = @(); $titles = @(); $onlyBefore = @(); $onlyAfter = @()
   if ($folders) {
     $listBefore = @(Get-WorkbookNames $beforeArg); $listAfter = @(Get-WorkbookNames $afterArg)
-    $outDir = $outputArg
+    $outDir = Remove-Slash $outputArg
     if (-not $outDir) { $outDir = Join-Name $afterArg 'compare' }
     foreach ($name in $listBefore) {
-      if ($listAfter -ccontains $name) {
+      if (& $sameName $listAfter $name) {
         $befores += Join-Name $beforeArg $name; $afters += Join-Name $afterArg $name
         $outputs += Join-Name $outDir (Get-OutputName $name); $titles += $name
       } else {
@@ -205,7 +218,7 @@ function Compare-All {
       }
     }
     foreach ($name in $listAfter) {
-      if (-not ($listBefore -ccontains $name)) { $onlyAfter += $name }
+      if (-not (& $sameName $listBefore $name)) { $onlyAfter += $name }
     }
     if ($befores.Count -eq 0) {
       Write-Host 'No .xlsx file has the same name in both folders.'
@@ -218,8 +231,8 @@ function Compare-All {
     $outName = Get-OutputName $afterArg
     if (-not $outputArg) {
       $outputs = @(Join-Name (Split-Path $afterArg -Parent) $outName)
-    } elseif (Test-Path -LiteralPath $outputArg -PathType Container) {
-      $outputs = @(Join-Name $outputArg $outName)
+    } elseif ((Test-Path -LiteralPath $outputArg -PathType Container) -or $outputArg.EndsWith('/') -or $outputArg.EndsWith('\')) {
+      $outputs = @(Join-Name (Remove-Slash $outputArg) $outName)
     } else {
       $outputs = @($outputArg)
     }
@@ -239,23 +252,19 @@ function Compare-All {
       }
     }
 
-    # a report that exists is replaced only when asked, or with -Yes
-    $exists = @($outputs | Where-Object { Test-Path -LiteralPath $_ })
-    if ($exists.Count -gt 0 -and -not $assumeYes) {
-      Write-Host 'Already there:'
-      foreach ($file in $exists) { Write-Host "  $file" }
-      if ([Console]::IsInputRedirected) {
-        Write-Host 'Not a terminal, so nothing can be asked: add -Yes to replace them'; return 1
-      }
-      if (-not (Test-Yes "Replace $(Format-Count $exists.Count 'file')?")) { Write-Host 'Nothing was changed'; return 0 }
+    # the folder of the reports can be made
+    if ($folders -and (Test-Path -LiteralPath $outDir) -and -not (Test-Path -LiteralPath $outDir -PathType Container)) {
+      Write-Host "Error: cannot write to '$outDir': it is not a folder."; return 1
     }
   }
 
   $made = 0; $failed = 0; $nothing = 0
   $withDifferences = @(); $withoutDifferences = @(); $failedNames = @()
   for ($i = 0; $i -lt $befores.Count; $i++) {
-    if ($i -gt 0) { Write-Host '' }
-    Write-Banner $titles[$i]
+    if ($folders) {
+      if ($i -gt 0) { Write-Host '' }
+      Write-Banner $titles[$i]
+    }
     $pair = @(Compare-Pair $befores[$i] $afters[$i] $outputs[$i])[-1]
     if ($pair.Failed) {
       $failed++; $failedNames += $titles[$i]
@@ -265,6 +274,10 @@ function Compare-All {
     if ($pair.Differences) { $withDifferences += $titles[$i] } else { $withoutDifferences += $titles[$i] }
   }
 
+  if (-not $folders) {
+    if ($failed -gt 0) { return 1 }
+    return 0
+  }
   Write-Host ''
   Write-Banner 'Summary'
   foreach ($row in @(

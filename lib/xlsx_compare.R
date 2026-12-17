@@ -309,7 +309,7 @@ run_compare <- function(args) {
   report <- args[3]
   text_file <- args[4]
   tolerance <- as.numeric(args[5])
-  limit <- as.integer(args[6])
+  limit <- as.numeric(args[6])
   formulas <- identical(args[7], "formulas")
   write_text <- function(lines) {
     writeLines(enc2utf8(lines), con = text_file, useBytes = TRUE)
@@ -325,6 +325,10 @@ run_compare <- function(args) {
     return(1L)
   }
   text <- format_differences(result = result, limit = limit)
+  n_all <- nrow(result$differences) + length(result$only_before) + length(result$only_after)
+  if (report != "-" && n_all > 1048575) {
+    text <- c(text, sprintf("  Report:         only the first 1048575 of %d differences (the limit of an Excel sheet)", n_all))
+  }
   write_text(text)
   different <- nrow(result$differences) > 0 || length(result$only_before) > 0 || length(result$only_after) > 0
   if (!different) {

@@ -30,7 +30,7 @@
 # Without that file every address found is listed, and nothing is a problem.
 #   git_emails_all.ps1 [folder] [repository ...]   every repository, or only the ones named
 # The exit code is 1 if one of the addresses that must not appear is in a tracked file, or a
-# file could not be read.
+# file could not be read (or not searched, as mutool is missing).
 
 param(
   [Parameter(Position = 0, ValueFromRemainingArguments = $true)]
@@ -100,7 +100,10 @@ if (Test-Path -LiteralPath $emails_file -PathType Leaf) {
         if (-not $rest) { Write-Host "$emails_file, line ${number}: owner needs a name"; exit 1 }
         $owner = $rest
       }
-      '*@*' { $bad[$word.ToLowerInvariant()] = $true }
+      '*@*' {
+        if ($rest) { Write-Host "$emails_file, line ${number}: one address on a line, not: $line"; exit 1 }
+        $bad[$word.ToLowerInvariant()] = $true
+      }
       default { Write-Host "$emails_file, line ${number}: not an address, ok, skip or owner: $word"; exit 1 }
     }
   }
@@ -117,10 +120,11 @@ foreach ($repository in Get-ChildItem -LiteralPath $Root -Directory | Sort-Objec
   if ($skip_repo.ContainsKey($repo)) { $skipped += [pscustomobject]@{ Name = $repo; Why = 'named in emails.txt' }; continue }
   $url = git -C $dir remote get-url origin 2> $null
   if ($LASTEXITCODE -ne 0) { $skipped += [pscustomobject]@{ Name = $repo; Why = 'no origin' }; continue }
-  if ("$url" -notmatch 'github\.com[:/]+([^/]+)/') {
+  # the account after the host (a login, a port or a www. may come first), never a credential
+  if ("$url" -notmatch '^([a-z][a-z0-9+.-]*://)?([^/@]*@)?(www\.)?github\.com(:[0-9]+)?[:/]+([^/@:]+)/') {
     $skipped += [pscustomobject]@{ Name = $repo; Why = 'origin is not on GitHub' }
-  } elseif ($Matches[1] -ne $owner) {
-    $skipped += [pscustomobject]@{ Name = $repo; Why = "origin is $($Matches[1])'s" }
+  } elseif ($Matches[5] -ne $owner) {
+    $skipped += [pscustomobject]@{ Name = $repo; Why = "origin is $($Matches[5])'s" }
   } else {
     $repos += $dir
   }
@@ -201,6 +205,10 @@ for (var p = 0; p < doc.countPages(); p++) {
 }
 '@
 
+# the files that have their own reader below, so that git grep leaves them out (otherwise an
+# uncompressed PDF is found twice, and a pointer with such a name is counted twice)
+$special = foreach ($e in 'pdf', 'docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp') { ":(exclude,icase)*.$e" }
+
 # whether a file is a Git LFS pointer, the few lines that stand for a file kept in LFS
 function Test-Pointer([string]$path) {
   $stream = $null
@@ -255,7 +263,7 @@ $oldEncoding = $null
 try { $oldEncoding = [Console]::OutputEncoding; [Console]::OutputEncoding = New-Object Text.UTF8Encoding($false) } catch { $oldEncoding = $null }
 $oldLocale = $env:LC_ALL
 $problem_repos = @(); $problem_count = 0; $read_failed = 0
-$total_binary = 0; $total_pointers = 0
+$total_binary = 0; $total_pointers = 0; $tool_missing = 0
 
 try {
   [IO.File]::WriteAllText($jsFile, $jsCode)
@@ -268,12 +276,12 @@ try {
 
     # the text files: git grep reads the files of the working tree that git tracks, and not the
     # binary ones. With -z a line is the file, the line number and the match, each ended by NUL
-    foreach ($line in git -C $dir grep -I -n -o -z -E $emailEre 2> $null) {
+    foreach ($line in git -C $dir grep -I -n -o -z -E $emailEre -- . @special 2> $null) {
       $file, $at, $match = "$line" -split "`0", 3
       if ($null -eq $match) { continue }
       $records.Add([pscustomobject]@{ Where = "${file}:$at"; Address = $match })
     }
-    $pointers = @(git -C $dir grep -I -l -e '^version https://git-lfs.github.com/spec/v1$' 2> $null).Count
+    $pointers = @(git -C $dir grep -I -l -e '^version https://git-lfs.github.com/spec/v1$' -- . @special 2> $null).Count
     $is_text = @{}
     foreach ($file in Split-Nul (git -C $dir grep -I -l -z -e '' 2> $null)) { $is_text[$file] = $true }
 
@@ -287,7 +295,7 @@ try {
       if ($ext -in 'pdf', 'docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp') {
         if (Test-Pointer $path) { $pointers++; continue }
         if ($ext -eq 'pdf') {
-          if (-not $have_mutool) { $binary++; continue }
+          if (-not $have_mutool) { $tool_missing++; continue }
           $output = @(& mutool run $jsFile $path 2> $null)
           if ($LASTEXITCODE -ne 0) {
             $unreadable += "${file}: $((($output -join ' ') -replace '^Error: ', ''))"
@@ -429,6 +437,7 @@ if ($skipped.Count -gt 0) {
 }
 if ($total_binary -gt 0 -or $total_pointers -gt 0) { Write-Host "Not searched: $(Format-NotSearched $total_binary $total_pointers)" }
 if (-not $have_mutool -and $need_pdf) { Write-Host 'mutool is missing: PDF files were not searched' -ForegroundColor Yellow }
+if ($tool_missing -gt 0) { Write-Host "Incomplete: $(Format-Count $tool_missing 'PDF or Office file') not searched" -ForegroundColor Yellow }
 if (-not $have_config) {
   $shown = $emails_file
   if ($shown.StartsWith($HOME)) { $shown = '~' + $shown.Substring($HOME.Length) }
@@ -437,10 +446,16 @@ if (-not $have_config) {
   Write-Host '  ok anna@example.com       the one address that may appear in a repository'
   Write-Host '  anna@example.org          another address of yours: it must not appear'
 } elseif ($problem_count -gt 0) {
-  Write-Host "Addresses that must not appear: $(Format-Count $problem_count 'place') in $($problem_repos -join ' ')" -ForegroundColor Red
+  Write-Host "Addresses that must not appear: $(Format-Count $problem_count 'place') in $($problem_repos -join ', ')" -ForegroundColor Red
+} elseif ($repos.Count -eq 0) {
+  Write-Host 'No repository was looked at, so nothing was checked'
+} elseif ($bad.Count -eq 0) {
+  Write-Host 'emails.txt lists no address that must not appear, so nothing was checked'
+} elseif ($tool_missing -gt 0) {
+  Write-Host 'Not complete: no address that must not appear was found, but some files were not searched' -ForegroundColor Yellow
 } else {
   Write-Host 'None of your addresses that must not appear is in a tracked file' -ForegroundColor Green
 }
 if ($read_failed -gt 0) { Write-Host "$(Format-Count $read_failed 'file') could not be read" -ForegroundColor Yellow }
-if ($problem_count -gt 0 -or $read_failed -gt 0) { exit 1 }
+if ($problem_count -gt 0 -or $read_failed -gt 0 -or $tool_missing -gt 0) { exit 1 }
 exit 0

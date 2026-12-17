@@ -7,7 +7,8 @@
 # The settings file of the repository holds only the choices that suit every computer (theme,
 # panes, diagnostics, ...): never paths or programs (git, python, the working folder). They are
 # merged into the file of this computer, key by key: the keys of the repository's file are
-# set, and the keys only this computer has stay as they are. The other files are copied whole
+# set (a key that holds a group, such as panes, as a whole), and the keys only this computer
+# has stay as they are. The other files are copied whole
 # when they differ; files only this computer has are left alone. It shows what would change
 # (key: old -> new, or a diff) and asks first. A file that is replaced is kept next to it
 # (rstudio-prefs.json.2026-12-17_164300.bak) first; one that is a link (into a folder of
@@ -55,8 +56,11 @@ prefs="$rs_config/rstudio-prefs.json"
 if [ ! -f "$prefs_repo" ]; then
   echo "The settings are missing: $prefs_repo"; exit 1
 fi
-if ! jq -e 'type == "object"' "$prefs_repo" > /dev/null 2>&1; then
-  echo "The settings are not a valid JSON object: $prefs_repo"; exit 1
+# a JSON object whose keys (in every group too) are not empty and differ by more than case:
+# PowerShell, which keeps keys in a table that ignores case, cannot hold others
+is_settings='type == "object" and ([.. | objects | keys_unsorted | (map(ascii_downcase) | unique | length) == length and all(length > 0)] | all)'
+if ! jq -e "$is_settings" "$prefs_repo" > /dev/null 2>&1; then
+  echo "The settings are not a valid JSON object (empty keys, or keys that differ only in case, are not kept): $prefs_repo"; exit 1
 fi
 
 # a path as it is shown: with ~ for the home folder
@@ -112,10 +116,10 @@ fi
 # what becomes of the settings file: nothing, made, merged, or a problem to solve by hand first
 echo
 banner "${bold}Settings${reset}  (in $(shown "$prefs"))"
-settings_do=none; changes=""
+links=0; settings_do=none; changes=""
 repo_count=$(jq length "$prefs_repo")
 if [ -L "$prefs" ]; then
-  settings_do="link"
+  settings_do="link"; links=$((links + 1))
   echo "  $(shown "$prefs") is a link to $(readlink -f -- "$prefs"): left alone"
 elif [ ! -e "$prefs" ]; then
   settings_do="make"
@@ -126,9 +130,9 @@ elif [ ! -f "$prefs" ]; then
 elif ! grep -q '[^[:space:]]' "$prefs"; then
   settings_do="make"
   echo "  $(shown "$prefs") is empty: it is made with the $(count "$repo_count" setting) of the repository"
-elif ! jq -e 'type == "object"' "$prefs" > /dev/null 2>&1; then
+elif ! jq -e "$is_settings" "$prefs" > /dev/null 2>&1; then
   settings_do=problem
-  echo "  ${red}$(shown "$prefs") is not valid JSON, or not a JSON object:${reset} fix it or move it away,"
+  echo "  ${red}$(shown "$prefs") is not valid JSON, or not a JSON object (empty keys, or keys that differ only in case, are not kept):${reset} fix it or move it away,"
   echo "  then run this again. Nothing is changed meanwhile"
 else
   # a setting that holds a group (panes) is compared in its parts: panes.sidebar_visible
@@ -179,7 +183,7 @@ else
   for name in "${names[@]}"; do
     from="$here/$name"; to="$rs_config/$name"
     if [ -L "$to" ]; then
-      file_do+=(link)
+      file_do+=(link); links=$((links + 1))
       echo "  $name: $(shown "$to") is a link to $(readlink -f -- "$to"): left alone"
     elif [ ! -e "$to" ]; then
       file_do+=(make)
@@ -197,6 +201,7 @@ else
       echo "  It is replaced, and the old one kept as $name.<date and time>.bak"
     fi
   done
+  [ $files_problem -eq 1 ] && echo "  ${red}no file is copied${reset} until the one above is solved"
   [ ${#names[@]} -eq 0 ] && echo "  the repository keeps no keybindings, snippets, themes or dictionaries"
 fi
 
@@ -223,17 +228,21 @@ stamp=$(date +%Y-%m-%d_%H%M%S)
 # never half written; the one it replaces is copied first. $1 is the file to put there (or
 # jq to write the merged settings), $2 the place, $3 what it is called
 put_file() {
-  local kind=$1 from=$2 to=$3 label=$4 backup="" tmp
+  local kind=$1 from=$2 to=$3 label=$4 backup="" tmp n mode=644
   mkdir -p -- "$(dirname -- "$to")" || { echo "  ${red}$label: could not make the folder of $(shown "$to")${reset}"; return 1; }
   if [ -f "$to" ] && { [ "$kind" = file ] || grep -q '[^[:space:]]' "$to"; }; then
-    backup="$to.$stamp.bak"
-    if ! cp -p -- "$to" "$backup"; then
+    backup="$to.$stamp.bak"; n=0
+    # a backup is never overwritten: a run in the same second gets .1, .2, ...
+    while [ -e "$backup" ] || [ -L "$backup" ]; do n=$((n + 1)); backup="$to.$stamp.$n.bak"; done
+    if ! cp -p -- "$to" "$backup" 2> /dev/null; then
       echo "  ${red}$label: could not keep a copy of $(shown "$to"): it is as it was${reset}"; return 1
     fi
   fi
+  # the file that is replaced keeps its mode (a private one stays private)
+  [ -f "$to" ] && mode=$(stat -c %a -- "$to" 2> /dev/null || echo 644)
   if tmp=$(mktemp -- "$to.XXXXXX"); then
     if { if [ "$kind" = file ]; then cp -- "$from" "$tmp"; else merge_prefs > "$tmp"; fi; } &&
-       chmod 644 -- "$tmp" && mv -- "$tmp" "$to"; then
+       chmod "$mode" -- "$tmp" && mv -- "$tmp" "$to"; then
       echo "  ${green}$label: $(shown "$to") is as it should be${reset}"
       [ -n "$backup" ] && echo "  the old one is in $(shown "$backup")"
       return 0
@@ -260,7 +269,7 @@ if [ ${#todo[@]} -gt 0 ] && [ $dry_run -eq 0 ]; then
   if [[ " ${todo[*]} " == *" files "* ]]; then
     failed=0
     for i in "${!names[@]}"; do
-      case "${file_do[i]}" in make|replace) put_file file "$here/${names[i]}" "$rs_config/${names[i]}" "${names[i]}" || failed=1; changed=1 ;; esac
+      case "${file_do[i]}" in make|replace) if put_file file "$here/${names[i]}" "$rs_config/${names[i]}" "${names[i]}"; then changed=1; else failed=1; fi ;; esac
     done
     if [ $failed -eq 1 ]; then bad=$((bad + 1)); else good=$((good + 1)); fi
   fi
@@ -268,10 +277,15 @@ fi
 
 echo
 banner "${bold}Summary${reset}"
-if [ ${#todo[@]} -eq 0 ] && [ $problems -eq 0 ]; then
+if [ ${#todo[@]} -eq 0 ] && [ $problems -eq 0 ] && [ $links -gt 0 ]; then
+  echo "Nothing was changed: links were left alone, and what is behind them was not compared"
+elif [ ${#todo[@]} -eq 0 ] && [ $problems -eq 0 ]; then
   echo "RStudio is set up as in $(shown "$here"): nothing to do"
 elif [ $dry_run -eq 1 ]; then
   echo "Dry run: nothing was changed"
+elif [ $((bad + problems)) -gt 0 ]; then
+  echo "${red}Something failed or needs your action:${reset} see above"
+  [ $changed -eq 1 ] && echo "What was written is read when RStudio starts"
 elif [ $changed -eq 1 ]; then
   if [ $rstudio_is_running -eq 1 ]; then
     echo "RStudio was running: close it and start it again, to read the new files"

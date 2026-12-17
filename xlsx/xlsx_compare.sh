@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Compares two Excel workbooks cell by cell, or the workbooks of two folders that have the same
 # name, and says what is different: the sheets that are in one of them only; for each sheet the
-# cells that changed, as Sheet!B7: old -> new in reading order (up to 20 for each sheet, and how
-# many more); and the cells that are filled in one of them only. All the differences go to an
-# .xlsx report (sheet, cell, before, after, kind), as many as there are.
+# cells that changed, as Sheet!B7: old -> new in reading order (up to 20 for each kind of
+# difference in each sheet, and how many more); and the cells that are filled in one of them only. All the differences go to an
+# .xlsx report (sheet, cell, before, after, kind), all of them, up to the 1048575 rows of an Excel sheet.
 #   xlsx_compare.sh before.xlsx after.xlsx            report: after_compare.xlsx, next to after.xlsx
 #   xlsx_compare.sh before.xlsx after.xlsx diff.xlsx  into diff.xlsx (a folder gets NAME_compare.xlsx)
 #   xlsx_compare.sh before after                      two folders: reports into after/compare/
@@ -26,8 +26,9 @@
 # reports go to the folder "compare" in the second folder, or to the output folder given, and
 # the files found on one side only are listed. A pair without differences gets no report. When
 # a report exists, it asks before it replaces it (nothing is replaced without a terminal,
-# unless --yes is given). Needs R with its openxlsx2 package: it offers to install it.
-# The exit code is 1 if a file could not be read or a report could not be made; differences
+# unless --yes is given). Two folders end with a Summary and a table of the pairs; two files do not. Needs R with its openxlsx2 package: it offers to install it.
+# The exit code is 1 for a file that could not be read, a report that could not be made or that
+# exists without --yes and without a terminal, and a wrong option or argument; differences
 # are not an error.
 
 # the functions that several scripts share
@@ -62,7 +63,7 @@ fi
 if [[ ! "$tolerance" =~ ^([0-9]+\.?[0-9]*|\.[0-9]+)([eE][-+]?[0-9]+)?$ ]]; then
   echo "The tolerance must be a number that is not negative: $tolerance"; exit 1
 fi
-if [[ ! "$limit" =~ ^[0-9]+$ ]]; then
+if [[ ! "$limit" =~ ^[0-9]{1,9}$ ]]; then
   echo "The limit must be a whole number: $limit"; exit 1
 fi
 before_arg=${paths[0]}; after_arg=${paths[1]}; output_arg=${paths[2]:-}
@@ -112,7 +113,7 @@ compare_pair() (  # before, after, output
   Rscript "$r_code" before.xlsx after.xlsx "$report_file" text.txt "$tolerance" "$limit" "$formulas" 2> error.log
   status=$?
   if [ $status -ne 0 ] && [ $status -ne 10 ]; then
-    echo "${red}$(cat text.txt 2> /dev/null)${reset}"
+    [ -s text.txt ] && echo "${red}$(cat text.txt)${reset}"
     [ -s error.log ] && sed 's/^/  /' error.log
     [ -s text.txt ] || echo "${red}Error: R failed on '$before' and '$after'.${reset}"
     exit 1
@@ -121,6 +122,14 @@ compare_pair() (  # before, after, output
   if [ $status -eq 0 ]; then echo "$(printf '  %-16s' 'Output:')none (no differences)"; exit 0; fi
   if [ $report -eq 0 ]; then echo "10 0" > "$result"; exit 0; fi
   cd - > /dev/null || exit 1
+  # a report that exists is replaced only when asked, or with --yes
+  if [ -e "$output" ] && [ $yes -eq 0 ]; then
+    printf '  %-16s%s\n' 'Already there:' "$output"
+    if [ ! -t 0 ]; then
+      echo "${red}Not a terminal, so nothing can be asked: add --yes to replace it${reset}"; exit 1
+    fi
+    yes_no "Replace it?" || { echo "Nothing was changed"; echo "10 0" > "$result"; exit 0; }
+  fi
   mkdir -p -- "$(dirname -- "$output")" && mv -f -- "$work/report.xlsx" "$output" 2> /dev/null || {
     echo "${red}Error: cannot write '$output'.${reset}"; exit 1; }
   echo "10 1" > "$result"
@@ -130,17 +139,21 @@ compare_pair() (  # before, after, output
 # the report of a pair, from the name of the second file: NAME_compare.xlsx
 output_name() { local name; name=$(basename -- "$1"); printf '%s_compare.xlsx' "${name%.[Xx][Ll][Ss][Xx]}"; }
 
+# a folder without the slashes at its end (but / stays), and a name inside a folder
+no_slash() { local path=$1; while [ ${#path} -gt 1 ] && [ "${path%/}" != "$path" ]; do path=${path%/}; done; printf '%s' "$path"; }
+join_name() { if [ "$1" = / ]; then printf '/%s' "$2"; else printf '%s/%s' "$1" "$2"; fi; }
+
 # what is compared: the files of each pair, how they are called, and the report of each
 befores=(); afters=(); outputs=(); titles=(); only_before=(); only_after=()
 if [ $folders -eq 1 ]; then
   list() { find "$1" -maxdepth 1 -type f -iname '*.xlsx' ! -name '~$*' -printf '%f\n' | LC_ALL=C sort; }
   names_before=$(list "$before_arg"); names_after=$(list "$after_arg")
-  outdir=${output_arg:-"$after_arg/compare"}
+  outdir=$(no_slash "${output_arg:-"$(no_slash "$after_arg")/compare"}")
   while IFS= read -r name; do
     [ -n "$name" ] || continue
     if grep -qxF -- "$name" <<< "$names_after"; then
       befores+=("$before_arg/$name"); afters+=("$after_arg/$name")
-      outputs+=("$outdir/$(output_name "$name")"); titles+=("$name")
+      outputs+=("$(join_name "$outdir" "$(output_name "$name")")"); titles+=("$name")
     else
       only_before+=("$name")
     fi
@@ -166,8 +179,8 @@ else
     else
       outputs=("$after_dir/$(output_name "$after_arg")")
     fi
-  elif [ -d "$output_arg" ]; then
-    outputs=("$output_arg/$(output_name "$after_arg")")
+  elif [ -d "$output_arg" ] || [[ "$output_arg" == */ ]]; then
+    outputs=("$(join_name "$(no_slash "$output_arg")" "$(output_name "$after_arg")")")
   else
     outputs=("$output_arg")
   fi
@@ -186,26 +199,19 @@ if [ $report -eq 1 ]; then
     fi
   done
 
-  # a report that exists is replaced only when asked, or with --yes
-  exists=()
-  for out in "${outputs[@]}"; do
-    [ -e "$out" ] && exists+=("$out")
-  done
-  if [ ${#exists[@]} -gt 0 ] && [ $yes -eq 0 ]; then
-    echo "Already there:"
-    printf '  %s\n' "${exists[@]}"
-    if [ ! -t 0 ]; then
-      echo "Not a terminal, so nothing can be asked: add --yes to replace them"; exit 1
-    fi
-    yes_no "Replace $(count "${#exists[@]}" file)?" || { echo "Nothing was changed"; exit 0; }
+  # the folder of the reports can be made
+  if [ $folders -eq 1 ] && [ -e "$outdir" ] && [ ! -d "$outdir" ]; then
+    echo "Error: cannot write to '$outdir': it is not a folder."; exit 1
   fi
 fi
 
 made=0; failed=0; nothing=0
 with_differences=(); without_differences=(); failed_names=()
 for i in "${!befores[@]}"; do
-  [ "$i" -gt 0 ] && echo
-  banner "${bold}${titles[i]}${reset}"
+  if [ $folders -eq 1 ]; then
+    [ "$i" -gt 0 ] && echo
+    banner "${bold}${titles[i]}${reset}"
+  fi
   if compare_pair "${befores[i]}" "${afters[i]}" "${outputs[i]}"; then
     read -r changed was_made < "$result"
     [ "$was_made" -eq 1 ] && made=$((made + 1)) || nothing=$((nothing + 1))
@@ -215,6 +221,9 @@ for i in "${!befores[@]}"; do
   fi
 done
 
+if [ $folders -eq 0 ]; then
+  [ $failed -eq 0 ]; exit
+fi
 echo
 banner "${bold}Summary${reset}"
 list_line() {  # title, names

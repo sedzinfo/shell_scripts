@@ -8,13 +8,15 @@
 # does not tell the letters either (a font in a plain Latin encoding is fine without one). A
 # subset holds only the letters the file uses: that is normal, and good. It takes files and
 # folders (the PDFs in a folder, not those in the folders inside it); several files get a banner
-# each, and the Summary names the files with problems. With --tsv it prints one line for each
-# font instead, separated by tabs (file, font, type, embedded, subset, searchable), with the
-# titles on the first line, to open in a spreadsheet.
+# each, and the Summary names the files with problems. From 3 files on it also lists the fonts
+# that only some of the files use: in a batch made from one template that can be a fallback
+# font, which typst takes for letters the main font lacks (information only). With --tsv it
+# prints one line for each font instead, separated by tabs (file, font, type, embedded, subset,
+# searchable), with the titles on the first line, to open in a spreadsheet.
 # Uses pdffonts (Poppler), installed with winget when missing.
 #   pdf_fonts.ps1 report.pdf                the fonts of one file
 #   pdf_fonts.ps1 a.pdf folder              several files, a banner for each
-#   pdf_fonts.ps1 --tsv *.pdf > fonts.tsv   one line for each font, to open in a spreadsheet
+#   pdf_fonts.ps1 --tsv *.pdf | Out-File -Encoding utf8 fonts.tsv   one line for each font, to open in a spreadsheet
 #   pdf_fonts.ps1 --strict *.pdf            text that cannot be searched is an error too
 # The exit code is 1 if a font is not embedded, or a file is missing, is not a PDF or cannot be
 # read. Text that cannot be searched does not make it 1 (a PDF with a symbol font of its own is
@@ -28,10 +30,13 @@ param(
 $tsv = $false
 $strict = $false
 $args2 = @()
+$optionsEnded = $false
 foreach ($arg in $Arguments) {
-  if ($arg -eq '--tsv') { $tsv = $true }
+  if ($optionsEnded) { $args2 += $arg }
+  elseif ($arg -eq '--') { $optionsEnded = $true }
+  elseif ($arg -eq '--tsv') { $tsv = $true }
   elseif ($arg -eq '--strict') { $strict = $true }
-  elseif ($arg -like '-*') { Write-Host "Unknown option: $arg (help: pdf_fonts.ps1 -?)"; exit 1 }
+  elseif ($arg -like '-?*') { Write-Host "Unknown option: $arg (help: pdf_fonts.ps1 -?)"; exit 1 }
   else { $args2 += $arg }
 }
 
@@ -53,10 +58,21 @@ if (-not (Get-Command pdffonts -ErrorAction SilentlyContinue)) {
 # missing file, which is reported when its turn comes
 $items = @()
 foreach ($arg in $args2) {
-  $path = $arg.Trim().Trim('"') -replace '^~', $HOME
+  $path = $arg -replace '^~', $HOME
+  # PowerShell does not expand a wildcard for a script, as bash does: do it here
+  if ($path -match '[*?]' -and -not (Test-Path -LiteralPath $path)) {
+    $dir = [IO.Path]::GetDirectoryName($path)
+    $names = [string[]]@(Get-ChildItem -Path $path -File -ErrorAction SilentlyContinue | ForEach-Object Name)
+    if ($names.Count -gt 0) {
+      [Array]::Sort($names, [StringComparer]::Ordinal)
+      foreach ($name in $names) { if ($dir) { $items += "$dir/$name" } else { $items += $name } }
+      continue
+    }
+  }
   if (Test-Path -LiteralPath $path -PathType Container) {
-    $found = @(Get-ChildItem -LiteralPath $path -File | Where-Object { $_.Extension -ieq '.pdf' } |
-      Sort-Object { $_.Name } -Culture ([cultureinfo]::InvariantCulture) | ForEach-Object Name)
+    $names = [string[]]@(Get-ChildItem -LiteralPath $path -File | Where-Object { $_.Extension -ieq '.pdf' } | ForEach-Object Name)
+    [Array]::Sort($names, [StringComparer]::Ordinal)
+    $found = $names
     if ($found.Count -gt 0) {
       $dir = $path.TrimEnd('/', '\')
       foreach ($name in $found) { $items += "$dir/$name" }
@@ -68,7 +84,7 @@ foreach ($arg in $args2) {
 
 # reads the fonts of a file: a list of objects (Name, Type, Emb, Sub, Search), or $null when it
 # fails, with the reason in $script:readError
-$typePattern = 'CID Type 0C|CID Type 0|CID TrueType|CID OpenType|Type 1C|Type 1|Type 3|TrueType|OpenType|unknown'
+$typePattern = 'CID Type 0C \(OT\)|CID TrueType \(OT\)|Type 1C \(OT\)|TrueType \(OT\)|CID Type 0C|CID Type 0|CID TrueType|Type 1C|Type 1|Type 3|TrueType|unknown'
 $linePattern = "^(.+?)\s+($typePattern)\s+(\S+)\s+(yes|no)\s+(yes|no)\s+(yes|no)\s+\d+\s+\d+\s*$"
 function Read-Fonts([string]$file) {
   $script:readError = ''
@@ -83,9 +99,14 @@ function Read-Fonts([string]$file) {
     else { $script:readError = "'$file' cannot be read as a PDF." }
     return $null
   }
+  # the table has two title lines; a line that does not fit the table is an error, as a
+  # different layout of pdffonts would otherwise look like a file without fonts
+  $unexpected = "'$file' gave unexpected output of pdffonts."
+  if ("$($out | Select-Object -First 1)" -notmatch '^name\s') { $script:readError = $unexpected; return $null }
   $fonts = @()
   foreach ($line in ($out | Select-Object -Skip 2)) {
-    if ("$line" -notmatch $linePattern) { continue }
+    if ("$line" -notmatch '\S') { continue }
+    if ("$line" -notmatch $linePattern) { $script:readError = $unexpected; return $null }
     # the next match replaces $Matches: take what is needed first
     $name = $Matches[1]; $type = $Matches[2]; $encoding = $Matches[3]
     $emb = $Matches[4]; $sub = $Matches[5]; $uni = $Matches[6]
@@ -105,6 +126,36 @@ function Read-Fonts([string]$file) {
 function Join-List([string[]]$list) { return ($list -join ', ') }
 
 # a table cell: the text padded to the width, then in the color
+# a list of at most 5 items, then +N more
+function Join-Short([string[]]$list) {
+  $text = ($list | Select-Object -First 5) -join ', '
+  if ($list.Count -gt 5) { $text += ", +$($list.Count - 5) more" }
+  return $text
+}
+
+# with 3 or more files: the fonts that only some of them use (information only). Files made from
+# one template use the same fonts: a font in only a few of them can be a fallback font that typst
+# took for letters the main font lacks. It shows the files that use the font when they are fewer
+# than half, otherwise the files that lack it.
+function Write-FontsSomeFiles {
+  $total = $fontFiles.Count
+  if ($total -lt 3) { return }
+  $some = @($fontOrder | Where-Object { $fontIn[$_].Count -lt $total })
+  if ($some.Count -eq 0) { return }
+  Write-Host '  Fonts used by only some files:'
+  foreach ($name in ($some | Select-Object -First 10)) {
+    $k = $fontIn[$name].Count
+    $uses = (2 * $k -lt $total)
+    $list = @()
+    for ($i = 0; $i -lt $total; $i++) {
+      if ($fontIn[$name].Contains($i) -eq $uses) { $list += $fontFiles[$i] }
+    }
+    if ($uses) { Write-Host "    $name ($k of $total files): $(Join-Short $list)" }
+    else { Write-Host "    $name ($k of $total files), not in: $(Join-Short $list)" }
+  }
+  if ($some.Count -gt 10) { Write-Host "    +$($some.Count - 10) more fonts" }
+}
+
 function Write-Cell([string]$text, [int]$width, [string]$color) {
   $padded = $text.PadRight($width)
   if ($color) { Write-Host $padded -ForegroundColor $color -NoNewline } else { Write-Host $padded -NoNewline }
@@ -115,13 +166,16 @@ function Write-Cell([string]$text, [int]$width, [string]$color) {
 $oldEncoding = $null
 try { $oldEncoding = [Console]::OutputEncoding; [Console]::OutputEncoding = New-Object Text.UTF8Encoding($false) } catch { $oldEncoding = $null }
 $failed = $false
-$first = $true
+$fontIn = New-Object 'System.Collections.Generic.Dictionary[string,System.Collections.Generic.List[int]]'
+$fontOrder = New-Object 'System.Collections.Generic.List[string]'
+$fontFiles = New-Object 'System.Collections.Generic.List[string]'
 $filesDone = 0
 $fontsTotal = 0
 $badEmbedded = @()
 $badSearch = @()
 $badRead = @()
 try {
+  if ($tsv) { Write-Output "file`tfont`ttype`tembedded`tsubset`tsearchable" }
   foreach ($file in $items) {
     # with several files each one starts with its banner, also one that is missing, so that
     # its message is not taken for one about the file before it
@@ -144,6 +198,15 @@ try {
     $fonts = @($fonts)
     $filesDone++
     $fontsTotal += $fonts.Count
+    # which files use which font (once for each file); a file without fonts is not counted: a
+    # scan has no text, so that no font is missing from it
+    if ($fonts.Count -gt 0) {
+      $fontFiles.Add($file)
+      foreach ($name in @($fonts | ForEach-Object Name | Select-Object -Unique)) {
+        if (-not $fontIn.ContainsKey($name)) { $fontIn[$name] = New-Object 'System.Collections.Generic.List[int]'; $fontOrder.Add($name) }
+        $fontIn[$name].Add($fontFiles.Count - 1)
+      }
+    }
 
     $missing = @($fonts | Where-Object { $_.Emb -eq 'no' } | ForEach-Object Name)
     $unsearchable = @($fonts | Where-Object { $_.Search -eq 'no' } | ForEach-Object Name)
@@ -151,10 +214,8 @@ try {
     if ($unsearchable.Count -gt 0) { if ($strict) { $failed = $true }; $badSearch += $file }
 
     if ($tsv) {
-      if ($first) { Write-Host "file`tfont`ttype`tembedded`tsubset`tsearchable" }
-      $first = $false
       foreach ($font in $fonts) {
-        Write-Host (($file -replace "[`t`n]", ' ') + "`t$($font.Name)`t$($font.Type)`t$($font.Emb)`t$($font.Sub)`t$($font.Search)")
+        Write-Output (($file -replace "[`t`n]", ' ') + "`t$($font.Name)`t$($font.Type)`t$($font.Emb)`t$($font.Sub)`t$($font.Search)")
       }
       continue
     }
@@ -197,6 +258,7 @@ try {
     if ($badEmbedded.Count -gt 0) { Write-Host '  ' -NoNewline; Write-Host 'Not embedded:' -ForegroundColor Red -NoNewline; Write-Host "       $(Join-List $badEmbedded)" }
     if ($badSearch.Count -gt 0) { Write-Host '  ' -NoNewline; Write-Host 'Not searchable:' -ForegroundColor Yellow -NoNewline; Write-Host "     $(Join-List $badSearch)" }
     if ($badRead.Count -gt 0) { Write-Host '  ' -NoNewline; Write-Host 'Cannot be read:' -ForegroundColor Red -NoNewline; Write-Host "     $(Join-List $badRead)" }
+    Write-FontsSomeFiles
   }
 } finally {
   if ($oldEncoding) { try { [Console]::OutputEncoding = $oldEncoding } catch { Write-Verbose 'The console encoding could not be restored.' } }

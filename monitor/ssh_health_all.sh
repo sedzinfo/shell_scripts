@@ -3,15 +3,16 @@
 # with the same format), or of the machines named: one table with a line per machine, then a part
 # for each machine that has problems, then Summary. Read-only, with no sudo: each machine gets one
 # short read-only script over ssh and sends back what it finds, and nothing is changed.
-#   ssh_health_all.sh [--list file] [machine ...]
+#   ssh_health_all.sh [--list file] [--strict] [machine ...]
 # What it looks at, and when it is a problem (yellow: look at it, red: act):
 #   reached     no login, a password asked or an unknown host key: red
 #   uptime      shown only
 #   load        the 5 minute load per CPU: 1 or more yellow, 2 or more red
 #   RAM         used (what is not available): 90% yellow, 95% red
 #   disk        each local filesystem (ext4, xfs, btrfs, vfat, ntfs, ...): 90% yellow, 95% red
-#   reboot      required: yellow, red after 7 days, with the packages. Only where
-#               update-notifier-common is installed (Ubuntu, Linux Mint), else "?"
+#   reboot      required: yellow, red after 7 days, with the packages (Ubuntu, Linux Mint). Without
+#               update-notifier-common (Raspberry Pi OS): the running kernel is gone from
+#               /lib/modules, yellow. "?" where neither can tell
 #   updates     pending, from the last apt update: 20 or more yellow; any for security red
 #   failed      failed systemd units: any red
 #   temp        the hottest sensor: 70 C yellow, 80 C red
@@ -23,16 +24,19 @@
 # line; with none named, all are checked. All at the same time, 8 at a time. The logins must
 # not ask for a password (setup/ssh_setup_keys.sh sets that up): a machine that asks is red.
 #   --list ~/servers.txt   another list of machines
-# The exit code is 1 when a machine cannot be reached or has a problem.
+#   --strict               a yellow finding makes the exit code 1 too
+# The exit code is 1 when a machine cannot be reached or has a red problem (with --strict, a
+# yellow one too), so that cron notices. Yellow findings are named in the Summary.
 
 # the functions that several scripts share
 # shellcheck source-path=SCRIPTDIR
 . "$(dirname "${BASH_SOURCE[0]}")/../lib/helpers.sh" || exit 1
 
-file="$HOME/.ssh/machines.txt"; only=()
+file="$HOME/.ssh/machines.txt"; only=(); strict=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --list)    [ $# -lt 2 ] && { echo "--list needs a file (see --help)"; exit 1; }; file=$2; shift ;;
+    --strict)  strict=1 ;;
     -h|--help) sed -n '2,/^$/{s/^# \{0,1\}//;p}' "$0"; exit 0 ;;
     -*)        echo "Unknown option: $1 (see --help)"; exit 1 ;;
     *)         only+=("$1") ;;
@@ -62,7 +66,8 @@ echo "cpus=$(nproc 2> /dev/null || grep -c '^processor' "$root/proc/cpuinfo")"
 awk '/^MemTotal:/ {t = $2} /^MemAvailable:/ {a = $2} END {print "mem_total_kb=" t; print "mem_avail_kb=" a}' "$root/proc/meminfo"
 # the local disks: mount point, percent used, size and used in KB
 timeout 10 df -PTl 2> /dev/null | awk 'NR > 1 && $2 ~ /^(ext[234]|xfs|btrfs|vfat|f2fs|ntfs3?|exfat|zfs|fuseblk|jfs|reiserfs)$/ && !seen[$1]++ {print "disk=" $7 "|" $6 + 0 "|" $3 "|" $4}'
-# a reboot is required when the packages left this file; without update-notifier-common it is unknown
+# a reboot is required when the packages left this file. Without update-notifier-common (Raspberry Pi OS)
+# it is when the modules of the running kernel are gone from /lib/modules, as after a kernel upgrade
 reboot_file="$root/var/run/reboot-required"
 if [ -e "$reboot_file" ]; then
   since=$(stat -c %Y "$reboot_file")
@@ -72,6 +77,8 @@ if [ -e "$reboot_file" ]; then
   [ -r "$reboot_file.pkgs" ] && echo "reboot_pkgs=$(sort -u "$reboot_file.pkgs" | tr '\n' ' ' | sed 's/ $//')"
 elif dpkg-query -W -f='${Status}' update-notifier-common 2> /dev/null | grep -q 'ok installed'; then
   echo "reboot=0"
+elif [ -d "$root/lib/modules" ] && release=$(uname -r); then
+  if [ -d "$root/lib/modules/$release" ]; then echo "reboot=0"; else echo "reboot=1"; echo "reboot_why=kernel"; fi
 else
   echo "reboot=?"
 fi
@@ -79,7 +86,7 @@ fi
 if command -v apt-get > /dev/null; then
   if plan=$(timeout 60 apt-get -s -o Debug::NoLocking=1 dist-upgrade 2> /dev/null); then
     echo "updates=$(grep -c '^Inst ' <<< "$plan")"
-    echo "security=$(grep '^Inst ' <<< "$plan" | grep -ci 'security')"
+    echo "security=$(sed -n 's/^Inst [^(]*(//p' <<< "$plan" | grep -ci 'security')"
   else
     echo "updates=?"; echo "security=?"
   fi
@@ -191,13 +198,14 @@ fi
 
 # the name of each machine in the table: its host, with the port when that is not 22; the
 # whole user@host:port where two machines would have the same name
-names=()
+names=(); short=()
 for i in "${!lines[@]}"; do
-  names[i]=${hosts[$i]}; [ "${ports[$i]}" != 22 ] && names[i]+=":${ports[$i]}"
+  short[i]=${hosts[$i]}; [ "${ports[$i]}" != 22 ] && short[i]+=":${ports[$i]}"
+  names[i]=${short[$i]}
 done
 for i in "${!lines[@]}"; do
   for j in "${!lines[@]}"; do
-    [ "$i" != "$j" ] && [ "${names[$i]}" = "${names[$j]}" ] && { names[i]=${labels[$i]}; break; }
+    [ "$i" != "$j" ] && [ "${short[$i]}" = "${short[$j]}" ] && { names[i]=${labels[$i]}; break; }
   done
 done
 
@@ -326,13 +334,18 @@ judge() {
   # reboot
   case "${v[reboot]:-?}" in
     1)
+      if [ "${v[reboot_why]:-}" = kernel ]; then
+        put "$i" 7 "yes" y
+        problem y "reboot required: the modules of the running kernel are gone (a kernel upgrade)"
+      else
       days=${v[reboot_days]:-0}; level_of=y
       is_number "$days" || days=0
       [ "$days" -ge 7 ] && level_of=r
       put "$i" 7 "yes, ${days}d" "$level_of"
       texts="reboot required since ${v[reboot_since]:-?} ($(count "$days" day))"
       [ -n "${v[reboot_pkgs]:-}" ] && texts+=", for: ${v[reboot_pkgs]}"
-      problem "$level_of" "$texts" ;;
+      problem "$level_of" "$texts"
+      fi ;;
     0) put "$i" 7 "no" ;;
     *) put "$i" 7 "?" g ;;
   esac

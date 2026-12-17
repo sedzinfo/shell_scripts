@@ -20,8 +20,10 @@
 # git branch name commit. Nothing on GitHub is deleted, and neither is the current branch, a
 # branch in a worktree, or a branch whose commits are not all on GitHub. A branch merged on
 # GitHub with Squash and merge or Rebase and merge does not show as merged, as its commits are
-# not in the target: it shows as upstream gone, or on GitHub. The exit code is 1 if a branch
-# could not be deleted.
+# not in the target: it shows as upstream gone, or on GitHub. A branch that has no commits of
+# its own yet (the same commit as the target) is merged too. Nothing is deleted in a
+# repository that could not be fetched, and with -NoFetch the comparison is with the last
+# fetch. The exit code is 1 if a branch could not be deleted.
 
 param(
   [Parameter(Position = 0, ValueFromRemainingArguments = $true)]
@@ -55,7 +57,8 @@ if (-not $Root) {
 # ask for the folder until one that exists is given (~ works, and the quotes of "Copy as path")
 while (-not (Test-Path -LiteralPath $Root -PathType Container)) {
   Write-Host "Folder not found: $Root"
-  # with -NonInteractive Read-Host fails: that quits too, instead of asking forever
+  # without a terminal nothing can be asked (and with -NonInteractive Read-Host fails)
+  if ([Console]::IsInputRedirected) { exit 1 }
   try { $Root = Read-Host 'Folder with the repositories (empty to quit)' } catch { exit 1 }
   if (-not $Root) { exit 1 }
   $Root = $Root.Trim().Trim('"') -replace '^~', $HOME
@@ -84,25 +87,37 @@ try {
   # the repositories; a folder that is another worktree of one of them is left out (they share
   # their branches, so the same ones would be listed, and deleted, twice), and the folder that
   # holds the repository itself comes before one that holds only a worktree of it
-  $candidates = @(Get-ChildItem -LiteralPath $Root -Directory | Sort-Object { $_.Name } |
-    Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName '.git') } |
-    Where-Object { $only.Count -eq 0 -or $only -contains $_.Name })
-  $seen = @{}; $repositories = @()
+  # a folder that is itself a repository (such as /var/www/html) is the only one; the names are
+  # in byte order and case matters, as in the .sh (so sedzinfo comes before sedzinfo.github.io)
+  $ordinal = [StringComparer]::Ordinal
+  if (Test-Path -LiteralPath (Join-Path $Root '.git')) {
+    $found = @(Get-Item -LiteralPath $Root)
+  } else {
+    $found = @(Get-ChildItem -LiteralPath $Root -Directory |
+      Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName '.git') })
+  }
+  $found = @($found | Where-Object { $only.Count -eq 0 -or $only -ccontains $_.Name })
+  $names = @($found | ForEach-Object { $_.Name })
+  $candidates = @($found)
+  if ($candidates.Count -gt 1) { [Array]::Sort($names, $candidates, $ordinal) }
+  if ($candidates.Count -eq 0) {
+    if ($only.Count -gt 0) { Write-Host "No git repositories named $($only -join ' ') in $Root" } else { Write-Host "No git repositories in $Root" }
+    exit 1
+  }
+  $seen = [hashtable]::new($ordinal); $repositories = @()
   foreach ($kind in 'Container', 'Leaf') {
     foreach ($candidate in $candidates) {
       if (-not (Test-Path -LiteralPath (Join-Path $candidate.FullName '.git') -PathType $kind)) { continue }
-      $common = "$(git -C $candidate.FullName rev-parse --git-common-dir 2> $null)"
-      if ($common) { $common = [IO.Path]::GetFullPath([IO.Path]::Combine($candidate.FullName, $common)).TrimEnd('\', '/') } else { $common = $candidate.FullName }
+      # the common git folder as git itself writes it: symbolic links resolved, as pwd -P does
+      $common = "$(git -C $candidate.FullName rev-parse --path-format=absolute --git-common-dir 2> $null)".TrimEnd('\', '/')
+      if (-not $common) { $common = $candidate.FullName }
       if ($seen.ContainsKey($common)) { continue }
       $seen[$common] = $true
       $repositories += $candidate
     }
   }
-  $repositories = @($repositories | Sort-Object { $_.Name } )
-  if ($repositories.Count -eq 0) {
-    if ($only.Count -gt 0) { Write-Host "No git repositories named $($only -join ' ') in $Root" } else { Write-Host "No git repositories in $Root" }
-    exit 1
-  }
+  $names = @($repositories | ForEach-Object { $_.Name })
+  if ($repositories.Count -gt 1) { [Array]::Sort($names, $repositories, $ordinal) }
   $withOrigin = @($repositories | Where-Object {
     git -C $_.FullName remote get-url origin *> $null
     $LASTEXITCODE -eq 0
@@ -112,9 +127,14 @@ try {
   # deleted on GitHub (fetch.prune), which "upstream gone" needs
   $unfetchedFolders = @()
   if (-not $NoFetch) {
-    $env:GIT_CONFIG_COUNT = '1'; $env:GIT_CONFIG_KEY_0 = 'fetch.prune'; $env:GIT_CONFIG_VALUE_0 = 'true'
+    # added after the git settings the environment may already hold, which are put back after
+    $oldCount = $env:GIT_CONFIG_COUNT
+    $n = if ($oldCount) { [int]$oldCount } else { 0 }
+    $env:GIT_CONFIG_COUNT = "$($n + 1)"
+    Set-Item "Env:GIT_CONFIG_KEY_$n" 'fetch.prune'; Set-Item "Env:GIT_CONFIG_VALUE_$n" 'true'
     try { $unfetchedFolders = @(Invoke-FetchAll $withOrigin) } finally {
-      Remove-Item Env:GIT_CONFIG_COUNT, Env:GIT_CONFIG_KEY_0, Env:GIT_CONFIG_VALUE_0 -ErrorAction SilentlyContinue
+      Remove-Item "Env:GIT_CONFIG_KEY_$n", "Env:GIT_CONFIG_VALUE_$n" -ErrorAction SilentlyContinue
+      if ($null -ne $oldCount) { $env:GIT_CONFIG_COUNT = $oldCount } else { Remove-Item Env:GIT_CONFIG_COUNT -ErrorAction SilentlyContinue }
     }
   }
 
@@ -130,9 +150,9 @@ try {
     $repo = $repository.Name
     $current = "$(git -C $dir symbolic-ref -q --short HEAD 2> $null)"
     if (-not (git -C $dir for-each-ref --count=1 refs/heads)) { continue }
-    if ($withOrigin -notcontains $dir) { $noOrigin++; continue }
-    $note = ''
-    if (-not $NoFetch -and $unfetchedFolders -contains $dir) { $unfetched += $repo; $note = '  not fetched' }
+    if ($withOrigin -cnotcontains $dir) { $noOrigin++; continue }
+    $note = ''; $stale = $false
+    if (-not $NoFetch -and $unfetchedFolders -ccontains $dir) { $unfetched += $repo; $note = '  not fetched'; $stale = $true }
 
     # the branches of origin that a branch can be merged into: its default branch first
     $remoteRefs = @(git -C $dir for-each-ref '--format=%(refname)' refs/remotes/origin)
@@ -199,7 +219,9 @@ try {
       if ($colors[$row.Rank]) { Write-Host $text -ForegroundColor $colors[$row.Rank] -NoNewline } else { Write-Host $text -NoNewline }
       if ($row.Detail) { Write-Host "  $($row.Detail)" } else { Write-Host '' }
       $states[$row.Rank]++; $listed++
-      if ($row.Rank -eq 1) {
+      # not in a repository that could not be fetched: origin's branches there are as old as the
+      # last fetch, and may no longer be what is on GitHub
+      if ($row.Rank -eq 1 -and -not $stale) {
         $toDelete += [pscustomobject]@{ Dir = $dir; Repo = $repo; Branch = $row.Branch; Target = $row.Target; Sha = $row.Sha }
       }
     }
@@ -265,7 +287,7 @@ try {
     Write-Host ''
   }
   if ($noOrigin -gt 0) { Write-Host "No origin to compare with in $noOrigin of them" -ForegroundColor Yellow }
-  if ($unfetched.Count -gt 0) { Write-Host "Not fetched: $($unfetched -join ' ')" -ForegroundColor Yellow }
+  if ($unfetched.Count -gt 0) { Write-Host "Not fetched: $($unfetched -join ' ')$(if ($DeleteMerged) { ' (nothing is deleted there)' })" -ForegroundColor Yellow }
   if (-not $DeleteMerged) {
     if ($states[1] -gt 0) { Write-Host "Add -DeleteMerged to delete the $(Format-Branches $states[1] 'merged')" }
     exit 0

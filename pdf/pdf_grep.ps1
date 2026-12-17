@@ -18,7 +18,9 @@
 #   pdf_grep.ps1 -Word art reports\            whole words only: art, not part or smart
 #   pdf_grep.ps1 -Exact Report reports\        the same case and accents only
 # The pattern is plain text, so a | cannot be searched for. With -Pattern TEXT, every other
-# argument is a file or a folder (a pattern that starts with a dash needs it). The files are
+# argument is a file or a folder (a pattern that starts with a dash needs it); a file that
+# starts with a dash is given as .\name. A link to a PDF is searched like the PDF, a link to a
+# folder is not followed. The short options of pdf_grep.sh work here too: -e -x -w -c -L. The files are
 # searched in the order given, those of a folder sorted by name. A file that is not a PDF is an
 # error, as is one that is missing or has a password. The exit code is 0 when something was
 # found, 1 when nothing was found and 2 when a file could not be read or another error
@@ -27,11 +29,11 @@
 param(
   [Parameter(Position = 0, ValueFromRemainingArguments = $true)]
   [string[]]$Arguments,
-  [string]$Pattern,
-  [switch]$Exact,
-  [switch]$Word,
-  [switch]$Count,
-  [switch]$Missing
+  [Alias('e')][string]$Pattern,
+  [Alias('x')][switch]$Exact,
+  [Alias('w')][switch]$Word,
+  [Alias('c')][switch]$Count,
+  [Alias('L')][switch]$Missing
 )
 
 # the functions that several scripts share
@@ -40,7 +42,11 @@ try { . "$PSScriptRoot/../lib/helpers.ps1" } catch { Write-Host $_; exit 2 }
 $args2 = @()
 foreach ($arg in $Arguments) {
   if ($arg.Length -gt 1 -and $arg -like '-*') { Write-Host "Unknown option: $arg (help: pdf_grep.ps1 -?)"; exit 2 }
-  $args2 += ($arg.Trim().Trim('"') -replace '^~', $HOME)
+  if (-not (Test-Path -LiteralPath $arg)) {
+    $arg = $arg.Trim().Trim('"')
+    if ($arg -eq '~' -or $arg.StartsWith('~/') -or $arg.StartsWith('~\')) { $arg = $HOME + $arg.Substring(1) }
+  }
+  $args2 += $arg
 }
 # without -Pattern the first argument is the pattern
 $patternText = $Pattern
@@ -135,7 +141,8 @@ function Get-FoldedLine([string]$line) {
 $foldedPatterns = @()
 foreach ($one in $patterns) {
   $folded = (Get-FoldedLine (Compress-Spaces $one))[0]
-  if ($folded) { $foldedPatterns += $folded }
+  if (-not $folded) { Write-Host 'Error: a pattern is empty.'; exit 2 }
+  $foldedPatterns += $folded
 }
 function Search-Text([string]$text) {
   $pages = $text.Split([char]12)
@@ -215,7 +222,15 @@ function Write-Cannot([string]$file, [string]$message, [string]$reason) {
 }
 
 function Search-File([string]$file) {
-  if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
+  # a link whose target is missing is not found, as in pdf_grep.sh
+  $item = Get-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue
+  $dangling = $false
+  if ($item -and $item.LinkType) {
+    $target = [string]($item.Target | Select-Object -First 1)
+    if (-not [IO.Path]::IsPathRooted($target)) { $target = Join-Path (Split-Path -Parent $item.FullName) $target }
+    $dangling = -not (Test-Path -LiteralPath $target)
+  }
+  if ($dangling -or -not (Test-Path -LiteralPath $file -PathType Leaf)) {
     Write-Cannot $file "Error: File '$file' not found." 'not found'; return
   }
   if (Test-Path -LiteralPath $textFile) { Remove-Item -LiteralPath $textFile -Force }

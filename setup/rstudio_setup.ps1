@@ -148,7 +148,7 @@ if (-not (Test-Path -LiteralPath $prefsRepo -PathType Leaf)) {
 }
 $repoSettings = Read-Settings $prefsRepo
 if ($null -eq $repoSettings) {
-  Write-Host "The settings are not a valid JSON object: $prefsRepo"; exit 1
+  Write-Host "The settings are not a valid JSON object (empty keys, or keys that differ only in case, are not kept): $prefsRepo"; exit 1
 }
 $repoNames = @($repoSettings.PSObject.Properties.Name)
 
@@ -193,7 +193,7 @@ if ($link) {
   $computer = Read-Settings $prefs
   if ($null -eq $computer) {
     $settingsDo = 'problem'
-    Write-Host "  $shownPrefs is not valid JSON, or not a JSON object:" -ForegroundColor Red -NoNewline
+    Write-Host "  $shownPrefs is not valid JSON, or not a JSON object (empty keys, or keys that differ only in case, are not kept):" -ForegroundColor Red -NoNewline
     Write-Host ' fix it or move it away,'
     Write-Host '  then run this again. Nothing is changed meanwhile'
   } elseif (@($computer.PSObject.Properties).Count -eq 0 -and ([IO.File]::ReadAllText($prefs, $utf8) -notmatch '\S')) {
@@ -272,6 +272,9 @@ if ($settingsDo -eq 'problem') {
       Write-Host "  It is replaced, and the old one kept as $name.<date and time>.bak"
     }
   }
+  if ($filesProblem -eq 1) {
+    Write-Host '  ' -NoNewline; Write-Host 'no file is copied' -ForegroundColor Red -NoNewline; Write-Host ' until the one above is solved'
+  }
   if ($names.Count -eq 0) { Write-Host '  the repository keeps no keybindings, snippets, themes or dictionaries' }
 }
 
@@ -304,7 +307,9 @@ function Write-Place([string]$kind, [string]$from, [string]$to, [string]$label) 
     Write-Host "  ${label}: could not make the folder of $(Get-Short $to)" -ForegroundColor Red; return $false
   }
   if ((Test-Path -LiteralPath $to -PathType Leaf) -and ($kind -eq 'file' -or ([IO.File]::ReadAllText($to, $utf8) -match '\S'))) {
-    $backup = "$to.$stamp.bak"
+    $backup = "$to.$stamp.bak"; $n = 0
+    # a backup is never overwritten: a run in the same second gets .1, .2, ...
+    while (Test-Path -LiteralPath $backup) { $n++; $backup = "$to.$stamp.$n.bak" }
     try { Copy-Item -LiteralPath $to -Destination $backup -ErrorAction Stop } catch {
       Write-Host "  ${label}: could not keep a copy of $(Get-Short $to): it is as it was" -ForegroundColor Red; return $false
     }
@@ -315,6 +320,13 @@ function Write-Place([string]$kind, [string]$from, [string]$to, [string]$label) 
       Copy-Item -LiteralPath $from -Destination $tmp -ErrorAction Stop
     } else {
       [IO.File]::WriteAllText($tmp, (Get-MergedSettings), $utf8)
+    }
+    # the file that is replaced keeps its mode (a private one stays private); Windows has none
+    if ($PSVersionTable.PSEdition -eq 'Core' -and -not $IsWindows) {
+      try {
+        $mode = if (Test-Path -LiteralPath $to -PathType Leaf) { [IO.File]::GetUnixFileMode($to) } else { [IO.UnixFileMode]'UserRead, UserWrite, GroupRead, OtherRead' }
+        [IO.File]::SetUnixFileMode($tmp, $mode)
+      } catch { Write-Verbose 'the mode could not be kept' }
     }
     Move-Item -LiteralPath $tmp -Destination $to -Force -ErrorAction Stop
   } catch {
@@ -338,7 +350,10 @@ function Get-MergedSettings {
       }
     }
   }
-  return (ConvertTo-Json -InputObject $merged -Depth 20) + "`n"
+  $json = ConvertTo-Json -InputObject $merged -Depth 20
+  # 4 spaces a level, as RStudio and the bash twin write them (PowerShell 7 uses 2)
+  if ($PSVersionTable.PSVersion.Major -ge 7) { $json = [regex]::Replace($json, '(?m)^( +)', { param($m) $m.Value + $m.Value }) }
+  return $json + "`n"
 }
 
 if ($todo.Count -gt 0 -and -not $DryRun) {
@@ -351,8 +366,7 @@ if ($todo.Count -gt 0 -and -not $DryRun) {
     $failed = $false
     for ($i = 0; $i -lt $names.Count; $i++) {
       if ($fileDo[$i] -in 'make', 'replace') {
-        if (-not (Write-Place 'file' (Join-Path $here $names[$i]) (Join-Path $config $names[$i]) $names[$i])) { $failed = $true }
-        $changed = $true
+        if (Write-Place 'file' (Join-Path $here $names[$i]) (Join-Path $config $names[$i]) $names[$i]) { $changed = $true } else { $failed = $true }
       }
     }
     if ($failed) { $bad++ } else { $good++ }
@@ -361,10 +375,16 @@ if ($todo.Count -gt 0 -and -not $DryRun) {
 
 Write-Host ''
 Write-Banner 'Summary'
-if ($todo.Count -eq 0 -and $problems -eq 0) {
+$links = @($fileDo | Where-Object { $_ -eq 'link' }).Count + $(if ($settingsDo -eq 'link') { 1 } else { 0 })
+if ($todo.Count -eq 0 -and $problems -eq 0 -and $links -gt 0) {
+  Write-Host 'Nothing was changed: links were left alone, and what is behind them was not compared'
+} elseif ($todo.Count -eq 0 -and $problems -eq 0) {
   Write-Host "RStudio is set up as in $(Get-Short $here): nothing to do"
 } elseif ($DryRun) {
   Write-Host 'Dry run: nothing was changed'
+} elseif ($bad + $problems -gt 0) {
+  Write-Host 'Something failed or needs your action:' -ForegroundColor Red -NoNewline; Write-Host ' see above'
+  if ($changed) { Write-Host 'What was written is read when RStudio starts' }
 } elseif ($changed) {
   if ($rstudioRunning) {
     Write-Host 'RStudio was running: close it and start it again, to read the new files'
