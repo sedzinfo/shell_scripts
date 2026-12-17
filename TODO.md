@@ -29,6 +29,14 @@
   with mutool 1.23. Not tried on Windows: Windows PowerShell 5.1, Greek file names and text in
   its console, and the programs winget installs: typst, poppler, and mutool 1.28, whose
   JavaScript may differ from that of 1.23.
+- `git_branches_all.ps1`, `git_emails_all.ps1`, `pdf_grep.ps1`, `rstudio_setup.ps1` and
+  `pdf_compare.ps1 -Text` (2026-12-17) have run only in PowerShell 7 on Linux, with the same
+  output as their bash versions. Not tried on Windows: Windows PowerShell 5.1; Greek text in
+  its console (`pdf_compare.ps1` and `pdf_grep.ps1` set it to UTF-8 while they run); Git for
+  Windows' paths, which decide which folders are worktrees of one repository
+  (`git_branches_all`); the Unicode tables of the .NET Framework, which take the accents off
+  in `pdf_grep` and may differ from perl's for rare letters; Office files read with .NET
+  (`git_emails_all`); and `%APPDATA%\RStudio` (`rstudio_setup`).
 
 ## Texts and comments
 
@@ -69,6 +77,73 @@
 
 - Its installing of programs with apt was tried only with a stand-in for sudo, on a test home
   folder (2026-12-17); it was not run on a new computer, nor in a Wayland session.
+
+## rstudio_setup
+
+- `setup/rstudio/` has only `rstudio-prefs.json`: this computer has no keybindings, snippets,
+  themes or dictionary words of its own (2026-12-17). Add them when there are some.
+- Its settings are those of this computer that suit any computer. Decide about these:
+  `copilot_enabled`, `copilot_indexing_enabled` and `assistant` (Copilot on every computer),
+  `default_latex_program` (LuaLaTeX), `text_rendering`, `posix_terminal_shell` (bash) and the
+  `Chat` entry of `panes`. `document_author` is left out, as it is personal: decide whether it
+  goes in.
+- A setting changed in RStudio reaches the repository only by hand. Decide whether a `--save`
+  that copies the shared keys back is wanted.
+- A read-only `rstudio-prefs.json` is replaced (after a backup, keeping its permissions).
+  Decide whether it should be left alone, as a link is.
+- Git for Windows may check the files of `setup/rstudio/` out with CRLF line ends, and then
+  every file looks changed next to a copy made on Linux. A `.gitattributes` line
+  (`setup/rstudio/** text eol=lf`) would prevent it.
+
+## git_branches_all
+
+- `--delete-merged` has run only in test repositories (2026-12-17), never in a real one.
+- A branch with no commits of its own (made with `git switch -c NNN --no-track
+  origin/develop` and left) counts as merged, and `--delete-merged` deletes it; `(was <sha>)`
+  brings it back. Decide whether it should have a state of its own instead.
+- A fetch that fails stops the deleting in that repository; `--no-fetch` does not. Decide
+  whether it should.
+- `fetch_all` / `Invoke-FetchAll` take no git options, so the script sets `fetch.prune`
+  through `GIT_CONFIG_COUNT` (git 2.31 or newer). An argument for git options would be plainer.
+- The titles of `totals` / `Write-Totals` are fixed, so the deleted branches show as
+  *succeeded* and the kept ones as *nothing done*.
+- A branch merged with *Squash and merge* or *Rebase and merge* is never found merged; that
+  would take the GitHub API, or comparing patches (`git cherry`).
+
+## git_emails_all
+
+- `~/.config/shell_scripts/emails.txt` does not exist yet, so on `~/GitHub` only the output
+  without it was seen (2026-12-17).
+- Not found: an address that Word splits into two runs inside a `.docx` (the XML is read as it
+  is), text in a PDF that is only an image (no OCR), and addresses in UTF-16 text files, which
+  count as binary.
+- Only `git@github.com`, `git@gitlab.com` and `git@bitbucket.org` are left out as logins.
+  Decide whether `git@` of any other host (Codeberg, Azure DevOps) should be too.
+- It takes about 14 s for 24 repositories (the `.ps1` 22 s), one after the other;
+  `in_parallel` could look at several at a time.
+
+## pdf_grep
+
+- The letters are folded by taking the accents off (NFD), to lower case, and `ς` to `σ`, so
+  ligatures (`ﬁ`, which some programs write) and the Turkish `İ` do not fold to `fi` and `i`.
+  NFKD would fold ligatures too. Decide whether it is wanted.
+- A phrase that the page breaks over two lines is not found, as each line is searched alone.
+- `|` separates patterns, so a `|` itself cannot be searched for. Decide whether that needs an
+  option.
+- Files are read one at a time: a few hundred reports with many pages can take minutes.
+  `in_parallel` could read 8 at a time.
+- `pdf_grep.ps1` cannot take `--` (PowerShell takes it itself), and a wrong option ends with
+  PowerShell's exit code 1, not 2.
+
+## pdf_compare
+
+- The lines of `--text` come from `pdftotext -layout`: on a page with columns or a table, a
+  line holds the cells of a whole row, so a change in one cell shows the whole row removed and
+  added.
+- `--text` lines up the lines of a changed part only up to 1,000,000 pairs (about 100 MB in
+  bash); a longer part is shown all removed, then all added. Say if the limit should be
+  another number. `pdf_compare.ps1` takes memory for the whole page, so a page with a long
+  unchanged start can use more there.
 
 ## ssh_setup_keys
 

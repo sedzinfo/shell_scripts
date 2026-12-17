@@ -8,7 +8,8 @@ comes as a PowerShell script for Windows (`.ps1`); see [Windows](#windows).
 
 The scripts that are run once, to set up a computer or to leave it, are in [`setup/`](setup):
 `machine_new.sh`, `machine_leave.sh`, `ssh_setup_keys.sh`, `path_add.sh`,
-`shiny_server_install.sh`, `shiny_server_https.sh` and `tmux_setup.sh`. The scripts for
+`shiny_server_install.sh`, `shiny_server_https.sh`, `tmux_setup.sh` and
+`rstudio_setup.sh`. The scripts for
 git repositories (`git_*.sh`) are in [`git/`](git), those for R packages and Shiny apps
 (`r_*.sh`) in [`r/`](r), those for PDF files (`pdf_*.sh`) in [`pdf/`](pdf), and those that
 watch the machine (`hw_traffic.sh`, `hw_watch.sh`, `speed_disk.sh`, `speed_lan.sh`,
@@ -83,6 +84,8 @@ section below, which shows how to use it. Every script also explains itself:
 | [`git_actions_all`](#git_actions_allsh) | The latest GitHub Actions run of every workflow of every repository, problems first | yes |
 | [`git_large_files_all`](#git_large_files_allsh) | Finds the files that GitHub would refuse or warn about, and the files for Git LFS | yes |
 | [`git_lfs_prune_all`](#git_lfs_prune_allsh) | Frees the disk space of old Git LFS versions | yes |
+| [`git_branches_all`](#git_branches_allsh) | Lists the local branches that are merged, deleted on GitHub or only here, and deletes the merged ones | yes |
+| [`git_emails_all`](#git_emails_allsh) | Finds the email addresses in the files (text, PDF, Office) and commits of every repository, so that none of yours is public by mistake | yes |
 
 **[`r/`](r): R packages and Shiny apps**
 
@@ -119,6 +122,7 @@ section below, which shows how to use it. Every script also explains itself:
 |---|---|---|
 | [`pdf_compare`](#pdf_comparesh) | Puts two versions of a PDF (or two folders of them) side by side, page by page, with the changed pages marked | yes |
 | [`pdf_comments`](#pdf_commentssh) | Lists the comments in PDF files (notes, highlights, ...) with their page, author, date and text | yes |
+| [`pdf_grep`](#pdf_grepsh) | Searches many PDFs for words or phrases, ignoring case and Greek accents, and shows the page and line | yes |
 | [`pdf_page_size`](#pdf_page_sizesh) | Prints the page size of a PDF, in points, inches, millimeters and centimeters | yes |
 
 **[`setup/`](setup): run once, with their path**
@@ -132,6 +136,7 @@ section below, which shows how to use it. Every script also explains itself:
 | [`shiny_server_install`](#shiny_server_installsh) | Installs Shiny Server with R, here or on another machine (a Raspberry Pi too) | over ssh |
 | [`shiny_server_https`](#shiny_server_httpssh) | Puts Apache with https (Let's Encrypt) in front of Shiny Server | over ssh |
 | [`tmux_setup`](#tmux_setupsh) | Installs tmux with the settings and plugins kept in `setup/tmux.conf` | no |
+| [`rstudio_setup`](#rstudio_setupsh) | Gives RStudio the settings (and keybindings, snippets, themes, dictionary) kept in `setup/rstudio/` | yes |
 
 **This folder**
 
@@ -180,6 +185,72 @@ GITHUB_TOKEN=ghp_... git_actions_all.sh sedzinfo myorg
 
 It never changes anything. Needs `curl` and `jq`.
 
+## git_branches_all.sh
+
+```bash
+git_branches_all.sh                         # every repository in ~/GitHub
+git_branches_all.sh rwf pwf                 # only these
+git_branches_all.sh /var/www/html           # a folder that is one repository
+git_branches_all.sh --delete-merged         # deletes the merged branches, after asking
+git_branches_all.sh --delete-merged --yes   # ... without asking
+git_branches_all.sh --no-fetch              # without fetching, e.g. without internet
+```
+
+Lists the local branches of every repository, except the current one and the long-lived
+ones (the default branch, `develop`, `main`, `master` and `staging`), with the date of their
+last commit and their state:
+
+- **merged**: all their commits are in origin's default branch, or in `origin/develop`,
+  `origin/main`, `origin/master` or `origin/staging`; it says into which
+- **upstream gone**: the branch was deleted on GitHub, often after a pull request was merged
+- **on GitHub**: not merged, but all their commits are on origin
+- **only here**: some commits are on no branch of origin; it says how many
+- **in worktree**: checked out in another worktree, which git cannot delete
+
+The ones that can go come first, the oldest first within each state. A repository with no
+other branch is not shown. The remote branches are fetched first, 8 repositories at a time
+as in `git_status_all.sh`, and the local copies of the branches deleted on GitHub are pruned
+(`fetch.prune`), so that *upstream gone* shows. A folder that is another worktree of a
+repository in the same folder is left out, as its branches are the same.
+
+```text
+################################################################################
+alpha  (main)
+  branch         last commit  state          details
+  hotfix-1       15/01/2026   merged         into origin/main
+  feature/login  01/02/2026   merged         into origin/develop
+  gone-merged    10/02/2026   merged         into origin/develop
+  fix/ελληνικά   17/12/2026   merged         into origin/develop
+  merged-same    17/12/2026   merged         into origin/develop
+  tweak          20/02/2026   upstream gone  origin/tweak was deleted, 1 commit not on GitHub
+  wip-report     01/03/2026   on GitHub
+  local-only     06/03/2026   only here      2 commits not on GitHub
+  in-tree        10/03/2026   in worktree    ~/GitHub/alpha-wt
+
+################################################################################
+Summary
+9 branches in 1 repository of 1
+5 merged, 1 upstream gone, 1 on GitHub, 1 only here, 1 in worktree
+Add --delete-merged to delete the 5 merged branches
+```
+
+With `--delete-merged` it lists the merged branches, asks `[y/N]` and deletes only those:
+their commits are safe on GitHub. Each is shown with the commit it was on, so that
+`git branch name commit` brings it back. Without a terminal it deletes only with `--yes`. It
+uses `git branch -D`, after checking itself, right before, that the branch is merged into the
+origin branch (`git branch -d` refuses a branch that is merged into `origin/develop` but not
+into the branch you are on). It never deletes anything on GitHub, the current branch, a branch
+in a worktree, a branch with commits that are not on GitHub, or anything in a repository that
+could not be fetched; with `--no-fetch` it compares with the last fetch. A branch with no
+commits of its own yet (the same commit as the target) counts as merged. It ends with the
+table, where *succeeded* are the deleted branches and *nothing done* the ones kept; without
+`--delete-merged` it only reports, and has no table. The exit code is 1 if a branch could not
+be deleted.
+
+A branch merged on GitHub with *Squash and merge* or *Rebase and merge* does not show as
+merged, as its commits are not in the target: it shows as *upstream gone* (when the branch was
+deleted there) or *on GitHub*, and is never deleted.
+
 ## git_clone_all.sh
 
 ```bash
@@ -201,6 +272,87 @@ GITHUB_TOKEN=ghp_... git_clone_all.sh
 ```
 
 Needs `curl` and `jq`.
+
+## git_emails_all.sh
+
+```bash
+git_emails_all.sh                 # every repository in ~/GitHub
+git_emails_all.sh rwf pwf         # only these
+git_emails_all.sh ~/work          # another folder
+```
+
+Finds the email addresses in your repositories, so that none of your own is in a public
+repository by mistake. Nothing is changed. It looks in every file that git tracks:
+
+- text files, line by line
+- PDF files: the text of each page, the targets of links (`mailto:`), comments and metadata
+  such as Author. A PDF is compressed, so a plain `grep` misses these; `mutool` reads them
+  (offered with `sudo apt install mupdf-tools`)
+- Office and OpenDocument files (docx, xlsx, pptx, odt, ods, odp), part by part (`unzip`)
+
+Other binary files and Git LFS pointer files are skipped, and it says how many. An address
+needs a domain with a dot and a top-level domain of letters, so `pi@192.168.2.17` and
+`user@host` (ssh logins) are not addresses; `git@github.com` and names such as `logo@2x.png`
+are left out too. Only repositories whose origin is on your own GitHub account are looked
+at; the others, such as an organization's, are listed as skipped.
+
+Your addresses are not in the script (the repository is public). They are in a private file
+outside any repository, `~/.config/shell_scripts/emails.txt` (the same path under your home
+folder on Windows), one entry on a line, `#` starts a comment:
+
+```text
+ok anna@example.com       the one address that may appear in a repository
+anna@example.org          any other address of yours: it must not appear
+skip some_repository      a repository that is not looked at
+owner anna                the GitHub account (default sedzinfo)
+```
+
+With the file, an address of the second kind in a tracked file is a problem: the script
+prints where (the file and line, the page of a PDF, the part of an Office file) and exits
+with 1. Every other address (other people's, noreply addresses) is listed apart, for
+information. Without the file every address found is listed, grouped by address, with where
+it was found, and nothing is a problem. A PDF or Office file that cannot be read, or that was
+not searched because `mutool` or `unzip` is missing, also makes the exit code 1, and then the
+line that all is well is not printed.
+
+For each repository it also shows the addresses of the authors and committers of
+`git log --all`, with counts, and the `user.email` that new commits get. These are for
+information and never problems: changing the history is a separate decision.
+
+```text
+################################################################################
+alpha
+  Must not appear:
+    Where                           Address
+    README.md:2                     anna.old@example.org
+    données café.txt:2              anna.old@example.org
+    b.pdf, metadata Author          anna.old@example.org
+    b.pdf, page 2                   anna.old@example.org
+    b.pdf, XMP metadata             anna.old@example.org
+    letter.docx, word/document.xml  anna.old@example.org
+  Other addresses in files:
+    Places  Address                         Where
+         2  nikos@example.net               README.md:3; b.pdf, page 2, link
+         1  123+x@users.noreply.github.com  README.md:4
+         1  anna.test@example.org           a.pdf, page 1
+         1  link@example.com                a.pdf, page 1, link
+  Commit addresses (git log --all):
+    Authored  Committed  Address
+           1          2  anna@example.com      (your allowed address)
+           1          0  anna.old@example.org  (on your list: must not appear)
+  user.email for new commits: anna@example.com
+  Not searched: 1 binary file, 1 Git LFS pointer file
+
+...
+
+################################################################################
+Summary
+Looked at 3 repositories of ~/GitHub
+Skipped 1 repository, as only the GitHub account anna is looked at:
+  orgrepo  (origin is someorg's)
+Not searched: 1 binary file, 1 Git LFS pointer file
+Addresses that must not appear: 8 places in alpha, beta
+```
 
 ## git_large_files_all.sh
 
@@ -720,7 +872,8 @@ to do by hand. Afterwards restart (for the NVIDIA driver), or log out and in
 (for the `docker`, `vboxusers` and `wireshark` groups). Then `git_clone_all.sh`
 downloads your repositories and `r_install_dependencies.sh` the R packages each one
 needs; [`tmux_setup.sh`](#tmux_setupsh) gives tmux the settings and plugins kept in
-`setup/tmux.conf`.
+`setup/tmux.conf`, and [`rstudio_setup.sh`](#rstudio_setupsh) gives RStudio the settings
+kept in `setup/rstudio/`.
 
 ## path_add.sh
 
@@ -790,6 +943,7 @@ pdf_compare.sh before.pdf after.pdf diff.pdf   # into diff.pdf (a folder gets NA
 pdf_compare.sh before after                    # two folders: into after/compare/
 pdf_compare.sh before after out                # ... or into the folder out
 pdf_compare.sh --changed-only before.pdf after.pdf   # only the pages that changed
+pdf_compare.sh --text before.pdf after.pdf     # also prints the lines that changed
 pdf_compare.sh --labels "ΠΡΙΝ,ΜΕΤΑ,ΑΛΛΑΓΗ" before.pdf after.pdf   # other words on the pages
 pdf_compare.sh --yes before.pdf after.pdf      # replaces an existing output without asking
 ```
@@ -845,12 +999,107 @@ Summary
       3           3        0              0
 ```
 
+With `--text`, each pair also prints the text that changed, after its other lines: for each
+page whose text changed (not the pages that changed only in look), the lines removed (`-`)
+and added (`+`), in reading order. The heading is the page of the second file, with its
+number in the first file when the page moved. A page that was added or removed whole gets
+one line saying so, not its text. At most 20 lines are shown for a page, and the heading says
+how many more there are. When the changed part of a page is very long (over a million pairs
+of lines to match), its lines are shown all removed, then all added. The output PDF is the
+same with or without `--text`. Two files, where the Greek text of page 3 changed and a page
+was inserted as page 2:
+
+```text
+################################################################################
+report_v1.pdf -> report_v2.pdf
+  Pages:         4 before, 5 after
+  Compared:      5 pages, 2 changed
+  Text and look: 3>4
+  Added:         2
+  Output:        report_v2_compare.pdf
+
+  Page 2: added
+  Page 4 (before 3):
+    - Η ανάπτυξη ήταν 12% το τρίτο τρίμηνο. Ένα άλλο πλάτος.
+    + Η ανάπτυξη ήταν 14% το τρίτο τρίμηνο. Ένα άλλο πλάτος.
+```
+
 It needs `typst`, which draws the output, and `pdfinfo`, `pdftotext` and `pdftoppm` from
 `poppler-utils`. On Linux it offers to install poppler with apt; typst is not an apt package
 of Linux Mint 22, so it says where to get it (github.com/typst/typst/releases, or `cargo
 install --locked typst-cli`). On Windows it installs both with winget (`Typst.Typst` and
 `oschwartz10612.Poppler`). The exit code is 1 if a file could not be read or an output could
 not be made; changes between the files are not an error.
+
+## pdf_grep.sh
+
+```bash
+pdf_grep.sh Έκθεση report.pdf           # the lines with the word, for each page
+pdf_grep.sh "annual report" reports/    # the PDFs of a folder, and of its subfolders
+pdf_grep.sh 'έκθεση|αναφορά' *.pdf      # several patterns, with | between: any one of them
+pdf_grep.sh -c Έκθεση reports/          # only how many matches each file has
+pdf_grep.sh -L Έκθεση reports/          # also lists the files without matches
+pdf_grep.sh -w art reports/             # whole words only: art, not part or smart
+pdf_grep.sh --exact Έκθεση reports/     # the same case and accents only
+```
+
+Searches for words or phrases in many PDF files at once and shows where they are: for each
+file with matches, the page and the line, with the match marked in color on a terminal. It
+exists because `pdfgrep` cannot ignore Greek accents. By default it ignores case and accents,
+Greek ones included: `Έκθεση`, `ΕΚΘΕΣΗ`, `εκθεση` and `έκθεσή` all match one another, `σ` and
+`ς` are the same letter, and so are `é`, `e` and `E`. `--exact` (`-x`) turns this off. It
+helps to prove that a word was replaced everywhere in a few hundred rendered reports (no
+report still says `Έκθεση`: the exit code is 1), or to find which reports contain a phrase.
+
+A folder means all the PDFs in it **and in the folders inside it**, sorted by name: a report
+in a subfolder must not be missed, as that would make the proof of absence false. A file given
+by name is searched whatever its extension. The pattern is plain text, not a regular
+expression; spaces of any kind and any number match each other, and `|` separates several
+patterns (so a `|` itself cannot be searched for; `-e PATTERN` is for a pattern that starts
+with a dash). Each line is searched on its own, as `pdftotext -layout` gives it: **a phrase
+that the page breaks over two lines is not found**, nor is a word split with a hyphen, and a
+scanned PDF without text has no matches. `-w` (`--word`) matches whole words only. `-c`
+(`--count`) prints only the number of matches of each file, and `-L` (`--missing`) also lists
+the files without matches. The run ends with a `Summary`: how many files were searched, in how
+many of them something was found, and the files that could not be read. With `-L`, on a folder
+that holds a file that is not a PDF:
+
+```text
+################################################################################
+reports/annual.pdf
+  Page 1:  Ετήσια Έκθεση
+  Page 1:  Η έκθεσή μας: ΕΚΘΕΣΗ και εκθεση. Το Πρόγραμμα.
+
+################################################################################
+reports/branch/north.pdf
+  Page 1:  tiny page. ΕΚΘΕΣΗ one.
+
+################################################################################
+reports/branch/notes.pdf
+Error: 'reports/branch/notes.pdf' cannot be read as a PDF.
+
+################################################################################
+Files without matches
+  reports/staff.pdf
+
+################################################################################
+Summary
+  Searched:        3 files
+  With matches:    2 files (5 matches)
+  Without matches: 1 file
+  Could not read:  reports/branch/notes.pdf (not a PDF, or it has a password)
+```
+
+It needs `pdftotext` from `poppler-utils`, and `perl` with its module `Unicode::Normalize`
+(it is in the `perl` package): on Linux it offers to install poppler with apt, and on Windows
+`pdf_grep.ps1` installs it with winget (`oschwartz10612.Poppler`; it needs no perl there). On
+Windows the options are `-Exact`, `-Word`, `-Count`, `-Missing` and `-Pattern TEXT`, and the
+short `-x`, `-w`, `-c`, `-L` and `-e` of the bash script work too. A link to a PDF is searched
+like the PDF (one that points nowhere is a file not found); a link to a folder is not followed.
+A file whose name starts with a dash is given after `--` (bash) or as `./name` (both). The exit
+code is like that of grep: 0 when something was found, 1 when nothing was found, and 2 when a
+file could not be read (missing, not a PDF, protected by a password) or another error
+happened, even if something was found in the other files.
 
 ## pdf_page_size.sh
 
@@ -1404,6 +1653,95 @@ part that runs on the machine is [`lib/shiny_deploy_server.sh`](lib/shiny_deploy
 which it sends there with each login, so the machine needs no copy of it. The exit code is 1
 if an app could not be copied or does not start.
 
+## rstudio_setup.sh
+
+```bash
+setup/rstudio_setup.sh             # asks first
+setup/rstudio_setup.sh --dry-run   # only shows what it would do
+setup/rstudio_setup.sh --yes       # without asking
+```
+
+Sets up RStudio on a computer as this repository keeps it, in one go: the settings, and the
+keybindings, snippets, themes and custom dictionary, where the folder
+[`setup/rstudio/`](setup/rstudio) has them. RStudio keeps its files in `~/.config/rstudio`
+(Linux and macOS; `XDG_CONFIG_HOME` and `RSTUDIO_CONFIG_HOME` are read) and in
+`%APPDATA%\RStudio` (Windows). The script does not install RStudio (`machine_new.sh` does on
+Linux): without it, it says so and sets up the files anyway, which RStudio uses when it
+starts.
+
+The settings are merged. `setup/rstudio/rstudio-prefs.json` keeps only the choices that suit
+every computer (theme, panes, diagnostics, ...), never paths or programs (git, Python, the
+working folder) and never `document_author`. Each key in it is set in the computer's
+`rstudio-prefs.json`; the keys only that computer has stay as they are. A setting that holds
+a group, such as `panes`, is replaced as a whole and shown part by part. It shows what
+changes, and asks:
+
+```text
+Comparing the RStudio of this computer with ~/GitHub/shell_scripts/setup/rstudio
+Dry run: nothing is changed
+
+################################################################################
+RStudio
+  RStudio is installed
+  RStudio is running: close it first (it writes its own settings back, which can
+  undo the new ones), and start it again after: it reads the other files when it starts
+
+################################################################################
+Settings  (in ~/.config/rstudio/rstudio-prefs.json)
+  ~/.config/rstudio/rstudio-prefs.json differs (key: old -> new):
+    editor_theme: "Modern" -> "Tomorrow Night Bright"
+    rmd_auto_date: false -> true
+    panes.sidebar_visible: true -> false
+    assistant: "none" -> "copilot"
+    source_with_echo: (not set) -> true
+  Only this computer has these, so they stay as they are:
+    initial_working_directory, python_path, document_author
+  The old file is kept as ~/.config/rstudio/rstudio-prefs.json.<date and time>.bak
+
+################################################################################
+Files  (keybindings, snippets, themes, dictionaries)
+  keybindings/rstudio_bindings.json: differs (- what it has, + what it gets):
+    - {"insertChunk": "Ctrl+Alt+I"}
+    + {
+    +   "insertChunk": "Ctrl+Shift+I"
+    + }
+  It is replaced, and the old one kept as keybindings/rstudio_bindings.json.<date and time>.bak
+  snippets/r.snippets: differs (- what it has, + what it gets):
+    - 	old
+    - 	x
+    + 	${1:name} <- function() {
+    + 	}
+  It is replaced, and the old one kept as snippets/r.snippets.<date and time>.bak
+  themes/mine.rstheme: is missing: it is copied
+  dictionaries/custom/words.dic: is missing: it is copied
+
+################################################################################
+Summary
+Dry run: nothing was changed
+
+  steps   would do   failed   nothing to do
+      2          2        0               0
+
+Set up RStudio as above? [y/N]:
+```
+
+The other files are copied whole when they differ, with the lines that differ shown (`-` what
+the computer has, `+` what it gets); files that only the computer has stay. Whatever is
+replaced is kept next to it first, as `rstudio-prefs.json.2026-12-17_164300.bak`, and the new
+file keeps the permissions of the old one. A file that is a link (into a folder of dotfiles,
+say) is left alone, and the Summary says so. A settings file that is not valid JSON stops it,
+and nothing is changed; so does a folder where a file should be. Running it again changes
+nothing.
+
+Close RStudio first, and start it again afterwards: it keeps its settings in memory and writes
+them back when you change one in Tools > Global Options, which can undo the new ones, and it
+reads keybindings, snippets, themes and dictionaries only when it starts. The script says when
+RStudio is running. In bash it needs `jq` (offered to install, as in other scripts); the
+PowerShell script needs nothing more. When you change your settings in RStudio, copy the keys
+that suit every computer to `setup/rstudio/rstudio-prefs.json`. To share keybindings, snippets,
+themes or the dictionary, put the files in `setup/rstudio/keybindings`, `snippets`, `themes`
+and `dictionaries/custom`. The exit code is 1 if a step failed.
+
 ## shiny_server_install.sh
 
 ```bash
@@ -1869,8 +2207,9 @@ What is different on Windows:
 - The default folder is `Documents\GitHub`, where GitHub Desktop puts repositories, or
   `~\GitHub` if that does not exist. The folder question does not complete paths with Tab,
   but takes a path pasted with *Copy as path* (quotes and all).
-- Switches are written the PowerShell way: `-NoFetch`, `-Check`, `-DryRun`, `-Strict`,
+- Switches are written the PowerShell way: `-NoFetch`, `-DeleteMerged`, `-Check`, `-DryRun`, `-Strict`,
   `-AsCran`, `-Manual`, `-NoExamples`, `-To`, `-Skip`, `-Only`, `-List`, `-Size`, `-History`, `-Yes`, `-Time`, `-ReadOnly`,
+  `-ChangedOnly`, `-Text`, `-Labels`, `-Exact`, `-Word`, `-Count`, `-Missing`,
   `-Key`, `-Parallel`, `-Clean`, `-Accept`, `-NoApps`, `-Problems`, `-NoTest`, `-Apps`,
   `-Name` and `-HttpsPort` for `shiny_server_https.ps1`, `-Root` for `r_manifest_update_all.ps1`, `r_shiny_deploy_all.ps1` and `r_install_dependencies_all.ps1` (or `$env:ROOT`), and `-Site` for
   `sites_check.ps1` (or `$env:SITE`).
@@ -1883,10 +2222,14 @@ What is different on Windows:
   not on the PATH.
 - `git_pull_all.ps1` and `git_push_all.ps1` fetch one repository at a time, not 8 as their bash
   versions do, and `git_actions_all.ps1` asks GitHub about one repository at a time, so they
-  are slower. `git_status_all.ps1` fetches 8 at a time, as `git_status_all.sh` does.
+  are slower. `git_status_all.ps1` and `git_branches_all.ps1` fetch 8 at a time, as their bash
+  versions do.
 - `git_clone_all.ps1` needs only git, and clones over HTTPS, which git logs in to through the
   Git Credential Manager as GitHub Desktop does; `-Ssh` clones over SSH. For private
   repositories: `$env:GITHUB_TOKEN = 'ghp_...'; .\git\git_clone_all.ps1; Remove-Item Env:GITHUB_TOKEN`.
+- `git_emails_all.ps1` reads its list from `$HOME\.config\shell_scripts\emails.txt`, reads
+  Office files with .NET, so it needs no `unzip`, and installs `mutool` with winget
+  (`ArtifexSoftware.mutool`) when a repository has a PDF.
 - `history_dedup.sh` has no Windows version: it cleans the history of bash, and PowerShell keeps
   its own (PSReadLine's `ConsoleHost_history.txt`).
 - `hw_watch.ps1` shows the RAM, the CPU speed (above the base speed when it boosts) and load, and
@@ -1943,6 +2286,8 @@ What is different on Windows:
   `lib/shiny_deploy_server.sh` to the machine. Put the machine in quotes when it has spaces
   (`r_shiny_deploy_all.ps1 'dimitrios@myhost.example.com -p 5000'`); the apps are `-Only
   golemirt,golemcat`.
+- `rstudio_setup.ps1` writes to `%APPDATA%\RStudio`, where RStudio keeps its settings on
+  Windows.
 - `sites_check.ps1` installs the R packages it needs into your R library, and opens the apps
   in Microsoft Edge when Chrome is not installed.
 - `speed_disk.ps1` names the drives by the numbers `Get-Disk` shows (`speed_disk.ps1 0 1`).
