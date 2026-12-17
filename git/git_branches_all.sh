@@ -92,9 +92,6 @@ if [ $fetch -eq 1 ]; then
   if [ -n "$had_count" ]; then export GIT_CONFIG_COUNT=$old_count; else unset GIT_CONFIG_COUNT; fi
 fi
 
-# a number of branches, in the plural unless 1 (count in the lib does not know words that end in ch)
-branches() { if [ "$1" -eq 1 ]; then echo "1 ${2:+$2 }branch"; else echo "$1 ${2:+$2 }branches"; fi; }
-
 # one repository: the table of its branches, and the merged ones put on the lists for deleting
 # (delete_dirs, delete_repos, delete_branches, delete_targets, delete_shas), with the numbers
 # of each state in states
@@ -200,7 +197,7 @@ state_line() {
 deleted=0; failed=0
 if [ $delete -eq 1 ] && [ ${#delete_branches[@]} -gt 0 ]; then
   echo
-  echo "${bold}$(branches ${#delete_branches[@]} merged) can be deleted${reset}: their commits are on GitHub"
+  echo "${bold}$(count ${#delete_branches[@]} "merged branch") can be deleted${reset}: their commits are on GitHub"
   if [ $yes -eq 0 ]; then
     if [ ! -t 0 ]; then
       echo "Not a terminal, so nothing can be asked: add --yes to delete them"; exit 1
@@ -242,7 +239,7 @@ banner "${bold}Summary${reset}"
 if [ $listed -eq 0 ]; then
   echo "${green}No other branches${reset} in $(count ${#repos[@]} repository)"
 else
-  echo "$(branches $listed) in $(count $shown repository) of ${#repos[@]}"
+  echo "$(count $listed branch) in $(count $shown repository) of ${#repos[@]}"
   state_line
 fi
 [ $no_origin -gt 0 ] && echo "${yellow}No origin to compare with in $no_origin of them${reset}"
@@ -251,7 +248,7 @@ if [ ${#unfetched[@]} -gt 0 ]; then
   echo "${yellow}Not fetched: ${unfetched[*]}${suffix}${reset}"
 fi
 if [ $delete -eq 0 ]; then
-  [ "${states[1]}" -gt 0 ] && echo "Add --delete-merged to delete the $(branches "${states[1]}" merged)"
+  [ "${states[1]}" -gt 0 ] && echo "Add --delete-merged to delete the $(count "${states[1]}" "merged branch")"
   exit 0
 fi
 echo

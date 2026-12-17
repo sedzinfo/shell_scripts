@@ -22,11 +22,13 @@ banner() { separator; printf '%s\n' "$1"; }
 # a number of seconds as minutes and seconds, such as 3m07s
 duration() { printf '%dm%02ds' $(($1 / 60)) $(($1 % 60)); }
 
-# a number with its word, in the plural unless the number is 1: 1 commit, 2 commits,
-# and for a word that ends in y, 1 repository, 2 repositories
+# a number with its word, in the plural unless the number is 1: 1 commit, 2 commits; for a
+# word that ends in y, 1 repository, 2 repositories; for one that ends in s, x, z, ch or sh,
+# 1 branch, 2 branches
 count() {
   if [ "$1" -eq 1 ]; then echo "1 $2"
   elif [[ $2 == *[^aeiou]y ]]; then echo "$1 ${2%y}ies"
+  elif [[ $2 == *[sxz] || $2 == *[cs]h ]]; then echo "$1 ${2}es"
   else echo "$1 ${2}s"; fi
 }
 

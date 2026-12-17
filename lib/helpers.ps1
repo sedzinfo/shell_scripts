@@ -14,11 +14,13 @@ function Get-Duration([datetime]$since) {
   return '{0}m{1:00}s' -f [math]::Floor($seconds / 60), ($seconds % 60)
 }
 
-# a number with its word, in the plural unless the number is 1: 1 commit, 2 commits, and
-# for a word that ends in y, 1 repository, 2 repositories
+# a number with its word, in the plural unless the number is 1: 1 commit, 2 commits; for a
+# word that ends in y, 1 repository, 2 repositories; for one that ends in s, x, z, ch or sh,
+# 1 branch, 2 branches (case-sensitive, as in helpers.sh)
 function Format-Count([int]$n, [string]$word) {
   if ($n -eq 1) { return "1 $word" }
-  if ($word -match '[^aeiou]y$') { return "$n $($word.Substring(0, $word.Length - 1))ies" }
+  if ($word -cmatch '[^aeiou]y$') { return "$n $($word.Substring(0, $word.Length - 1))ies" }
+  if ($word -cmatch '([sxz]|[cs]h)$') { return "$n ${word}es" }
   return "$n ${word}s"
 }
 

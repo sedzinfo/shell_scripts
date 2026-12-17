@@ -71,13 +71,6 @@ if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
   Write-Host 'git is needed: winget install Git.Git'; exit 1
 }
 
-# a number of branches, in the plural unless 1 (Format-Count does not know words that end in ch)
-function Format-Branches([int]$n, [string]$kind) {
-  $words = if ($kind) { "$kind " } else { '' }
-  if ($n -eq 1) { return "1 ${words}branch" }
-  return "$n ${words}branches"
-}
-
 # git writes names in UTF-8; they are read as such, so that a branch with Greek letters comes
 # through. The console's setting is put back at the end
 $encoding = [Console]::OutputEncoding
@@ -229,7 +222,7 @@ try {
   $deleted = 0; $failed = 0
   if ($DeleteMerged -and $toDelete.Count -gt 0) {
     Write-Host ''
-    Write-Host "$(Format-Branches $toDelete.Count 'merged') can be deleted: their commits are on GitHub"
+    Write-Host "$(Format-Count $toDelete.Count 'merged branch') can be deleted: their commits are on GitHub"
     if (-not $Yes) {
       if ([Console]::IsInputRedirected) { Write-Host 'Not a terminal, so nothing can be asked: add -Yes to delete them'; exit 1 }
       if (-not (Test-Yes 'Delete them?')) {
@@ -274,7 +267,7 @@ try {
     Write-Host 'No other branches' -ForegroundColor Green -NoNewline
     Write-Host " in $(Format-Count $repositories.Count 'repository')"
   } else {
-    Write-Host "$(Format-Branches $listed) in $(Format-Count $shown 'repository') of $($repositories.Count)"
+    Write-Host "$(Format-Count $listed 'branch') in $(Format-Count $shown 'repository') of $($repositories.Count)"
     $first = $true
     for ($i = 1; $i -le 5; $i++) {
       if ($states[$i] -eq 0) { continue }
@@ -288,7 +281,7 @@ try {
   if ($noOrigin -gt 0) { Write-Host "No origin to compare with in $noOrigin of them" -ForegroundColor Yellow }
   if ($unfetched.Count -gt 0) { Write-Host "Not fetched: $($unfetched -join ' ')$(if ($DeleteMerged) { ' (nothing is deleted there)' })" -ForegroundColor Yellow }
   if (-not $DeleteMerged) {
-    if ($states[1] -gt 0) { Write-Host "Add -DeleteMerged to delete the $(Format-Branches $states[1] 'merged')" }
+    if ($states[1] -gt 0) { Write-Host "Add -DeleteMerged to delete the $(Format-Count $states[1] 'merged branch')" }
     exit 0
   }
   Write-Host ''
