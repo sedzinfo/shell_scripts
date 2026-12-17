@@ -192,11 +192,22 @@ run_step() {  # name, log, command ...
   "$@" < /dev/null > "$log" 2>&1
   status=$?
   [ -t 1 ] && printf '\r\033[K'
-  # the lines from the one under the package's title to the next line of #, the summary's
+  # the lines from the one under the package's title to the next line of #, the summary's;
+  # the lines under the first keep their own indentation, less what they all have
   lines=$(awk '
     /^#+$/ && length($0) == 80 { if (seen) exit; seen = 1; getline; next }
-    NF { if (seen) print; else early[++n] = $0 }
-    END { if (!seen) for (i = 1; i <= n; i++) print early[i] }' "$log" | sed 's/^[[:space:]]*//')
+    NF { if (seen) kept[++k] = $0; else early[++n] = $0 }
+    END {
+      if (!seen) { for (i = 1; i <= n; i++) kept[i] = early[i]; k = n }
+      least = -1
+      for (i = 2; i <= k; i++) { match(kept[i], /^[ \t]*/); if (least < 0 || RLENGTH < least) least = RLENGTH }
+      for (i = 1; i <= k; i++) {
+        text = kept[i]
+        if (i == 1) sub(/^[ \t]+/, "", text); else text = substr(text, least + 1)
+        sub(/[ \t]+$/, "", text)
+        print text
+      }
+    }' "$log")
   first=$(head -n 1 <<< "$lines")
   if [ $status -eq 0 ]; then
     printf '  %s: %s\n' "$name" "${first:-done}"
