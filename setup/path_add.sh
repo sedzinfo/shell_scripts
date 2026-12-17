@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Adds the shell_scripts folder (the one above this setup folder) and its git, r, monitor and
-# pdf folders to your PATH, so that their scripts run by name from any folder: git_status_all.sh
+# Adds the shell_scripts folder (the one above this setup folder) and its git, r, monitor, pdf
+# and xlsx folders to your PATH, so that their scripts run by name from any folder: git_status_all.sh
 # instead of ~/GitHub/shell_scripts/git/git_status_all.sh, and hw_watch.sh instead of
 # ~/GitHub/shell_scripts/monitor/hw_watch.sh. The setup scripts, which are run once, stay off
 # the PATH. It adds one line to ~/.bashrc, which every new terminal reads (and to ~/.zshrc,
@@ -26,7 +26,7 @@ esac
 # setup/ (run once) and lib/ (loaded by the scripts, never run) stay off the PATH
 top=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 folders=("$top")
-for sub in git r monitor pdf; do
+for sub in git r monitor pdf xlsx; do
   [ -d "$top/$sub" ] && folders+=("$top/$sub")
 done
 

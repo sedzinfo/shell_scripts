@@ -13,6 +13,7 @@
 #   pdf_compare.sh --changed-only before.pdf after.pdf    only the changed pages
 #   pdf_compare.sh --labels "ΠΡΙΝ,ΜΕΤΑ,ΑΛΛΑΓΗ" before.pdf after.pdf
 #   pdf_compare.sh --yes before.pdf after.pdf             replaces an output file without asking
+#   pdf_compare.sh --text before.pdf after.pdf            also prints the text that changed
 # The output of two files is next to the second one, as NAME_compare.pdf (NAME is its name
 # without .pdf), or the output.pdf given (a folder there gets NAME_compare.pdf). Two folders
 # are paired by file name (the PDFs of the folders, not of the folders inside them): the
@@ -21,7 +22,10 @@
 # replaces it (nothing is replaced without a terminal, unless --yes is given).
 # The labels are five words, in this order: Before, After, Changed, Page, no page; the first
 # ones can be given alone. --changed-only leaves the pages that are the same out of the
-# output (and makes no output for a file without changes).
+# output (and makes no output for a file without changes). --text prints, for each page whose
+# text changed, the lines removed (-) and added (+) in reading order, up to 20 a page (it says
+# how many more there are), and one line for a page that was added or removed; a page that
+# changed only in look is not listed. The output PDF is the same with or without it.
 # Pages are lined up by content: first those with the same text and look, then, between
 # those, those with the same text (a changed look); the pages still left in the same place on
 # both sides are taken as one page that changed. The exit code is 1 if a file could not be
@@ -31,11 +35,12 @@
 # shellcheck source-path=SCRIPTDIR
 . "$(dirname "${BASH_SOURCE[0]}")/../lib/helpers.sh" || exit 1
 
-changed_only=0; yes=0; labels=''; paths=()
+changed_only=0; yes=0; show_text=0; labels=''; paths=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --changed-only) changed_only=1 ;;
     --yes)          yes=1 ;;
+    --text)         show_text=1 ;;
     --labels)
       [ $# -ge 2 ] || { echo "--labels needs the words, such as --labels \"Before,After,Changed\""; exit 1; }
       labels=$2; shift ;;
@@ -48,7 +53,7 @@ while [ $# -gt 0 ]; do
 done
 
 if [ ${#paths[@]} -lt 2 ] || [ ${#paths[@]} -gt 3 ]; then
-  echo "Usage: pdf_compare.sh [--changed-only] [--labels WORDS] [--yes] before after [output]"
+  echo "Usage: pdf_compare.sh [--changed-only] [--text] [--labels WORDS] [--yes] before after [output]"
   exit 1
 fi
 before_arg=${paths[0]}; after_arg=${paths[1]}; output_arg=${paths[2]:-}
@@ -149,7 +154,12 @@ EOF
 # of the pages, their texts (a line each) and the hashes of their drawings, of both files, and
 # writes the plan.csv lines. The pages are lined up three times: a longest common subsequence
 # of the pages that have the same text and look; in each gap between those, one of the pages
-# with the same text; in each gap that is left, the pages by their places
+# with the same text; in each gap that is left, the pages by their places. With -v mode=text
+# it reads plan_all.csv and the lines of each page (blines.txt and alines.txt: the page
+# number, a tab and the line) instead, and prints what --text shows: for each page whose text
+# changed, the lines removed and added. It takes the same longest common subsequence of the
+# lines (the lines that are the same at the start and at the end of a page are left out of it
+# first), so that the twin pdf_compare.ps1 prints the same where there are ties
 align_code="$tmp_root/align.awk"
 cat > "$align_code" << 'EOF'
 function lcs(k1, k2, lo1, hi1, lo2, hi2,    i, j, n) {
@@ -198,7 +208,47 @@ FILENAME == "btext.txt" { T1[FNR] = $0 }
 FILENAME == "atext.txt" { T2[FNR] = $0 }
 FILENAME == "bhash.txt" { H1[FNR] = $1 }
 FILENAME == "ahash.txt" { H2[FNR] = $1 }
+FILENAME == "plan_all.csv" { P[FNR] = $0; np = FNR }
+FILENAME == "blines.txt" { k = index($0, "\t"); r = substr($0, 1, k - 1); BN[r]++; BL[r, BN[r]] = substr($0, k + 1) }
+FILENAME == "alines.txt" { k = index($0, "\t"); r = substr($0, 1, k - 1); AN[r]++; AL[r, AN[r]] = substr($0, k + 1) }
+function show(sign, text) {
+  total++
+  if (total <= cap) print "    " sign " " text
+}
+function diff_page(i, j,    n1, n2, k, lo, h1, h2, m, x, y, a, b) {
+  n1 = BN[i] + 0; n2 = AN[j] + 0
+  for (k = 1; k <= n1; k++) X[k] = BL[i, k]
+  for (k = 1; k <= n2; k++) Y[k] = AL[j, k]
+  lo = 1
+  while (lo <= n1 && lo <= n2 && X[lo] == Y[lo]) lo++
+  h1 = n1; h2 = n2
+  while (h1 >= lo && h2 >= lo && X[h1] == Y[h2]) { h1--; h2-- }
+  m = (lo <= h1 && lo <= h2) ? lcs(X, Y, lo, h1, lo, h2) : 0
+  total = 0; x = lo; y = lo
+  for (k = 1; k <= m + 1; k++) {
+    a = (k <= m) ? OI[k] : h1 + 1
+    b = (k <= m) ? OJ[k] : h2 + 1
+    while (x < a) { show("-", X[x]); x++ }
+    while (y < b) { show("+", Y[y]); y++ }
+    x = a + 1; y = b + 1
+  }
+  if (total > cap) print "    ... and " total - cap " more " ((total - cap == 1) ? "line" : "lines")
+}
+function show_text(    r, f, i, j, kind, head, started) {
+  for (r = 1; r <= np; r++) {
+    split(P[r], f, ","); i = f[1]; j = f[2]; kind = f[7]
+    if (kind != "text" && kind != "both" && kind != "added" && kind != "removed") continue
+    if (!started) { print ""; started = 1 }
+    if (kind == "added") { print "  Page " j ": added"; continue }
+    if (kind == "removed") { print "  Before page " i ": removed"; continue }
+    head = "  Page " j
+    if (i != j) head = head " (before " i ")"
+    print head ":"
+    diff_page(i, j)
+  }
+}
 END {
+  if (mode == "text") { show_text(); exit }
   for (i = 1; i <= nb; i++) F1[i] = T1[i] SUBSEP H1[i]
   for (j = 1; j <= na; j++) F2[j] = T2[j] SUBSEP H2[j]
   n = lcs(F1, F2, 1, nb, 1, na)
@@ -217,6 +267,19 @@ EOF
 page_texts() {  # file, number of pages
   pdftotext -layout "$1" - 2> /dev/null | awk -v RS='\f' -v n="$2" '
     NR <= n { gsub(/[ \t\r\n]+/, " "); sub(/^ /, ""); sub(/ $/, ""); print }'
+}
+
+# the lines of each page of a PDF, for --text: the page number, a tab and the line, spaces
+# squeezed as in page_texts; lines with nothing in them are left out
+page_lines() {  # file, number of pages
+  pdftotext -layout "$1" - 2> /dev/null | awk -v RS='\f' -v n="$2" '
+    NR <= n {
+      m = split($0, row, "\n")
+      for (k = 1; k <= m; k++) {
+        gsub(/[ \t\r]+/, " ", row[k]); sub(/^ /, "", row[k]); sub(/ $/, "", row[k])
+        if (row[k] != "") print NR "\t" row[k]
+      }
+    }'
 }
 
 # what the summary of a pair says: the pages of each kind of change, from plan_all.csv
@@ -270,6 +333,10 @@ compare_pair() (  # before, after, output
   page_texts after.pdf "$na" > atext.txt &
   pdftoppm -r 60 before.pdf b/p 2> /dev/null &
   pdftoppm -r 60 after.pdf a/p 2> /dev/null &
+  if [ "$show_text" -eq 1 ]; then
+    page_lines before.pdf "$nb" > blines.txt &
+    page_lines after.pdf "$na" > alines.txt &
+  fi
   wait
   hash_pages b "$nb" > bhash.txt || { echo "${red}Error: poppler cannot draw all the pages of '$before'.${reset}"; exit 1; }
   hash_pages a "$na" > ahash.txt || { echo "${red}Error: poppler cannot draw all the pages of '$after'.${reset}"; exit 1; }
@@ -312,6 +379,9 @@ compare_pair() (  # before, after, output
     echo "${red}Error: cannot write '$output'.${reset}"; exit 1; }
   echo "$changed 1" > "$result"
   echo "  Output:        $output"
+  if [ "$show_text" -eq 1 ]; then
+    awk -v mode=text -v cap=20 -f "$align_code" plan_all.csv blines.txt alines.txt
+  fi
 )
 
 # the output file of a pair, from the name of the second file: NAME_compare.pdf
