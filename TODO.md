@@ -140,7 +140,7 @@
   `eurostat` and `shinycssloaders` installed. At 20:45, 6 apps answered with 200 at
   `http://100.100.242.66/<app>/`; golemcrypto answered with 500 (see the next item). Not
   tried on a Pi, where `/srv/shiny-server` belongs to root and the copy goes through sudo.
-- golemcrypto fails on the server: `run_app()` calls `use_api_key()`, which stops without
+- golemcrypto fails on the server: `run_app()` calls `set_api_key()`, which stops without
   `COINMARKETCAP_APIKEY`. `.Renviron` is not copied, and its `app.R` reads
   `~/GitHub/golemcrypto/.Renviron`, which the user `shiny` does not have. Decide how the key
   gets there: for example, a `.Renviron` in the app's folder, readable by `shiny` (R reads
