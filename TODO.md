@@ -29,14 +29,15 @@
   with mutool 1.23. Not tried on Windows: Windows PowerShell 5.1, Greek file names and text in
   its console, and the programs winget installs: typst, poppler, and mutool 1.28, whose
   JavaScript may differ from that of 1.23.
-- `git_branches_all.ps1`, `git_emails_all.ps1`, `pdf_grep.ps1`, `rstudio_setup.ps1` and
-  `pdf_compare.ps1 -Text` (2026-12-17) have run only in PowerShell 7 on Linux, with the same
-  output as their bash versions. Not tried on Windows: Windows PowerShell 5.1; Greek text in
-  its console (`pdf_compare.ps1` and `pdf_grep.ps1` set it to UTF-8 while they run); Git for
-  Windows' paths, which decide which folders are worktrees of one repository
-  (`git_branches_all`); the Unicode tables of the .NET Framework, which take the accents off
-  in `pdf_grep` and may differ from perl's for rare letters; Office files read with .NET
-  (`git_emails_all`); and `%APPDATA%\RStudio` (`rstudio_setup`).
+- `git_branches_all.ps1`, `git_emails_all.ps1`, `pdf_grep.ps1`, `r_screenshots_all.ps1`,
+  `rstudio_setup.ps1` and `pdf_compare.ps1 -Text` (2026-12-17) have run only in PowerShell 7 on
+  Linux, with the same output as their bash versions. Not tried on Windows: Windows PowerShell
+  5.1; Greek text in its console (`pdf_compare.ps1` and `pdf_grep.ps1` set it to UTF-8 while
+  they run); Git for Windows' paths, which decide which folders are worktrees of one
+  repository (`git_branches_all`); the Unicode tables of the .NET Framework, which take the
+  accents off in `pdf_grep` and may differ from perl's for rare letters; Office files read
+  with .NET (`git_emails_all`); Edge instead of Chrome, and `processx` stopping an app and its
+  Rscript there (`r_screenshots_all`); and `%APPDATA%\RStudio` (`rstudio_setup`).
 
 ## Texts and comments
 
@@ -82,11 +83,6 @@
 
 - `setup/rstudio/` has only `rstudio-prefs.json`: this computer has no keybindings, snippets,
   themes or dictionary words of its own (2026-12-17). Add them when there are some.
-- Its settings are those of this computer that suit any computer. Decide about these:
-  `copilot_enabled`, `copilot_indexing_enabled` and `assistant` (Copilot on every computer),
-  `default_latex_program` (LuaLaTeX), `text_rendering`, `posix_terminal_shell` (bash) and the
-  `Chat` entry of `panes`. `document_author` is left out, as it is personal: decide whether it
-  goes in.
 - A setting changed in RStudio reaches the repository only by hand. Decide whether a `--save`
   that copies the shared keys back is wanted.
 - A read-only `rstudio-prefs.json` is replaced (after a backup, keeping its permissions).
@@ -98,9 +94,6 @@
 ## git_branches_all
 
 - `--delete-merged` has run only in test repositories (2026-12-17), never in a real one.
-- A branch with no commits of its own (made with `git switch -c NNN --no-track
-  origin/develop` and left) counts as merged, and `--delete-merged` deletes it; `(was <sha>)`
-  brings it back. Decide whether it should have a state of its own instead.
 - A fetch that fails stops the deleting in that repository; `--no-fetch` does not. Decide
   whether it should.
 - `fetch_all` / `Invoke-FetchAll` take no git options, so the script sets `fetch.prune`
@@ -124,14 +117,12 @@
 
 ## pdf_grep
 
-- The letters are folded by taking the accents off (NFD), to lower case, and `ς` to `σ`, so
-  ligatures (`ﬁ`, which some programs write) and the Turkish `İ` do not fold to `fi` and `i`.
-  NFKD would fold ligatures too. Decide whether it is wanted.
 - A phrase that the page breaks over two lines is not found, as each line is searched alone.
 - `|` separates patterns, so a `|` itself cannot be searched for. Decide whether that needs an
   option.
-- Files are read one at a time: a few hundred reports with many pages can take minutes.
-  `in_parallel` could read 8 at a time.
+- Files are read one at a time: the 293 final BoC reports took 22 s with the `.sh` and 111 s
+  with the `.ps1` (2026-12-17). `in_parallel` could read 8 at a time, and the `.ps1` is the one
+  that needs it.
 - `pdf_grep.ps1` cannot take `--` (PowerShell takes it itself), and a wrong option ends with
   PowerShell's exit code 1, not 2.
 
@@ -144,6 +135,20 @@
   bash); a longer part is shown all removed, then all added. Say if the limit should be
   another number. `pdf_compare.ps1` takes memory for the whole page, so a page with a long
   unchanged start can use more there.
+
+## r_screenshots_all
+
+- Run on copies of golemcat and golemirt only (2026-12-17). Not run on golemcrypto (it needs
+  `COINMARKETCAP_APIKEY`), golemenviro (its `run_app()` has an argument without a default,
+  `prometheus_url`, so it stops with "did not start"), golemworldbank, golemeurostat and
+  golemstockindices (they download data).
+- An app whose `run_app()` needs an argument cannot start: there is no option to pass one.
+- An app with no navigation bar (a single page) is skipped and gets no picture. Decide whether
+  it should get one desktop and one phone picture of the page as it is.
+- Only the visible part of the page is saved, so a long phone page is cut. Decide whether a
+  `--full` option that saves the whole page is wanted.
+- A tab that stays busy is waited for 240 s the first time and 60 s after that. Say if the
+  first wait should be shorter.
 
 ## pdf_info
 
@@ -222,9 +227,11 @@
   until `apt autoremove`, the check misses the reboot.
 - `SSH_HEALTH_ROOT`, in the script sent to the machines, exists only for the tests (it stands
   for `/`); it is empty in real use.
-- `parse_line` and the reading of the list of machines (`ssh -G`, the labels, the duplicates)
-  are now in `ssh_run_all`, `ssh_health_all`, `ddns_check` and `setup/ssh_setup_keys`, bash and
-  PowerShell. A `read_machines` in lib would replace the copies.
+- The reading of the list of machines (`ssh -G`, the labels, the duplicates) is copied in
+  `ssh_run_all`, `ssh_health_all`, `ddns_check` and `setup/ssh_setup_keys`, bash and
+  PowerShell. The lib move of 2026-12-17 took only `parse_line` (see Copies of the lib
+  helpers): `ssh_health_all` and `ddns_check` read the list for different things, so a
+  `read_machines` in lib would have to allow for both.
 
 ## ddns_check
 
@@ -254,8 +261,6 @@
   Decide whether only the commits that touch the folder of a package should count.
 - A 404 for a universe (seen once, while R-universe was rebuilding) shows as "No R-universe for
   the owner" and is not tried again. Decide whether it should be.
-- On 2026-12-17, 7 golem packages were behind: R-universe had built the commits from before the
-  last push. Check that they get built.
 
 ## r_actions_all
 
@@ -265,6 +270,27 @@
   same variable as lib's, so `Get-GitHub` overwrites it: `r_universe_all.ps1` had this bug
   (fixed). Check `r_actions_all.ps1`, `r_pkgdown_stale_all.ps1` and the other scripts that call
   `Get-GitHub`.
+
+## Copies of the lib helpers
+
+- On 2026-12-17 these moved into lib from the new scripts: `pad`, `cell` / `Write-Cell`,
+  `join_list` / `Join-List`, `is_number` / `Test-Number`, `pdf_names` / `Get-PdfNames`,
+  `parse_line` / `ConvertFrom-MachineLine`, and in PowerShell `Join-Name` and `Get-FullPath`.
+  Older scripts still have their own copies. Each could use lib's, after a before/after run
+  shows that its output does not change:
+  - `parse_line`: `ssh_run_all.sh`, `setup/ssh_setup_keys.sh`, `setup/shiny_server_install.sh`,
+    `setup/shiny_server_https.sh`, `r/r_install_dependencies_all.sh`, `r/r_shiny_deploy_all.sh`
+  - `ConvertFrom-MachineLine`: `ssh_run_all.ps1`, `setup/ssh_setup_keys.ps1`
+  - `join_list`: `r/r_actions_all.sh`; `pad`: `git/git_emails_all.sh`; `Join-Name` and
+    `Get-FullPath`: `pdf/pdf_compare.ps1`
+- Still copied, with no version in lib: `ConvertTo-Argument` and `Resolve-Machine` (in
+  `ssh_run_all.ps1`, `ssh_health_all.ps1` and `setup/ssh_setup_keys.ps1`) and `Start-Program`
+  (in `ssh_run_all.ps1` and `ssh_health_all.ps1`). `ddns_check.ps1` and `lan_devices.ps1` each
+  build their own runspace pool: an `Invoke-Parallel` in lib, the counterpart of `in_parallel`,
+  could serve both.
+- `pdf_compare` lists the PDFs of a folder with its own code. Its bash twin leaves out links
+  (`find -type f`) and its PowerShell twin keeps them (`Get-ChildItem -File`), so the two
+  disagree on a linked PDF. `pdf_names` / `Get-PdfNames` would give them the same list.
 
 ## ssh_setup_keys
 

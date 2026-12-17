@@ -13,7 +13,8 @@
 # The quality is how much the images lose: screen (72 dpi, the smallest), ebook (150 dpi, the
 # default: good on a screen and in a print for the office), printer (300 dpi) or prepress
 # (300 dpi, colors kept). Text and drawings are not changed at any level. The PDFs found in a
-# folder are those directly in it, without the *_compressed.pdf of an earlier run.
+# folder are those directly in it, without the *_compressed.pdf of an earlier run and without
+# links (a link and its file would give two copies).
 # Every result is checked against the original: the same number of pages, the same words (so
 # the text can still be searched, in Greek too), the same number of comments, links and form
 # fields, and no more fonts left out of the file. A copy that fails a check is not kept. A copy

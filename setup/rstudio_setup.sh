@@ -22,8 +22,9 @@
 # Options, which can undo the new ones, and it reads keybindings, snippets, themes and
 # dictionaries when it starts. Running it again changes nothing. When you change your
 # settings in RStudio, copy the keys that suit every computer to setup/rstudio/rstudio-prefs.json
-# too (document_author, the paths and the Python settings are not kept there). The exit code is
-# 1 if a step failed.
+# too (document_author, the paths and the Python settings are not kept there, nor Copilot, which
+# sends code to GitHub: it is turned on by hand where wanted). The exit code is 1 if a step
+# failed.
 
 # the functions that several scripts share
 # shellcheck source-path=SCRIPTDIR

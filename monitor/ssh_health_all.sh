@@ -234,9 +234,9 @@ gb() { local t=$((($1 * 10 + 524288) / 1048576)); echo "$((t / 10)).$((t % 10))"
 # the columns of the table: title and alignment (l, r); a cell is its text and its level
 titles=(machine status up load RAM disk mount reboot updates security failed temp power ntp shiny apache)
 aligns=(l l r r r r l l r r r r l l l l)
-declare -A cell=() level=()
+declare -A cells=() level=()
 # a cell of the table: row (a machine), column, text and level
-put() { cell["$1,$2"]=$3; level["$1,$2"]=${4:-}; }
+put() { cells["$1,$2"]=$3; level["$1,$2"]=${4:-}; }
 
 # the problems of the machine being judged: level and text
 plevels=(); ptexts=()
@@ -439,7 +439,7 @@ widths=()
 for c in "${!titles[@]}"; do
   widths[c]=${#titles[$c]}
   for i in "${selected[@]}"; do
-    [ ${#cell["$i,$c"]} -gt "${widths[$c]}" ] && widths[c]=${#cell["$i,$c"]}
+    [ ${#cells["$i,$c"]} -gt "${widths[$c]}" ] && widths[c]=${#cells["$i,$c"]}
   done
 done
 last=$((${#titles[@]} - 1))
@@ -454,7 +454,7 @@ printf '%s\n' "$reset"
 for i in "${selected[@]}"; do
   for c in "${!titles[@]}"; do
     where=""; [ "$c" -eq $last ] && where=last
-    padded=$(pad "${cell["$i,$c"]:-}" "${widths[$c]}" "${aligns[$c]}" "$where")
+    padded=$(pad "${cells["$i,$c"]:-}" "${widths[$c]}" "${aligns[$c]}" "$where")
     color=$(color_of "${level["$i,$c"]:-}")
     if [ -n "$color" ]; then printf '%s%s%s' "$color" "$padded" "$reset"; else printf '%s' "$padded"; fi
     [ "$c" -lt $last ] && printf '  '

@@ -5,10 +5,10 @@
 # result of the last self-test. Problems are yellow or red, with a line that says what they
 # mean. No serial numbers are shown. It only reports: the exit code is 1 when a drive fails,
 # so that the Task Scheduler notices. Warning signs, and drives that could not be read, leave
-# it 0 unless --strict is given.
+# it 0 unless -Strict is given.
 #   hw_disks.ps1                  every drive
 #   hw_disks.ps1 0 2              only these drives (the numbers Get-Disk shows)
-#   hw_disks.ps1 --strict         warning signs and unread drives are an error too
+#   hw_disks.ps1 -Strict          warning signs and unread drives are an error too
 # With smartctl (smartmontools: winget install smartmontools) and PowerShell run as
 # administrator, smartctl reads the drives, with all the counters. Otherwise Windows is asked
 # (Get-PhysicalDisk and Get-StorageReliabilityCounter): the health, temperature, hours, wear
@@ -25,18 +25,17 @@
 
 param(
   [Parameter(Position = 0, ValueFromRemainingArguments = $true)]
-  [string[]]$Drives
+  [string[]]$Drives,
+  [switch]$Strict
 )
 
 # the functions that several scripts share
 try { . "$PSScriptRoot/../lib/helpers.ps1" } catch { Write-Host $_; exit 1 }
 
-$strict = $false
 $names = @()
 foreach ($arg in $Drives) {
-  if ($arg -eq '--strict') { $strict = $true }
-  elseif ($arg -like '-*') { Write-Host "Unknown option: $arg (help: hw_disks.ps1 -?)"; exit 1 }
-  else { $names += $arg }
+  if ($arg -like '-*') { Write-Host "Unknown option: $arg (help: hw_disks.ps1 -?)"; exit 1 }
+  $names += $arg
 }
 
 if (-not (Get-Command Get-Disk -ErrorAction SilentlyContinue)) {
@@ -450,5 +449,5 @@ if ($unread -gt 0 -and -not (Test-Administrator)) {
   Write-Host '  The drives that show unread: run PowerShell as administrator to read those too' -ForegroundColor DarkGray
 }
 
-# red problems are an error; yellow ones only with --strict
-if ($failing -gt 0 -or ($strict -and $warnings -gt 0)) { exit 1 }
+# red problems are an error; yellow ones only with -Strict
+if ($failing -gt 0 -or ($Strict -and $warnings -gt 0)) { exit 1 }

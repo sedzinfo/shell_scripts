@@ -105,6 +105,7 @@ section below, which shows how to use it. Every script also explains itself:
 | [`r_pkgdown_all`](#r_pkgdown_allsh) | Builds the pkgdown website of every package | yes |
 | [`r_manifest_update_all`](#r_manifest_update_allsh) | Regenerates the `manifest.json` of the Shiny apps, which Posit Connect Cloud deploys from | yes |
 | [`r_pdf_all`](#r_pdf_allsh) | Makes the PDF reference manual of every package | yes |
+| [`r_screenshots_all`](#r_screenshots_allsh) | Takes clean screenshots of the Shiny apps for their READMEs, one per tab, desktop and phone | yes |
 | [`r_pkgdown_stale_all`](#r_pkgdown_stale_allsh) | Lists the pkgdown websites that are older than what they show | yes |
 | [`r_article_caches_stale_all`](#r_article_caches_stale_allsh) | Finds the knitr caches of articles that are older than the functions they use | yes |
 | [`r_manifest_check_all`](#r_manifest_check_allsh) | Checks that each app's `manifest.json` lists every file it needs, and only files on GitHub | yes |
@@ -1240,8 +1241,9 @@ number of comments, links and form fields, and no more fonts left out of the fil
 A copy that fails a check is not kept and counts as failed (with the reason). A copy is also
 kept only when it is at least 10% smaller than the original: otherwise the file counts as
 nothing done ("only 4% smaller: not kept"). With one file there is no banner and no Summary;
-with several, each gets a banner and the Summary comes last. The PDFs of a folder are those directly in it,
-without the `*_compressed.pdf` of an earlier run. A copy that exists is listed and replaced
+with several, each gets a banner and the Summary comes last. The PDFs of a folder are those
+directly in it, without the `*_compressed.pdf` of an earlier run and without links (a link and
+its file would give two copies). A copy that exists is listed and replaced
 only after a `y`; without a terminal, only with `--yes`. Two files that would get the same copy
 (`--folder` with two `x.pdf`) stop the run before anything is made.
 
@@ -1383,7 +1385,9 @@ Searches for words or phrases in many PDF files at once and shows where they are
 file with matches, the page and the line, with the match marked in color on a terminal. It
 exists because `pdfgrep` cannot ignore Greek accents. By default it ignores case and accents,
 Greek ones included: `Έκθεση`, `ΕΚΘΕΣΗ`, `εκθεση` and `έκθεσή` all match one another, `σ` and
-`ς` are the same letter, and so are `é`, `e` and `E`. `--exact` (`-x`) turns this off. It
+`ς` are the same letter, and so are `é`, `e` and `E`. A ligature counts as its letters (`ﬁ` as
+`fi`), and other forms of letters and digits as the plain ones (`m²` as `m2`, `Ａ` as `a`).
+`--exact` (`-x`) turns this off. It
 helps to prove that a word was replaced everywhere in a few hundred rendered reports (no
 report still says `Έκθεση`: the exit code is 1), or to find which reports contain a phrase.
 
@@ -1995,6 +1999,70 @@ repository needs (`r_install_dependencies.sh`), stale article caches
 (`git_push_prepared_all.sh` prepares only the packages its commits change, commits what that
 changed, and pushes once R CMD check passes).
 
+## r_screenshots_all.sh
+
+```bash
+r_screenshots_all.sh                  # every app in ~/GitHub, to a new dated folder
+r_screenshots_all.sh golemcat         # only this app (package or folder name)
+r_screenshots_all.sh --to ~/shots     # the pictures in that folder
+r_screenshots_all.sh --dark           # also the dark mode pictures
+```
+
+Takes the pictures for the READMEs of the Shiny apps. The apps are the packages with a
+`run_app()`, found in the folder (not from a fixed list). Each app is started from its working
+copy with `pkgload::load_all()` on a free port, never the live copy on shinyapps.io or Posit
+Connect Cloud (opening that wakes it and uses your hours, and it may be older). One app at a
+time, it is opened in headless Chrome (Edge on Windows without Chrome) at 1440x1000, the size
+the READMEs use, and at a phone size, 390x844 at twice the pixels. It clicks through every tab
+of the navigation bar (the items of a menu too), waits after each until Shiny has been idle
+for 2 seconds, hides the toolbar of plotly, the notifications and the busy indicators, and
+saves one PNG per tab and size. The app's R process stops when it is done, and on Ctrl+C or
+a failure.
+
+The pictures go to one folder outside the repositories, `~/Pictures/r_screenshots_all_<date
+and time>` (the Pictures folder on Windows) or the one `--to` gives; copy the ones you want
+into `man/figures`. The folder is made when the first picture is saved, so a run that makes
+none leaves no folder (it ends with "No pictures were made"), and the default name has the
+seconds, so two runs in one minute do not overwrite each other. The pictures are named
+`<app>_<n>_<tab>_<desktop|phone>.png`, with `_dark` before the `.png` for the dark mode.
+`--dark` takes the pictures a second time with the system set to dark, which bslib's dark
+mode switch and `dark_mode.js` of the apps follow; an app that does not follow it is skipped
+for the dark pictures. Only the visible part of the page is saved, as in the README pictures,
+so a long phone page is cut at the bottom.
+
+An app that does not start (the end of its log is shown), that crashes, or has a tab that
+stays busy or shows an error, is failed: there is no picture of that tab, and the exit code is
+1. An app with no tabs in a navigation bar is skipped. The apps need their packages and their
+data, as when you run them: a key such as `COINMARKETCAP_APIKEY` is taken from the
+environment, and the apps load their stylesheet and dark mode script from
+sedzinfo.github.io, so they need the internet. golemirt, with 13 tabs and all four kinds of
+picture (52 pictures), takes about 2 to 3 minutes. It needs R with chromote, curl, httpuv,
+jsonlite, pkgload and processx, and Chrome or Chromium.
+
+```text
+Taking the pictures of 1 app(s) of ~/GitHub in ~/shots
+
+################################################################################
+golemcat
+  ok           desktop light  Take the test          golemcat_1_take_the_test_desktop.png
+  ok           desktop light  About                  golemcat_2_about_desktop.png
+  ok           phone light    Take the test          golemcat_1_take_the_test_phone.png
+  ok           phone light    About                  golemcat_2_about_phone.png
+  ok           desktop dark   Take the test          golemcat_1_take_the_test_desktop_dark.png
+  ok           desktop dark   About                  golemcat_2_about_desktop_dark.png
+  ok           phone dark     Take the test          golemcat_1_take_the_test_phone_dark.png
+  ok           phone dark     About                  golemcat_2_about_phone_dark.png
+
+################################################################################
+Summary
+  golemcat                         8 pictures
+
+Pictures in ~/shots
+
+  apps   succeeded   failed   nothing done
+     1           1        0              0
+```
+
 ## r_shiny_deploy_all.sh
 
 ```bash
@@ -2146,7 +2214,9 @@ starts.
 
 The settings are merged. `setup/rstudio/rstudio-prefs.json` keeps only the choices that suit
 every computer (theme, panes, diagnostics, ...), never paths or programs (git, Python, the
-working folder) and never `document_author`. Each key in it is set in the computer's
+working folder), never `document_author`, and never Copilot (`copilot_enabled`, `assistant`),
+which sends your code to GitHub: turn it on by hand where you want it. Each key in it is set in
+the computer's
 `rstudio-prefs.json`; the keys only that computer has stay as they are. A setting that holds
 a group, such as `panes`, is replaced as a whole and shown part by part. It shows what
 changes, and asks:
@@ -2167,7 +2237,6 @@ Settings  (in ~/.config/rstudio/rstudio-prefs.json)
     editor_theme: "Modern" -> "Tomorrow Night Bright"
     rmd_auto_date: false -> true
     panes.sidebar_visible: true -> false
-    assistant: "none" -> "copilot"
     source_with_echo: (not set) -> true
   Only this computer has these, so they stay as they are:
     initial_working_directory, python_path, document_author
@@ -2848,9 +2917,10 @@ What is different on Windows:
 - The default folder is `Documents\GitHub`, where GitHub Desktop puts repositories, or
   `~\GitHub` if that does not exist. The folder question does not complete paths with Tab,
   but takes a path pasted with *Copy as path* (quotes and all).
-- Switches are written the PowerShell way: `-NoFetch`, `-DeleteMerged`, `-Check`, `-DryRun`, `-Strict`,
+- Switches are written the PowerShell way: `-NoFetch`, `-Check`, `-DryRun`, `-Strict`,
   `-AsCran`, `-Manual`, `-NoExamples`, `-To`, `-Skip`, `-Only`, `-List`, `-Size`, `-History`, `-Yes`, `-Time`, `-ReadOnly`,
-  `-ChangedOnly`, `-Text`, `-Labels`, `-Exact`, `-Word`, `-Count`, `-Missing`,
+  `-DeleteMerged`, `-ChangedOnly`, `-Text`, `-Labels`, `-Exact`, `-Word`, `-Count`,
+  `-Missing`, `-Dark`,
   `-Universe`, `-Quality`, `-Folder`, `-From`, `-Ports`, `-Timeout`, `-Tolerance`, `-Formulas`,
   `-Limit`, `-NoReport`,
   `-Key`, `-Parallel`, `-Clean`, `-Accept`, `-NoApps`, `-Problems`, `-NoTest`, `-Apps`,
@@ -2952,6 +3022,8 @@ What is different on Windows:
   `lib/shiny_deploy_server.sh` to the machine. Put the machine in quotes when it has spaces
   (`r_shiny_deploy_all.ps1 'dimitrios@myhost.example.com -p 5000'`); the apps are `-Only
   golemirt,golemcat`.
+- `r_screenshots_all.ps1` opens the apps in Chrome, or in Edge when Chrome is not installed,
+  and installs the R packages it needs into your R library, as `sites_check.ps1` does.
 - `rstudio_setup.ps1` writes to `%APPDATA%\RStudio`, where RStudio keeps its settings on
   Windows.
 - `sites_check.ps1` installs the R packages it needs into your R library, and opens the apps
