@@ -297,8 +297,8 @@ main <- function() {
           } else {
             labels <- unlist(jsonlite::fromJSON(b$Runtime$evaluate(tabs_js)$result$value))
             if (length(labels) == 0) {
+              if (!no_tabs) line("no tabs", "app", "the navigation bar has none")
               no_tabs <- TRUE
-              line("no tabs", what, "the navigation bar has none")
             }
             for (i in seq_along(labels)) {
               # the first tab is open already; a click on it does nothing
@@ -318,7 +318,7 @@ main <- function() {
                 line("ok", what, sprintf("%-22s %s", labels[i], file))
               } else {
                 line(verdict, what, labels[i])
-                for (e in info$errors) cat("                 error:", e, "\n")
+                for (e in info$errors) cat("                 error: ", e, "\n", sep = "")
                 problems <- problems + 1
               }
             }
@@ -360,7 +360,7 @@ try {
     }
     $made_from[$name] = $label
     Write-Host ''
-    Write-Banner $name '' "  ($label)"
+    Write-Banner $name '' $(if ($label -ne $name) { "  ($label)" } else { '' })
     [IO.File]::WriteAllText($counts, "0`n")
     & $rscript $code $dir $name $To $mode $counts
     $status = $LASTEXITCODE

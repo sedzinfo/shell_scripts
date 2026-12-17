@@ -11,23 +11,14 @@
 #   in_progress, queued              still running: run this again in a few minutes
 #   no runs on main                  never ran there (its on: may name another branch)
 #   no workflow                      the repository has none that builds, or checks
-# The last column is the package on r-universe (https://<owner>.r-universe.dev, the owner of
-# the repository), from its public API, without a token:
-#   ok 1.2.3                         r-universe built the version of the DESCRIPTION: all fine
-#   failed                           its build failed, or a check failed on a platform
-#   building                         r-universe is building it now (a run of its Build package)
-#   old 1.2.2 (repository has 1.2.3) r-universe has not built the new version yet
-#   not on r-universe                the package is not in the universe
-#   no answer                        r-universe could not be reached (not a problem)
-# Files of the package tracked by Git LFS are shown too: r-universe cannot download them.
 #   r_actions_all.sh [folder] [package ...]   every package, or only the ones named
 # A package is a folder with a DESCRIPTION: a repository, or a folder in one (rwf/rwf). The
 # folder is given as a path (~/GitHub, ., ../work): a plain word is a package.
 # The token is GITHUB_TOKEN, else the GitHub CLI's when it is logged in (gh auth login).
 # Without one only public repositories are seen, and GitHub allows 60 requests an hour,
 # about 3 per package. Nothing is changed. The exit code is 1 when a latest run failed or
-# was canceled, a workflow has no runs on main, r-universe failed to build or check the
-# package, or GitHub could not be asked. Needs curl and jq.
+# was canceled, a workflow has no runs on main, or GitHub could not be asked. Needs curl
+# and jq.
 
 # the functions that several scripts share
 # shellcheck source-path=SCRIPTDIR
@@ -52,17 +43,12 @@ ask_folder
 root=$(cd "$root" && pwd)
 
 # git, curl and jq are needed, so without them it stops
-check_packages 'git:git:finds the repositories' 'curl:curl:asks GitHub and r-universe' 'jq:jq:reads the answers'
+check_packages 'git:git:finds the repositories' 'curl:curl:asks GitHub for the runs' 'jq:jq:reads the answers'
 for program in git curl jq; do command -v "$program" > /dev/null || exit 1; done
 
-# the version of an R package: the Version field of its DESCRIPTION file
-package_version() {
-  awk -F': *' '$1 == "Version" { sub(/[ \t\r]+$/, "", $2); print $2; exit }' "$1"
-}
-
-# the packages: their folders, names, versions and the labels of the table (the folder, and the
+# the packages: their folders, names and the labels of the table (the folder, and the
 # package's name when it is not the folder's)
-dirs=(); names=(); versions=(); labels=(); width=7
+dirs=(); names=(); labels=(); width=7
 while IFS= read -r description; do
   dir=$(dirname "$description")
   name=$(package_name "$description")
@@ -70,7 +56,7 @@ while IFS= read -r description; do
   wanted "$name" "$(basename "$dir")" || continue
   label="$(relative "$dir")"
   [ "$(basename "$dir")" = "$name" ] || label="$label ($name)"
-  dirs+=("$dir"); names+=("$name"); versions+=("$(package_version "$description")"); labels+=("$label")
+  dirs+=("$dir"); names+=("$name"); labels+=("$label")
   [ ${#label} -gt $width ] && width=${#label}
 done < <(package_files "$root")
 if [ ${#dirs[@]} -eq 0 ]; then
@@ -144,124 +130,16 @@ latest_run() {
   esac
 }
 
-# asks r-universe for https://$1.r-universe.dev/api/packages/$2 and puts the answer in
-# uni_answer. Returns 0; 4 when the universe has no such package (or no such universe); or 1
-# when r-universe does not answer, with the reason in uni_reason. A fault of r-universe's (500
-# and up) or of the connection is tried again twice; once it does not answer, the questions
-# that follow are not asked. No token: the API is public.
-uni_answer=""; uni_reason=""; uni_stop=0
-universe_get() {
-  local code try
-  uni_answer=""
-  [ $uni_stop -eq 1 ] && return 1
-  [[ "$1" =~ ^[A-Za-z0-9-]+$ ]] || return 4
-  for try in 1 2 3; do
-    if uni_answer=$(curl -sL --compressed --max-time 30 -w '\n%{http_code}' \
-                      "https://$1.r-universe.dev/api/packages/$(uri "$2")" 2> /dev/null); then
-      code=${uni_answer##*$'\n'}
-    else
-      code=000
-    fi
-    uni_answer=${uni_answer%$'\n'*}
-    [[ "$code" == [05]* && $try -lt 3 ]] || break
-    sleep 3
-  done
-  case "$code" in
-    200) return 0 ;;
-    404) uni_answer=""; return 4 ;;
-    000) uni_reason="r-universe could not be reached"; uni_stop=1 ;;
-    5*)  uni_reason="r-universe answered $code"; uni_stop=1 ;;
-    *)   uni_reason="r-universe answered $code" ;;
-  esac
-  uni_answer=""
-  return 1
-}
-
-# 0 when the version $1 is older than $2 (1.2-9 is the same as 1.2.9)
-version_older() {
-  [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "${1//-/.}" "${2//-/.}" | sort -V | head -n 1)" = "${1//-/.}" ]
-}
-
-# the builds of an owner's universe, the latest 100 runs of its Build package workflow on
-# GitHub (https://github.com/r-universe/<owner>), newest first and one per line as
-# "package version|status|conclusion|when|link", asked once per owner
-declare -A universe_runs=()
-universe_runs_of() {
-  [ -n "${universe_runs[$1]+set}" ] && return
-  universe_runs[$1]=""
-  if api "repos/r-universe/$1/actions/workflows/build.yml/runs?per_page=100"; then
-    universe_runs[$1]=$(jq -r '.workflow_runs[] | [.display_title, .status, .conclusion // "-", .created_at, .html_url] | join("|")' <<< "$answer")
-  fi
-}
-
-# the package on r-universe, the owner's, as of the version in its DESCRIPTION: sets urank (1 a
-# problem, 2 building or not the version yet, 3 fine, 4 not on r-universe, 5 no answer) and
-# utext, and adds to details what to show under the line. Its latest build on GitHub counts
-# when it is running, and when it failed after the build that r-universe has
-universe_state() {
-  local owner=$1 name=$2 version=$3 line="" rstatus="" rresult="" rwhen="" rlink=""
-  local code uver="" ustatus="" upub="" ulink="" ubad="" failed=0
-  universe_runs_of "$owner"
-  line=$(awk -F'|' -v title="$name $version" '$1 == title { print; exit }' <<< "${universe_runs[$owner]}")
-  [ -n "$line" ] && IFS='|' read -r _ rstatus rresult rwhen rlink <<< "$line"
-  [ "$rstatus" = completed ] && [[ "$rresult" == failure || "$rresult" == timed_out ]] && failed=1
-  universe_get "$owner" "$name"; code=$?
-  if [ -n "$rstatus" ] && [ "$rstatus" != completed ]; then
-    urank=2; utext="building"; return
-  elif [ $code -eq 1 ]; then
-    urank=5; utext="no answer"; return
-  elif [ $code -eq 4 ]; then
-    if [ $failed -eq 1 ]; then
-      urank=1; utext="failed"; details+=("r-universe: the build of $version failed: $rlink")
-    else
-      urank=4; utext="not on r-universe"
-    fi
-    return
-  fi
-  IFS='|' read -r uver ustatus upub ulink ubad < <(jq -r '
-    [.Version, ._status, ._published, ._buildurl,
-     ([._jobs[]? | select(.check == "ERROR" or .check == "FAIL") | "\(.config) (\(.check))"] | join(", "))]
-    | join("|")' <<< "$uni_answer")
-  if [ "$uver" != "$version" ]; then
-    if [ $failed -eq 1 ]; then
-      urank=1; utext="failed"
-      details+=("r-universe: the build of $version failed, it still has $uver: $rlink")
-    elif version_older "$uver" "$version"; then
-      urank=2; utext="old $uver (repository has $version)"
-    else
-      urank=2; utext="newer $uver (repository has $version)"
-    fi
-  elif [ "$ustatus" != success ] || [ -n "$ubad" ]; then
-    urank=1; utext="failed"
-    if [ -n "$ubad" ]; then
-      details+=("r-universe: failed on $ubad: $ulink")
-    else
-      details+=("r-universe: the build failed: $ulink")
-    fi
-  elif [ $failed -eq 1 ] && [[ "${rwhen:0:19}" > "${upub:0:19}" ]]; then
-    urank=1; utext="failed"
-    details+=("r-universe: the latest build of $version failed, it still has the earlier one: $rlink")
-  else
-    urank=3; utext="ok $version"
-  fi
-}
-
-# the files of a package (its folder) that Git LFS tracks, which r-universe cannot download:
-# those of the folder that .gitattributes gives filter=lfs (this works without Git LFS)
-lfs_files() {
-  git -C "$1" -c core.quotePath=false ls-files -- ':(attr:filter=lfs)' 2> /dev/null
-}
-
 # a list as "a, b, c"
 join_list() { local out="" item; for item in "$@"; do out+="${out:+, }$item"; done; printf '%s' "$out"; }
 
-echo "${#dirs[@]} R package(s) in $root: the latest run on GitHub of their build and check, and r-universe"
+echo "${#dirs[@]} R package(s) in $root: the latest run on GitHub of their build and check"
 [ -z "$token" ] && echo "No token (GITHUB_TOKEN, or gh auth login): public repositories only, 60 requests an hour"
 echo
-printf '%-*s  %-24s  %-24s  %s\n' "$width" "package" "build" "check" "r-universe"
+printf '%-*s  %-24s  %s\n' "$width" "package" "build" "check"
 
 declare -A branch_of=()
-problems=(); running=(); stale=(); without_build=(); without_check=(); check_failed=0; seen=0; no_answer=0
+problems=(); running=(); without_build=(); without_check=(); check_failed=0; seen=0
 for i in "${!dirs[@]}"; do
   dir=${dirs[$i]}; short=$(relative "${dirs[$i]}"); details=()
   printf '%-*s  ' "$width" "${labels[$i]}"
@@ -333,27 +211,12 @@ for i in "${!dirs[@]}"; do
          if [ $kind = build ]; then without_build+=("$short"); else without_check+=("$short"); fi ;;
     esac
     [ $cell_rank -le 3 ] && seen=$((seen + 1))
-    printf '%s%-24s%s  ' "$color" "$cell_text" "$reset"
+    if [ $kind = build ]; then
+      printf '%s%-24s%s  ' "$color" "$cell_text" "$reset"
+    else
+      printf '%s%s%s\n' "$color" "$cell_text" "$reset"
+    fi
   done
-
-  # the package on r-universe, in the universe of the owner of the repository; and what Git
-  # LFS tracks in the package, which r-universe cannot download: it is a problem as long as
-  # r-universe does not have the package built
-  universe_state "${slug%%/*}" "${names[$i]}" "${versions[$i]}"
-  case $urank in
-    1) color=$red; bad+=("r-universe") ;;
-    2) color=$yellow
-       if [ "$utext" = building ]; then running+=("$short (r-universe)"); else stale+=("$short"); fi ;;
-    3) color=$green ;;
-    4) color=$grey ;;
-    *) color=$grey; no_answer=1 ;;
-  esac
-  mapfile -t lfs < <(lfs_files "$dir")
-  if [ ${#lfs[@]} -gt 0 ]; then
-    details+=("r-universe cannot download the ${#lfs[@]} file(s) of Git LFS in $short: $(join_list "${lfs[@]:0:3}")${lfs[3]:+, ...}")
-    if [ $urank -le 2 ]; then color=$red; bad+=("Git LFS"); fi
-  fi
-  printf '%s%s%s\n' "$color" "$utext" "$reset"
   for line in "${details[@]}"; do printf '    %s\n' "$line"; done
   [ ${#bad[@]} -gt 0 ] && problems+=("$short ($(join_list "${bad[@]}"))")
   [ ${#busy[@]} -gt 0 ] && running+=("$short ($(join_list "${busy[@]}"))")
@@ -363,8 +226,6 @@ echo
 [ -n "$api_error" ] && echo "${red}$api_error${reset}"
 [ ${#without_build[@]} -gt 0 ] && echo "${grey}No build workflow: $(join_list "${without_build[@]}")${reset}"
 [ ${#without_check[@]} -gt 0 ] && echo "${grey}No check workflow: $(join_list "${without_check[@]}")${reset}"
-[ $no_answer -eq 1 ] && echo "${yellow}$uni_reason: r-universe is not looked at${reset}"
-[ ${#stale[@]} -gt 0 ] && echo "${yellow}r-universe does not have the version of the repository yet:${reset} $(join_list "${stale[@]}")"
 [ ${#running[@]} -gt 0 ] && echo "${yellow}Still running, run this again in a few minutes:${reset} $(join_list "${running[@]}")"
 if [ ${#problems[@]} -gt 0 ]; then
   echo "${red}With a problem (${#problems[@]}):${reset} $(join_list "${problems[@]}")"
@@ -373,7 +234,7 @@ if [ ${#problems[@]} -gt 0 ]; then
 fi
 if [ $seen -eq 0 ]; then
   echo "Nothing to look at: none of these packages has a build or check workflow on GitHub"; exit 1
-elif [ ${#running[@]} -gt 0 ] || [ ${#stale[@]} -gt 0 ] || [ $no_answer -eq 1 ]; then
+elif [ ${#running[@]} -gt 0 ]; then
   echo "${green}No problems so far${reset}"
 else
   echo "${green}The latest build and check of every package went fine${reset}"

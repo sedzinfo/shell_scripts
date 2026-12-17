@@ -81,6 +81,8 @@ fi
 
 code=$(mktemp); counts=$(mktemp)
 trap 'rm -f "$code" "$counts"' EXIT
+# Ctrl+C stops the app that is running (R does that) and the script, not just that app
+trap 'exit 130' INT
 cat > "$code" << 'EOR'
 # The screenshots of one app, the same in r_screenshots_all.sh and r_screenshots_all.ps1.
 # Arguments: the folder of the app's package, its name, the folder for the pictures, "dark"
@@ -264,8 +266,8 @@ main <- function() {
           } else {
             labels <- unlist(jsonlite::fromJSON(b$Runtime$evaluate(tabs_js)$result$value))
             if (length(labels) == 0) {
+              if (!no_tabs) line("no tabs", "app", "the navigation bar has none")
               no_tabs <- TRUE
-              line("no tabs", what, "the navigation bar has none")
             }
             for (i in seq_along(labels)) {
               # the first tab is open already; a click on it does nothing
@@ -285,7 +287,7 @@ main <- function() {
                 line("ok", what, sprintf("%-22s %s", labels[i], file))
               } else {
                 line(verdict, what, labels[i])
-                for (e in info$errors) cat("                 error:", e, "\n")
+                for (e in info$errors) cat("                 error: ", e, "\n", sep = "")
                 problems <- problems + 1
               }
             }
@@ -322,7 +324,7 @@ for dir in "${dirs[@]}"; do
   fi
   made_from[$name]=$label
   echo
-  banner "${bold}$name${reset}  ($label)"
+  banner "${bold}$name${reset}$([ "$label" = "$name" ] || echo "  ($label)")"
   echo 0 > "$counts"
   Rscript "$code" "$dir" "$name" "$to" "$dark" "$counts"
   status=$?

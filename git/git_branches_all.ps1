@@ -6,7 +6,7 @@
 #     origin/main, origin/master or origin/staging; it says into which
 #   - upstream gone: the branch was deleted on GitHub, often after a pull request was merged
 #   - on GitHub: not merged, but all their commits are on origin
-#   - only here: some commits are on no branch of origin (it says how many)
+#   - only here: some commits are not on GitHub, on no branch of origin (it says how many)
 #   - in worktree: checked out in another worktree (git cannot delete those)
 # The ones that can go come first, the oldest first within each state. Nothing is changed; the
 # remote branches are fetched first (and the ones deleted on GitHub pruned from the local copy
@@ -165,9 +165,9 @@ try {
         $n = [int](git -C $dir rev-list --count "refs/heads/$b" --not --remotes=origin)
         if ($track -like '*gone*') {
           $rank = 2; $detail = "$up was deleted"
-          if ($n -gt 0) { $detail += ", $(Format-Count $n 'commit') on no branch of origin" }
+          if ($n -gt 0) { $detail += ", $(Format-Count $n 'commit') not on GitHub" }
         } elseif ($n -gt 0) {
-          $rank = 4; $detail = "$(Format-Count $n 'commit') on no branch of origin"
+          $rank = 4; $detail = "$(Format-Count $n 'commit') not on GitHub"
         } else {
           $rank = 3
           if ($up) { $detail = "on $up" }
@@ -253,7 +253,7 @@ try {
     Write-Host 'No other branches' -ForegroundColor Green -NoNewline
     Write-Host " in $(Format-Count $repositories.Count 'repository')"
   } else {
-    Write-Host "$(Format-Branches $listed) in $(Format-Count $shown 'repository') of $($repositories.Count): " -NoNewline
+    Write-Host "$(Format-Branches $listed) in $(Format-Count $shown 'repository') of $($repositories.Count)"
     $first = $true
     for ($i = 1; $i -le 5; $i++) {
       if ($states[$i] -eq 0) { continue }

@@ -119,13 +119,13 @@ if [ -L "$prefs" ]; then
   echo "  $(shown "$prefs") is a link to $(readlink -f -- "$prefs"): left alone"
 elif [ ! -e "$prefs" ]; then
   settings_do="make"
-  echo "  $(shown "$prefs") is missing: it is made with the $(count "$repo_count" setting) of $(shown "$prefs_repo")"
+  echo "  $(shown "$prefs") is missing: it is made with the $(count "$repo_count" setting) of the repository"
 elif [ ! -f "$prefs" ]; then
   settings_do=problem
   echo "  ${red}$(shown "$prefs") is not a file:${reset} move it away, then run this again"
 elif ! grep -q '[^[:space:]]' "$prefs"; then
   settings_do="make"
-  echo "  $(shown "$prefs") is empty: it is made with the $(count "$repo_count" setting) of $(shown "$prefs_repo")"
+  echo "  $(shown "$prefs") is empty: it is made with the $(count "$repo_count" setting) of the repository"
 elif ! jq -e 'type == "object"' "$prefs" > /dev/null 2>&1; then
   settings_do=problem
   echo "  ${red}$(shown "$prefs") is not valid JSON, or not a JSON object:${reset} fix it or move it away,"
@@ -149,13 +149,16 @@ else
   ' "$prefs")
   only_here=$(jq -r --slurpfile new "$prefs_repo" '(keys_unsorted - ($new[0] | keys_unsorted)) | join(", ")' "$prefs")
   if [ -z "$changes" ]; then
-    echo "  $(shown "$prefs") has the $(count "$repo_count" setting) of $(shown "$prefs_repo")"
+    echo "  $(shown "$prefs") has the $(count "$repo_count" setting) of the repository"
   else
     settings_do=merge
-    echo "  $(shown "$prefs") differs from the $repo_count settings of $(shown "$prefs_repo") (key: old -> new):"
+    echo "  $(shown "$prefs") differs (key: old -> new):"
     printf '    %s\n' "${changes//$'\n'/$'\n    '}"
   fi
-  [ -n "$only_here" ] && echo "  Only this computer has, and so they stay as they are: $only_here"
+  if [ -n "$only_here" ]; then
+    echo "  Only this computer has these, so they stay as they are:"
+    echo "    $only_here"
+  fi
   [ "$settings_do" = merge ] && echo "  The old file is kept as $(shown "$prefs").<date and time>.bak"
 fi
 

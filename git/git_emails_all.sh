@@ -4,7 +4,8 @@
 # Nothing is changed. It looks in every file that git tracks (git ls-files):
 #   - text files, line by line
 #   - PDF files: the text of each page, the targets of links (mailto:), the text of comments,
-#     and the metadata (Author, Creator ...), which are compressed, so mutool reads them
+#     and the metadata (Author, Creator ...). Their text is compressed, so mutool (MuPDF)
+#     reads them; it offers to install it (sudo apt install mupdf-tools), and unzip too
 #   - Office and OpenDocument files (docx, xlsx, pptx, odt, ods, odp), part by part
 # It skips other binary files and Git LFS pointer files, and says how many. An address is
 # something like name@example.com: after the @ comes a domain with a dot and a top-level domain

@@ -6,7 +6,7 @@
 #     origin/main, origin/master or origin/staging; it says into which
 #   - upstream gone: the branch was deleted on GitHub, often after a pull request was merged
 #   - on GitHub: not merged, but all their commits are on origin
-#   - only here: some commits are on no branch of origin (it says how many)
+#   - only here: some commits are not on GitHub, on no branch of origin (it says how many)
 #   - in worktree: checked out in another worktree (git cannot delete those)
 # The ones that can go come first, the oldest first within each state. Nothing is changed;
 # the remote branches are fetched first (and the ones deleted on GitHub pruned from the
@@ -135,9 +135,9 @@ inspect() {
       n=$(git -C "$dir" rev-list --count "refs/heads/$b" --not --remotes=origin)
       if [[ "$track" == *gone* ]]; then
         rank=2; detail="$up was deleted"
-        [ "$n" -gt 0 ] && detail+=", $(count "$n" commit) on no branch of origin"
+        [ "$n" -gt 0 ] && detail+=", $(count "$n" commit) not on GitHub"
       elif [ "$n" -gt 0 ]; then
-        rank=4; detail="$(count "$n" commit) on no branch of origin"
+        rank=4; detail="$(count "$n" commit) not on GitHub"
       else
         rank=3; detail=${up:+on $up}
       fi
@@ -230,7 +230,8 @@ banner "${bold}Summary${reset}"
 if [ $listed -eq 0 ]; then
   echo "${green}No other branches${reset} in $(count ${#repos[@]} repository)"
 else
-  echo "$(branches $listed) in $(count $shown repository) of ${#repos[@]}: $(state_line)"
+  echo "$(branches $listed) in $(count $shown repository) of ${#repos[@]}"
+  state_line
 fi
 [ $no_origin -gt 0 ] && echo "${yellow}No origin to compare with in $no_origin of them${reset}"
 [ ${#unfetched[@]} -gt 0 ] && echo "${yellow}Not fetched: ${unfetched[*]}${reset}"

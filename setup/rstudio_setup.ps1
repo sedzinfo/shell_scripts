@@ -177,14 +177,14 @@ if (Test-RStudioRunning) {
 Write-Host ''
 Write-Banner 'Settings' $null "  (in $(Get-Short $prefs))"
 $settingsDo = 'none'; $changes = @(); $computer = $null
-$shownPrefs = Get-Short $prefs; $shownRepo = Get-Short $prefsRepo
+$shownPrefs = Get-Short $prefs
 $link = Get-LinkTarget $prefs
 if ($link) {
   $settingsDo = 'link'
   Write-Host "  $shownPrefs is a link to ${link}: left alone"
 } elseif (-not (Test-Path -LiteralPath $prefs)) {
   $settingsDo = 'make'
-  Write-Host "  $shownPrefs is missing: it is made with the $(Format-Count $repoNames.Count 'setting') of $shownRepo"
+  Write-Host "  $shownPrefs is missing: it is made with the $(Format-Count $repoNames.Count 'setting') of the repository"
 } elseif (-not (Test-Path -LiteralPath $prefs -PathType Leaf)) {
   $settingsDo = 'problem'
   Write-Host "  $shownPrefs is not a file:" -ForegroundColor Red -NoNewline
@@ -198,7 +198,7 @@ if ($link) {
     Write-Host '  then run this again. Nothing is changed meanwhile'
   } elseif (@($computer.PSObject.Properties).Count -eq 0 -and ([IO.File]::ReadAllText($prefs, $utf8) -notmatch '\S')) {
     $settingsDo = 'make'
-    Write-Host "  $shownPrefs is empty: it is made with the $(Format-Count $repoNames.Count 'setting') of $shownRepo"
+    Write-Host "  $shownPrefs is empty: it is made with the $(Format-Count $repoNames.Count 'setting') of the repository"
   } else {
     foreach ($name in $repoNames) {
       $new = $repoSettings.$name
@@ -219,13 +219,16 @@ if ($link) {
     }
     $onlyHere = @($computer.PSObject.Properties.Name | Where-Object { $repoNames -cnotcontains $_ }) -join ', '
     if ($changes.Count -eq 0) {
-      Write-Host "  $shownPrefs has the $(Format-Count $repoNames.Count 'setting') of $shownRepo"
+      Write-Host "  $shownPrefs has the $(Format-Count $repoNames.Count 'setting') of the repository"
     } else {
       $settingsDo = 'merge'
-      Write-Host "  $shownPrefs differs from the $($repoNames.Count) settings of $shownRepo (key: old -> new):"
+      Write-Host "  $shownPrefs differs (key: old -> new):"
       $changes | ForEach-Object { Write-Host "    $_" }
     }
-    if ($onlyHere) { Write-Host "  Only this computer has, and so they stay as they are: $onlyHere" }
+    if ($onlyHere) {
+      Write-Host '  Only this computer has these, so they stay as they are:'
+      Write-Host "    $onlyHere"
+    }
     if ($settingsDo -eq 'merge') { Write-Host "  The old file is kept as $shownPrefs.<date and time>.bak" }
   }
 }
