@@ -75,16 +75,8 @@ if ($LASTEXITCODE -ne 0) {
   if ($LASTEXITCODE -ne 0) { exit 1 }
 }
 
-# the pkgdown configuration of a package folder, where pkgdown looks for it
-function Get-Config([string]$dir) {
-  foreach ($file in '_pkgdown.yml', '_pkgdown.yaml', 'pkgdown/_pkgdown.yml', 'pkgdown/_pkgdown.yaml', 'inst/_pkgdown.yml') {
-    $path = Join-Path $dir $file
-    if (Test-Path -LiteralPath $path -PathType Leaf) { return $path }
-  }
-}
-
 # the packages: every folder with a DESCRIPTION, by folder, as each repository publishes its
-# own site
+# own site; Get-PkgdownSite in lib\helpers.ps1 finds its configuration
 $dirs = @(); $no_config = @()
 $skip = '^(\.git|renv|venv|\.venv|node_modules|.*\.Rcheck)$'
 $descriptions = Get-ChildItem -LiteralPath $Root -Recurse -Depth 2 -Filter DESCRIPTION -File -ErrorAction SilentlyContinue |
@@ -98,7 +90,7 @@ foreach ($description in $descriptions) {
     $folder = Split-Path -Leaf $dir
     if (-not ($only | Where-Object { $_ -ceq $name -or $_ -ceq $folder })) { continue }
   }
-  if (Get-Config $dir) { $dirs += $dir } else { $no_config += Get-Relative $dir }
+  if (Get-PkgdownSite $dir) { $dirs += $dir } else { $no_config += Get-Relative $dir }
 }
 if ($dirs.Count -eq 0) {
   if ($only.Count -gt 0) { Write-Host "No R packages with a _pkgdown.yml named $($only -join ' ') in $Root" } else { Write-Host "No R packages with a _pkgdown.yml in $Root" }
@@ -127,10 +119,7 @@ foreach ($dir in $dirs) {
   $name = Get-Field (Join-Path $dir 'DESCRIPTION') 'Package'
   $log = Join-Path $out (($label -replace '[\\/]', '_') + '.log')
   # the site's folder: destination in _pkgdown.yml, relative to the package, or docs
-  $destination = Get-Content -LiteralPath (Get-Config $dir) | Where-Object { $_ -cmatch '^destination:' } |
-    Select-Object -First 1 | ForEach-Object { ($_ -creplace '^destination:\s*', '').Trim() -replace '["'']', '' }
-  if (-not $destination) { $destination = 'docs' }
-  $site = [IO.Path]::GetFullPath([IO.Path]::Combine($dir, $destination)).TrimEnd('\', '/')
+  $site = Get-PkgdownSite $dir
   Write-Host ''
   Write-Banner "$name  ($label -> $(Get-Relative $site))"
   $start = Get-Date

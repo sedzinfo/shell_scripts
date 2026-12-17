@@ -48,23 +48,15 @@ if ! Rscript -e 'quit(status = as.integer(!requireNamespace("pkgdown", quietly =
               install.packages("pkgdown", lib = lib, repos = "https://cloud.r-project.org")' || exit 1
 fi
 
-# the pkgdown configuration of a package folder, where pkgdown looks for it
-config_of() {
-  local file
-  for file in _pkgdown.yml _pkgdown.yaml pkgdown/_pkgdown.yml pkgdown/_pkgdown.yaml inst/_pkgdown.yml; do
-    [ -f "$1/$file" ] && { echo "$1/$file"; return; }
-  done
-}
-
 # the packages: every folder with a DESCRIPTION, by folder, as each repository
-# publishes its own site
+# publishes its own site; pkgdown_site in lib/helpers.sh finds its configuration
 dirs=(); no_config=()
 while IFS= read -r description; do
   dir=$(dirname "$description")
   name=$(package_name "$description")
   [ -n "$name" ] || continue
   wanted "$name" "$(basename "$dir")" || continue
-  if [ -z "$(config_of "$dir")" ]; then
+  if ! pkgdown_site "$dir" > /dev/null; then
     no_config+=("$(relative "$dir")")
   else
     dirs+=("$dir")
@@ -96,8 +88,7 @@ for dir in "${dirs[@]}"; do
   name=$(awk -F': *' '$1 == "Package" { sub(/[ \t\r]+$/, "", $2); print $2; exit }' "$dir/DESCRIPTION")
   log="$out/${label//\//_}.log"
   # the site's folder: destination in _pkgdown.yml, relative to the package, or docs
-  destination=$(awk -F': *' '$1 == "destination" { gsub(/["'\'']/, "", $2); print $2; exit }' "$(config_of "$dir")")
-  site=$(cd "$dir" && realpath -m "${destination:-docs}")
+  site=$(pkgdown_site "$dir")
   echo
   banner "${bold}$name${reset}  ($label -> $(relative "$site"))"
   start=$SECONDS
