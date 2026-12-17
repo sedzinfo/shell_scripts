@@ -390,7 +390,7 @@ made=0; failed=0; nothing=0
 with_changes=(); without_changes=(); failed_names=()
 for i in "${!befores[@]}"; do
   [ "$i" -gt 0 ] && echo
-  banner "${titles[i]}"
+  banner "${bold}${titles[i]}${reset}"
   if compare_pair "${befores[i]}" "${afters[i]}" "${outputs[i]}"; then
     read -r changed was_made < "$result"
     [ "$was_made" -eq 1 ] && made=$((made + 1)) || nothing=$((nothing + 1))
@@ -402,7 +402,7 @@ done
 
 if [ $folders -eq 1 ]; then
   echo
-  banner "Summary"
+  banner "${bold}Summary${reset}"
   list_line() {  # title, names
     local title=$1; shift
     [ $# -gt 0 ] && printf '  %-18s%s\n' "$title:" "$(printf '%s, ' "$@" | sed 's/, $//')"
@@ -412,6 +412,7 @@ if [ $folders -eq 1 ]; then
   list_line "Only in before" "${only_before[@]}"
   list_line "Only in after" "${only_after[@]}"
   [ ${#failed_names[@]} -gt 0 ] && echo "  ${red}$(printf '%-18s%s' 'Failed:' "$(printf '%s, ' "${failed_names[@]}" | sed 's/, $//')")${reset}"
+  echo
   totals pairs "$made" "$failed" "$nothing"
 fi
 [ $failed -eq 0 ]

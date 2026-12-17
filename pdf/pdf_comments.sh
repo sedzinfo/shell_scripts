@@ -218,7 +218,7 @@ failed=0; first=1
 for file in "${files[@]}"; do
   # with several files each one starts with its banner, also one that is missing, so that
   # its message is not taken for one about the file before it
-  if [ "$tsv" -eq 0 ] && [ ${#files[@]} -gt 1 ]; then echo; banner "$file"; fi
+  if [ "$tsv" -eq 0 ] && [ ${#files[@]} -gt 1 ]; then echo; banner "${bold}$file${reset}"; fi
   if [ ! -f "$file" ]; then
     if [ "$tsv" -eq 1 ]; then echo "Error: File '$file' not found." >&2; else echo "Error: File '$file' not found."; fi
     failed=1

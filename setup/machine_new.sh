@@ -423,6 +423,7 @@ elif [ $relogin -eq 1 ]; then
 fi
 echo "By hand: RealVNC Viewer from realvnc.com (it has no download link for scripts), and Mplus with your licence."
 echo "Next: git_clone_all.sh downloads your repositories, r_install_dependencies.sh the R packages each one needs."
+echo "setup/tmux_setup.sh gives tmux the settings and plugins kept in setup/tmux.conf."
 echo
 # nothing was done for the steps you skipped
 totals steps ${#installed[@]} ${#failed[@]} ${#skipped[@]}

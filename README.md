@@ -3,8 +3,8 @@
 Small bash scripts: looking after many git repositories at once, and keeping an eye on the machine and on the websites and their apps.
 The git scripts work on `~/GitHub` by default; if that folder does not exist, they ask for one
 (Tab completes paths, `~` works, an empty answer quits). Each one except `hw_traffic.sh`,
-`machine_new.sh`, `tmux_setup.sh`, `tmux_update_plugins.sh` and `history_dedup.sh` also comes as
-a PowerShell script for Windows (`.ps1`); see [Windows](#windows).
+`machine_new.sh`, `tmux_setup.sh`, `tmux_update_plugins.sh` and `history_dedup.sh` also
+comes as a PowerShell script for Windows (`.ps1`); see [Windows](#windows).
 
 The scripts that are run once, to set up a computer or to leave it, are in [`setup/`](setup):
 `machine_new.sh`, `machine_leave.sh`, `ssh_setup_keys.sh`, `path_add.sh`,
@@ -719,7 +719,8 @@ RealVNC Viewer (no download link a script can use) and Mplus (license) are left
 to do by hand. Afterwards restart (for the NVIDIA driver), or log out and in
 (for the `docker`, `vboxusers` and `wireshark` groups). Then `git_clone_all.sh`
 downloads your repositories and `r_install_dependencies.sh` the R packages each one
-needs.
+needs; [`tmux_setup.sh`](#tmux_setupsh) gives tmux the settings and plugins kept in
+`setup/tmux.conf`.
 
 ## path_add.sh
 
@@ -760,20 +761,20 @@ comment), links and form fields are not comments, so they are not listed. The da
 written in the file, with no change for the time zone. Greek prints correctly, on Linux and in
 Windows consoles. A file without comments says so. With `--tsv` it prints one line for each
 comment instead, separated by tabs (file, page, kind, author, date, marked text, text, reply),
-with the titles on the first line.
+with the titles on the first line. A report with a highlight, and a note that has a reply:
 
 ```text
 3 comments in 'report.pdf', 1 of them a reply:
 
 Page 1, highlight, Ελένη Π., 2026-12-09 09:05
-  Marked text: beta gamma
-  Πρέπει να αλλάξει αυτή η λέξη
+  Marked text: 12%
+  Πρέπει να γίνει 14%
 
 Page 1, note, Anna, 2026-12-11 08:00
-  Top note
+  Add the chart of the second quarter
 
     Reply by Nikos, 2026-12-12 10:00
-      Απάντηση: έγινε
+      Έγινε, στη σελίδα 2
 ```
 
 It needs `mutool`, from MuPDF: on Linux it offers to install it (`sudo apt install
@@ -784,13 +785,13 @@ read.
 ## pdf_compare.sh
 
 ```bash
-pdf_compare.sh before.pdf after.pdf                 # makes after_compare.pdf, next to after.pdf
-pdf_compare.sh before.pdf after.pdf diff.pdf        # the output named (a folder gets NAME_compare.pdf)
-pdf_compare.sh before after                         # two folders: each PDF of the same name, into after/compare/
-pdf_compare.sh before after out                     # ... or into the folder out
-pdf_compare.sh --changed-only before.pdf after.pdf  # only the pages that changed (long reports)
+pdf_compare.sh before.pdf after.pdf            # makes after_compare.pdf, next to after.pdf
+pdf_compare.sh before.pdf after.pdf diff.pdf   # into diff.pdf (a folder gets NAME_compare.pdf)
+pdf_compare.sh before after                    # two folders: into after/compare/
+pdf_compare.sh before after out                # ... or into the folder out
+pdf_compare.sh --changed-only before.pdf after.pdf   # only the pages that changed
 pdf_compare.sh --labels "ΠΡΙΝ,ΜΕΤΑ,ΑΛΛΑΓΗ" before.pdf after.pdf   # other words on the pages
-pdf_compare.sh --yes before.pdf after.pdf           # replaces an output that is there, without asking
+pdf_compare.sh --yes before.pdf after.pdf      # replaces an existing output without asking
 ```
 
 Puts two versions of a PDF side by side, page by page, so that a change can be seen at a
@@ -809,36 +810,39 @@ given; the first ones can be given alone). Two folders are paired by file name; 
 on one side only are listed, and the run ends with a `Summary` and the table of how many pairs
 were made, failed or needed no output (`--changed-only` makes none for a file without
 changes). An output file that is there already is listed and replaced only after a `y`;
-without a terminal, only with `--yes`.
+without a terminal, only with `--yes`. Two folders, where page 2 of `sales.pdf` looks
+different and `ετήσια έκθεση.pdf` (a Greek name, with a space) has a new page 3:
 
 ```text
 ################################################################################
-a.pdf
+sales.pdf
   Pages:         6 before, 6 after
   Compared:      6 pages, 1 changed
   Look:          2
-  Output:        after/compare/a_compare.pdf
+  Output:        after/compare/sales_compare.pdf
 
 ################################################################################
-notpdf.pdf
-Error: pdfinfo cannot read 'before/notpdf.pdf' as a PDF.
+staff.pdf
+  Pages:         6 before, 6 after
+  Compared:      6 pages, none changed
+  Output:        after/compare/staff_compare.pdf
 
 ################################################################################
-όνομα με κενά.pdf
+ετήσια έκθεση.pdf
   Pages:         6 before, 7 after
   Compared:      7 pages, 1 changed
   Added:         3
-  Output:        after/compare/όνομα με κενά_compare.pdf
+  Output:        after/compare/ετήσια έκθεση_compare.pdf
 
 ################################################################################
 Summary
-  With changes:     a.pdf, όνομα με κενά.pdf
-  Without changes:  b.pdf
-  Only in before:   only_b.pdf
-  Only in after:    only_a.PDF
-  Failed:           notpdf.pdf
+  With changes:     sales.pdf, ετήσια έκθεση.pdf
+  Without changes:  staff.pdf
+  Only in before:   old.pdf
+  Only in after:    new.pdf
+
   pairs   succeeded   failed   nothing done
-      4           3        1              0
+      3           3        0              0
 ```
 
 It needs `typst`, which draws the output, and `pdfinfo`, `pdftotext` and `pdftoppm` from

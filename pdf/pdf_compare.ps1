@@ -478,6 +478,7 @@ function Compare-All {
       if ($row[1].Count -gt 0) { Write-Host ('  {0,-18}{1}' -f "$($row[0]):", ($row[1] -join ', ')) }
     }
     if ($failedNames.Count -gt 0) { Write-Host ('  {0,-18}{1}' -f 'Failed:', ($failedNames -join ', ')) -ForegroundColor Red }
+    Write-Host ''
     Write-Totals 'pairs' $made $failed $nothing
   }
   if ($failed -gt 0) { return 1 }

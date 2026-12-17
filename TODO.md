@@ -25,6 +25,10 @@
 - `git_pull_all.ps1` and `git_push_all.ps1` still fetch one repository at a time; their bash
   versions fetch 8 at a time. `Invoke-FetchAll` in `lib/helpers.ps1` could do it for them, as
   `fetch_all` does for the bash scripts.
+- `pdf_comments.ps1` and `pdf_compare.ps1` (2026-12-17) have run only in PowerShell 7 on Linux,
+  with mutool 1.23. Not tried on Windows: Windows PowerShell 5.1, Greek file names and text in
+  its console, and the programs winget installs: typst, poppler, and mutool 1.28, whose
+  JavaScript may differ from that of 1.23.
 
 ## Texts and comments
 
@@ -61,6 +65,11 @@
   - `r_manifest_update_all.sh` fails for every app: `Rscript` on Windows runs only the first line
     of the code after `-e`, and crashes when that line is empty, as it is there.
 
+## tmux_setup
+
+- Its installing of programs with apt was tried only with a stand-in for sudo, on a test home
+  folder (2026-12-17); it was not run on a new computer, nor in a Wayland session.
+
 ## ssh_setup_keys
 
 - In `ssh_setup_keys.sh`, a "cannot reach it" line ends with the `\r` that ssh puts at the end
@@ -76,9 +85,9 @@
 
 ## Fewer scripts
 
-- There are 38 scripts, and it is hard to tell them apart (2026-12-13). The README's table
+- There are 41 scripts, and it is hard to tell them apart (2026-12-17). The README's table
   "Which script does what" lists them, and each one answers `--help` (`-?` on Windows).
-  Decide whether these become options of another script, which would leave 36:
+  Decide whether these become options of another script, which would leave 39:
   - `r_manifest_check_all` as `r_manifest_update_all --check`, the way `--check` means
     "only shows what it would do" in the other scripts.
   - `r_pkgdown_stale_all` as `r_pkgdown_all --stale`, which would build only the sites
