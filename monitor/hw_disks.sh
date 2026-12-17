@@ -388,6 +388,8 @@ if [ $smartctl_ok -eq 1 ]; then
 elif [ $udisks_ok -eq 1 ]; then
 	printf '  %sRead through udisks, without root: no USB drives and less of the self-tests. sudo %s reads them with smartctl%s\n' \
 		"$grey" "$(basename "$0")" "$reset"
+else
+	printf '  %sNothing to read the drives with: install smartmontools and run sudo %s%s\n' "$grey" "$(basename "$0")" "$reset"
 fi
 
 [ $((warnings + failing)) -eq 0 ] || exit 1

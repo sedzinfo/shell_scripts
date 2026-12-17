@@ -69,7 +69,7 @@ function Read-Settings([string]$path) {
   $text = [IO.File]::ReadAllText($path, $utf8)
   if ($text -notmatch '\S') { return [pscustomobject]@{} }
   try { $object = ConvertFrom-Json -InputObject $text -ErrorAction Stop } catch { return $null }
-  if ($object -isnot [pscustomobject]) { return $null }
+  if ($null -eq $object -or $object.GetType().FullName -ne 'System.Management.Automation.PSCustomObject') { return $null }
   return $object
 }
 
@@ -79,6 +79,16 @@ function Format-Value($value, [bool]$cut) {
   $json = $json -replace '\\u0027', "'" -replace '\\u003c', '<' -replace '\\u003e', '>' -replace '\\u0026', '&'
   if ($cut -and $json.Length -gt 60) { $json = $json.Substring(0, 57) + '...' }
   return $json
+}
+
+# the parts of a setting as path -> value; a setting that holds a group (panes) in its parts, as
+# panes.sidebar_visible
+function Get-Leaves($value, [string]$path, $into) {
+  if ($value -is [pscustomobject] -and @($value.PSObject.Properties).Count -gt 0) {
+    foreach ($property in $value.PSObject.Properties) { Get-Leaves $property.Value "$path.$($property.Name)" $into }
+  } else {
+    $into[$path] = $value
+  }
 }
 
 # the lines that differ between two files, as - (the old one) and + (the new one): what is
@@ -195,8 +205,16 @@ if ($link) {
       $current = $computer.PSObject.Properties[$name]
       if ($null -eq $current) {
         $changes += "${name}: (not set) -> $(Format-Value $new $true)"
-      } elseif ((Format-Value $current.Value $false) -cne (Format-Value $new $false)) {
-        $changes += "${name}: $(Format-Value $current.Value $true) -> $(Format-Value $new $true)"
+        continue
+      }
+      $n = [ordered]@{}; $o = [ordered]@{}
+      Get-Leaves $new $name $n
+      Get-Leaves $current.Value $name $o
+      foreach ($path in (@($n.Keys) + @($o.Keys | Where-Object { -not $n.Contains($_) }))) {
+        if ($o.Contains($path) -and $n.Contains($path) -and (Format-Value $o[$path] $false) -ceq (Format-Value $n[$path] $false)) { continue }
+        $was = if ($o.Contains($path)) { Format-Value $o[$path] $true } else { '(not set)' }
+        $now = if ($n.Contains($path)) { Format-Value $n[$path] $true } else { '(removed)' }
+        $changes += "${path}: $was -> $now"
       }
     }
     $onlyHere = @($computer.PSObject.Properties.Name | Where-Object { $repoNames -cnotcontains $_ }) -join ', '
@@ -204,7 +222,7 @@ if ($link) {
       Write-Host "  $shownPrefs has the $(Format-Count $repoNames.Count 'setting') of $shownRepo"
     } else {
       $settingsDo = 'merge'
-      Write-Host "  ${shownPrefs}: $(Format-Count $changes.Count 'setting') of the $($repoNames.Count) in $shownRepo change (key: old -> new):"
+      Write-Host "  $shownPrefs differs from the $($repoNames.Count) settings of $shownRepo (key: old -> new):"
       $changes | ForEach-Object { Write-Host "    $_" }
     }
     if ($onlyHere) { Write-Host "  Only this computer has, and so they stay as they are: $onlyHere" }

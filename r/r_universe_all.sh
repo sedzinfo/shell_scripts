@@ -320,7 +320,10 @@ for universe in $(printf '%s\n' "${universes[@]}" | awk 'NF' | sort -u); do
       notes+=("LFS")
     fi
     seen=$((seen + 1))
-    when=$(date -d "$created" '+%d/%m %H:%M' 2> /dev/null) || when=${created:0:10}
+    when="-"
+    if [ "$created" != "-" ]; then
+      when=$(date -d "$created" '+%d/%m %H:%M' 2> /dev/null) || when=${created:0:10}
+    fi
     r_label+=("${labels[$i]}"); r_rank+=("$rank"); r_commit+=("$commit"); r_commit_color+=("$commit_color")
     r_build+=("$build"); r_build_color+=("$build_color"); r_when+=("$when")
     r_lv+=("$local_version"); r_uv+=("${version:--}"); r_cells+=("$cells"); r_cell_colors+=("$cell_colors")
@@ -342,7 +345,7 @@ for universe in $(printf '%s\n' "${universes[@]}" | awk 'NF' | sort -u); do
         printf '%-*s  ' "$width" "${r_label[$r]}"
         printf '%s%-8s%s  %s%-9s%s  %-11s  ' "${r_commit_color[$r]}" "${r_commit[$r]}" "$reset" \
           "${r_build_color[$r]}" "${r_build[$r]}" "$reset" "${r_when[$r]}"
-        lv_color=""; [ "${r_lv[$r]}" != "${r_uv[$r]}" ] && lv_color=$yellow
+        lv_color=""; [ "${r_uv[$r]}" != "-" ] && [ "${r_lv[$r]}" != "${r_uv[$r]}" ] && lv_color=$yellow
         printf '%-*s  %s%-*s%s  ' "$vw" "${r_lv[$r]}" "$lv_color" "$uw" "${r_uv[$r]}" "$reset"
         IFS='|' read -r -a texts <<< "${r_cells[$r]}"
         IFS='|' read -r -a colors <<< "${r_cell_colors[$r]}"

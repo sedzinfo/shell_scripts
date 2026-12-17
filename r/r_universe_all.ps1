@@ -382,7 +382,7 @@ foreach ($universe in @($packages | Where-Object { $_.Universe } | ForEach-Objec
         Write-Cell $row.Commit.PadRight(8) $row.CommitColor; Write-Host '  ' -NoNewline
         Write-Cell $row.Build.PadRight(9) $row.BuildColor; Write-Host '  ' -NoNewline
         Write-Host ($row.When.PadRight(11) + '  ' + $row.Lv.PadRight($vw) + '  ') -NoNewline
-        Write-Cell $row.Uv.PadRight($uw) $(if ($row.Lv -cne $row.Uv) { 'Yellow' } else { '' }); Write-Host '  ' -NoNewline
+        Write-Cell $row.Uv.PadRight($uw) $(if ($row.Uv -ne '-' -and $row.Lv -cne $row.Uv) { 'Yellow' } else { '' }); Write-Host '  ' -NoNewline
         for ($g = 0; $g -lt 5; $g++) { Write-Cell ($row.Cells[$g].PadRight(7) + ' ') $row.CellColors[$g] }
         Write-Host ' ' -NoNewline
         Write-Host $row.Other -ForegroundColor Red

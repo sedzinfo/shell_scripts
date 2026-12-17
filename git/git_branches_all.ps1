@@ -68,7 +68,7 @@ if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
   Write-Host 'git is needed: winget install Git.Git'; exit 1
 }
 
-# a number of branches, in the plural unless 1 (Format-Count has no plural in es)
+# a number of branches, in the plural unless 1 (Format-Count does not know words that end in ch)
 function Format-Branches([int]$n, [string]$kind) {
   $words = if ($kind) { "$kind " } else { '' }
   if ($n -eq 1) { return "1 ${words}branch" }
@@ -81,10 +81,24 @@ $encoding = [Console]::OutputEncoding
 try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
 
 try {
-  # the repositories, and which of them have an origin to compare with
-  $repositories = @(Get-ChildItem -LiteralPath $Root -Directory | Sort-Object { $_.Name } |
+  # the repositories; a folder that is another worktree of one of them is left out (they share
+  # their branches, so the same ones would be listed, and deleted, twice), and the folder that
+  # holds the repository itself comes before one that holds only a worktree of it
+  $candidates = @(Get-ChildItem -LiteralPath $Root -Directory | Sort-Object { $_.Name } |
     Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName '.git') } |
     Where-Object { $only.Count -eq 0 -or $only -contains $_.Name })
+  $seen = @{}; $repositories = @()
+  foreach ($kind in 'Container', 'Leaf') {
+    foreach ($candidate in $candidates) {
+      if (-not (Test-Path -LiteralPath (Join-Path $candidate.FullName '.git') -PathType $kind)) { continue }
+      $common = "$(git -C $candidate.FullName rev-parse --git-common-dir 2> $null)"
+      if ($common) { $common = [IO.Path]::GetFullPath([IO.Path]::Combine($candidate.FullName, $common)).TrimEnd('\', '/') } else { $common = $candidate.FullName }
+      if ($seen.ContainsKey($common)) { continue }
+      $seen[$common] = $true
+      $repositories += $candidate
+    }
+  }
+  $repositories = @($repositories | Sort-Object { $_.Name } )
   if ($repositories.Count -eq 0) {
     if ($only.Count -gt 0) { Write-Host "No git repositories named $($only -join ' ') in $Root" } else { Write-Host "No git repositories in $Root" }
     exit 1

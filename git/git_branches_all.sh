@@ -48,13 +48,26 @@ done
 ask_folder
 root=$(cd "$root" && pwd)
 
-# the repositories, and which of them have an origin to compare with
-repos=(); with_origin=()
+# the repositories; a folder that is another worktree of one of them is left out (they share
+# their branches, so the same ones would be listed, and deleted, twice), and the folder that
+# holds the repository itself comes before one that holds only a worktree of it
+candidates=(); repos=(); with_origin=(); declare -A seen=()
 # * and not */: the / would put sedzinfo after sedzinfo.github.io in the C locale
 for dir in "$root"/*; do
   [ -e "$dir/.git" ] || continue
-  wanted "$(basename "$dir")" || continue
-  repos+=("$dir")
+  wanted "$(basename "$dir")" && candidates+=("$dir")
+done
+for kind in -d -f; do
+  for dir in "${candidates[@]}"; do
+    test "$kind" "$dir/.git" || continue
+    common=$(cd "$dir" && cd "$(git rev-parse --git-common-dir 2> /dev/null)" 2> /dev/null && pwd -P) || common=$dir
+    [ -n "${seen[$common]:-}" ] && continue
+    seen[$common]=1
+    repos+=("$dir")
+  done
+done
+mapfile -t repos < <(printf '%s\n' "${repos[@]}" | LC_ALL=C sort)
+for dir in "${repos[@]}"; do
   git -C "$dir" remote get-url origin > /dev/null 2>&1 && with_origin+=("$dir")
 done
 if [ ${#repos[@]} -eq 0 ]; then
@@ -69,7 +82,7 @@ if [ $fetch -eq 1 ]; then
   unset GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0
 fi
 
-# a number of branches, in the plural unless 1 (count in the lib has no plural in es)
+# a number of branches, in the plural unless 1 (count in the lib does not know words that end in ch)
 branches() { if [ "$1" -eq 1 ]; then echo "1 ${2:+$2 }branch"; else echo "$1 ${2:+$2 }branches"; fi; }
 
 # one repository: the table of its branches, and the merged ones put on the lists for deleting

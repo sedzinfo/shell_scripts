@@ -131,19 +131,28 @@ elif ! jq -e 'type == "object"' "$prefs" > /dev/null 2>&1; then
   echo "  ${red}$(shown "$prefs") is not valid JSON, or not a JSON object:${reset} fix it or move it away,"
   echo "  then run this again. Nothing is changed meanwhile"
 else
+  # a setting that holds a group (panes) is compared in its parts: panes.sidebar_visible
   changes=$(jq -r --slurpfile new "$prefs_repo" '
     def show: tojson | if length > 60 then .[:57] + "..." else . end;
+    def leaves(p): if type == "object" and length > 0
+      then to_entries[] | .key as $k | .value | leaves(p + [$k])
+      else {key: (p | join(".")), value: .} end;
+    def flat(p): [leaves(p)] | from_entries;
     . as $old | $new[0] | to_entries[] | . as $e
-    | select(($old | has($e.key) | not) or ($old[$e.key] | tojson) != ($e.value | tojson))
-    | "\($e.key): \(if $old | has($e.key) then ($old[$e.key] | show) else "(not set)" end) -> \($e.value | show)"
+    | if ($old | has($e.key) | not) then "\($e.key): (not set) -> \($e.value | show)"
+      else
+        ($e.value | flat([$e.key])) as $n | ($old[$e.key] | flat([$e.key])) as $o
+        | (($n | keys_unsorted) + (($o | keys_unsorted) - ($n | keys_unsorted)))[] | . as $p
+        | select(($o | has($p)) != ($n | has($p)) or ($o[$p] | tojson) != ($n[$p] | tojson))
+        | "\($p): \(if $o | has($p) then $o[$p] | show else "(not set)" end) -> \(if $n | has($p) then $n[$p] | show else "(removed)" end)"
+      end
   ' "$prefs")
   only_here=$(jq -r --slurpfile new "$prefs_repo" '(keys_unsorted - ($new[0] | keys_unsorted)) | join(", ")' "$prefs")
   if [ -z "$changes" ]; then
     echo "  $(shown "$prefs") has the $(count "$repo_count" setting) of $(shown "$prefs_repo")"
   else
     settings_do=merge
-    n=$(grep -c '' <<< "$changes")
-    echo "  $(shown "$prefs"): $(count "$n" setting) of the $repo_count in $(shown "$prefs_repo") change (key: old -> new):"
+    echo "  $(shown "$prefs") differs from the $repo_count settings of $(shown "$prefs_repo") (key: old -> new):"
     printf '    %s\n' "${changes//$'\n'/$'\n    '}"
   fi
   [ -n "$only_here" ] && echo "  Only this computer has, and so they stay as they are: $only_here"

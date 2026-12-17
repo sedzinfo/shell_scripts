@@ -172,7 +172,7 @@ for (var p = 0; p < doc.countPages(); p++) {
 JS
 
 # whether a file is a Git LFS pointer, the few lines that stand for a file kept in LFS
-is_pointer() { [ "$(head -c 23 "$1" 2> /dev/null)" = 'version https://git-lfs' ]; }
+is_pointer() { [ "$(head -c 23 "$1" 2> /dev/null | tr -d '\0')" = 'version https://git-lfs' ]; }
 
 # the addresses of a PDF or Office file, as where<TAB>address, appended to $records. The
 # unreadable ones are listed in unreadable
@@ -215,7 +215,7 @@ not_searched() {
 }
 
 # an address padded to a width, for a table: the text first, then the color
-pad() { printf '%-*s' "$2" "$1"; }
+pad() { local n=$(($2 - ${#1})); printf '%s%*s' "$1" $((n > 0 ? n : 0)) ''; }
 
 # the length of the longest of the lines (up to the tab) in $1
 widest() {
@@ -285,7 +285,7 @@ for dir in "${repos[@]}"; do
     $1 == "other" {
       if (!($2 in count)) order[++n] = $2
       count[$2]++
-      if (count[$2] <= 3) where[$2] = where[$2] (count[$2] > 1 ? ", " : "") $3
+      if (count[$2] <= 3) where[$2] = where[$2] (count[$2] > 1 ? "; " : "") $3
     }
     END { for (i = 1; i <= n; i++) { a = order[i]; print count[a] "\t" a "\t" where[a] (count[a] > 3 ? " and " count[a] - 3 " more" : "") } }' "$tmp/found" |
     LC_ALL=C sort -t $'\t' -k1,1nr -k2,2)
@@ -328,12 +328,13 @@ for dir in "${repos[@]}"; do
     width=7
     for line in "${commits[@]}"; do a=${line##*$'\t'}; [ ${#a} -gt "$width" ] && width=${#a}; done
     echo "  Commit addresses (git log --all):"
-    echo "    ${grey}Authored  Committed  $(pad Address "$width")$reset"
+    echo "    ${grey}Authored  Committed  Address$reset"
     for line in "${commits[@]}"; do
       IFS=$'\t' read -r authored committed address <<< "$line"
       note=""
-      if grep -qxF -- "$address" "$tmp/bad"; then note="  ${grey}(on your list: must not appear)${reset}"
-      elif grep -qxF -- "$address" "$tmp/ok"; then note="  ${grey}(your allowed address)${reset}"; fi
+      if grep -qxF -- "$address" "$tmp/bad"; then note="${grey}(on your list: must not appear)${reset}"
+      elif grep -qxF -- "$address" "$tmp/ok"; then note="${grey}(your allowed address)${reset}"; fi
+      [ -n "$note" ] && address="$(pad "$address" "$width")  $note"; note=""
       printf '    %8d  %9d  %s%s\n' "$authored" "$committed" "$address" "$note"
     done
   else
@@ -355,7 +356,7 @@ echo
 banner "${bold}Summary${reset}"
 echo "Looked at $(count "${#repos[@]}" repository) of $root"
 if [ ${#skipped[@]} -gt 0 ]; then
-  echo "Skipped $(count "${#skipped[@]}" repository), whose origin is not the GitHub account $owner:"
+  echo "Skipped $(count "${#skipped[@]}" repository), as only the GitHub account $owner is looked at:"
   for entry in "${skipped[@]}"; do
     printf '  %s  %s(%s)%s\n' "${entry%%|*}" "$grey" "${entry#*|}" "$reset"
   done
@@ -367,7 +368,7 @@ fi
 [ $have_unzip -eq 0 ] && [ $need_office -eq 1 ] && echo "${yellow}unzip is missing: Office files were not searched${reset}"
 if [ $have_config -eq 0 ]; then
   echo "No list of your addresses, so every address found is shown, and none is a problem."
-  echo "To have your own reported, make $emails_file, outside any repository:"
+  echo "To have your own reported, make ${emails_file/#$HOME/\~}, outside any repository:"
   echo "  ok anna@example.com       the one address that may appear in a repository"
   echo "  anna@example.org          another address of yours: it must not appear"
 elif [ $problem_count -gt 0 ]; then

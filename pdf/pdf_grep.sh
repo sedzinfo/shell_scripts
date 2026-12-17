@@ -4,25 +4,26 @@
 # ignores case and accents, Greek ones included, so Έκθεση, ΕΚΘΕΣΗ, εκθεση and έκθεσή all match
 # one another, σ and ς are the same letter, and so are é, e and E; --exact turns this off. A
 # folder means all the PDFs in it and in the folders inside it, so that a file in a subfolder
-# is never missed. The pattern is plain text, not a regular expression, and spaces of any kind
-# and any number match each other. A line is searched on its own: a phrase that the page breaks
-# over two lines is not found, nor is a word split with a hyphen. Uses pdftotext (poppler-utils)
-# for the text of each page and perl for the folding; when one is missing, it offers to
-# install it (sudo apt install poppler-utils).
+# is never missed. The pattern is plain text, not a regular expression (except that | separates
+# several patterns), and spaces of any kind and any number match each other. A line is searched
+# on its own: a phrase that the page breaks over two lines is not found, nor is a word split
+# with a hyphen. Uses pdftotext (poppler-utils) for the text of each page and perl for the
+# folding; when one is missing, it offers to install it (sudo apt install poppler-utils).
 #   pdf_grep.sh Έκθεση report.pdf             the lines with the word, for each page
 #   pdf_grep.sh "annual report" reports/      the PDFs of a folder, and of its subfolders
-#   pdf_grep.sh -e έκθεση -e αναφορά a.pdf b.pdf   several patterns: any one of them
+#   pdf_grep.sh 'έκθεση|αναφορά' a.pdf b.pdf  several patterns, with | between: any one of them
 #   pdf_grep.sh -c Έκθεση reports/            only how many matches each file has
 #   pdf_grep.sh -L Έκθεση reports/            also lists the files without matches
 #   pdf_grep.sh -w art reports/               whole words only: art, not part or smart
 #   pdf_grep.sh --exact Έκθεση reports/       the same case and accents only
-# With -e, every other argument is a file or a folder (a pattern that starts with a dash needs
-# it). The files are searched in the order given, those of a folder sorted by name. A file that
-# is not a PDF is an error, as is one that is missing or has a password. The exit code is 0
-# when something was found, 1 when nothing was found and 2 when a file could not be read or
-# another error happened, even if something was found in the other files.
+# The pattern is plain text, so a | cannot be searched for. With -e PATTERN, every other
+# argument is a file or a folder (a pattern that starts with a dash needs it). The files are
+# searched in the order given, those of a folder sorted by name. A file that is not a PDF is an
+# error, as is one that is missing or has a password. The exit code is 0 when something was
+# found, 1 when nothing was found and 2 when a file could not be read or another error
+# happened, even if something was found in the other files.
 
-exact=0; word=0; count_only=0; missing=0; patterns=(); args=()
+exact=0; word=0; count_only=0; missing=0; pattern=''; args=()
 while [ $# -gt 0 ]; do
   case "$1" in
     -h|--help)    sed -n '2,/^$/{s/^# \{0,1\}//;p}' "$0"; exit 0 ;;
@@ -32,8 +33,8 @@ while [ $# -gt 0 ]; do
     -L|--missing) missing=1 ;;
     -e|--pattern)
       [ $# -ge 2 ] || { echo "$1 needs the text to look for"; exit 2; }
-      patterns+=("$2"); shift ;;
-    --pattern=*)  patterns+=("${1#--pattern=}") ;;
+      pattern=$2; shift ;;
+    --pattern=*)  pattern=${1#--pattern=} ;;
     --)           shift; args+=("$@"); break ;;
     -?*)          echo "Unknown option: $1 (see --help)"; exit 2 ;;
     *)            args+=("$1") ;;
@@ -46,16 +47,17 @@ done
 . "$(dirname "${BASH_SOURCE[0]}")/../lib/helpers.sh" || exit 2
 
 # without -e the first argument is the pattern
-if [ ${#patterns[@]} -eq 0 ] && [ ${#args[@]} -gt 0 ]; then
-  patterns=("${args[0]}"); args=("${args[@]:1}")
+if [ -z "$pattern" ] && [ ${#args[@]} -gt 0 ]; then
+  pattern=${args[0]}; args=("${args[@]:1}")
 fi
-if [ ${#patterns[@]} -eq 0 ] || [ ${#args[@]} -eq 0 ]; then
-  echo "Usage: pdf_grep.sh [-x] [-w] [-c] [-L] [-e PATTERN]... [PATTERN] <pdf-file or folder> ..."
+if [ -z "$pattern" ] || [ ${#args[@]} -eq 0 ]; then
+  echo "Usage: pdf_grep.sh [-x] [-w] [-c] [-L] [-e PATTERN] [PATTERN] <pdf-file or folder> ..."
   exit 2
 fi
-
-for pattern in "${patterns[@]}"; do
-  [ -n "${pattern//[[:space:]]/}" ] || { echo "Error: a pattern is empty."; exit 2; }
+# the patterns: the parts of the text between |
+IFS='|' read -r -a patterns <<< "$pattern"
+for part in "${patterns[@]}"; do
+  [ -n "${part//[[:space:]]/}" ] || { echo "Error: a pattern is empty."; exit 2; }
 done
 
 check_packages 'pdftotext:poppler-utils:reads PDF files'

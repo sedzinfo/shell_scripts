@@ -3,29 +3,31 @@
 # file with matches, the page and the line, with the match marked in color on a terminal. It
 # ignores case and accents, Greek ones included, so a Greek word in capitals, in small letters,
 # with its accents and without them all match one another, the sigma and the final sigma are
-# the same letter, and so are e with an accent, e and E; -Exact turns this off. A
-# folder means all the PDFs in it and in the folders inside it, so that a file in a subfolder
-# is never missed. The pattern is plain text, not a regular expression, and spaces of any kind
-# and any number match each other. A line is searched on its own: a phrase that the page breaks
-# over two lines is not found, nor is a word split with a hyphen. Uses pdftotext (Poppler) for
-# the text of each page; winget installs it when it is missing.
+# the same letter, and so are e with an accent, e and E; -Exact turns this off. A folder means
+# all the PDFs in it and in the folders inside it, so that a file in a subfolder is never
+# missed. The pattern is plain text, not a regular expression (except that | separates several
+# patterns), and spaces of any kind and any number match each other. A line is searched on its
+# own: a phrase that the page breaks over two lines is not found, nor is a word split with a
+# hyphen. Uses pdftotext (Poppler) for the text of each page; winget installs it when it is
+# missing.
 #   pdf_grep.ps1 report report.pdf             the lines with the word, for each page
 #   pdf_grep.ps1 "annual report" reports\      the PDFs of a folder, and of its subfolders
-#   pdf_grep.ps1 -Pattern report,summary a.pdf b.pdf   several patterns: any one of them
+#   pdf_grep.ps1 'report|summary' a.pdf b.pdf  several patterns, with | between: any one of them
 #   pdf_grep.ps1 -Count report reports\        only how many matches each file has
 #   pdf_grep.ps1 -Missing report reports\      also lists the files without matches
 #   pdf_grep.ps1 -Word art reports\            whole words only: art, not part or smart
 #   pdf_grep.ps1 -Exact Report reports\        the same case and accents only
-# With -Pattern, every other argument is a file or a folder (a pattern that starts with a dash
-# needs it). The files are searched in the order given, those of a folder sorted by name. A
-# file that is not a PDF is an error, as is one that is missing or has a password. The exit code
-# is 0 when something was found, 1 when nothing was found and 2 when a file could not be read or
-# another error happened, even if something was found in the other files.
+# The pattern is plain text, so a | cannot be searched for. With -Pattern TEXT, every other
+# argument is a file or a folder (a pattern that starts with a dash needs it). The files are
+# searched in the order given, those of a folder sorted by name. A file that is not a PDF is an
+# error, as is one that is missing or has a password. The exit code is 0 when something was
+# found, 1 when nothing was found and 2 when a file could not be read or another error
+# happened, even if something was found in the other files.
 
 param(
   [Parameter(Position = 0, ValueFromRemainingArguments = $true)]
   [string[]]$Arguments,
-  [string[]]$Pattern,
+  [string]$Pattern,
   [switch]$Exact,
   [switch]$Word,
   [switch]$Count,
@@ -37,19 +39,21 @@ try { . "$PSScriptRoot/../lib/helpers.ps1" } catch { Write-Host $_; exit 2 }
 
 $args2 = @()
 foreach ($arg in $Arguments) {
-  if ($arg -like '-*') { Write-Host "Unknown option: $arg (help: pdf_grep.ps1 -?)"; exit 2 }
+  if ($arg.Length -gt 1 -and $arg -like '-*') { Write-Host "Unknown option: $arg (help: pdf_grep.ps1 -?)"; exit 2 }
   $args2 += ($arg.Trim().Trim('"') -replace '^~', $HOME)
 }
 # without -Pattern the first argument is the pattern
-$patterns = @($Pattern | Where-Object { $null -ne $_ })
-if ($patterns.Count -eq 0 -and $Arguments.Count -gt 0) {
-  $patterns = @($Arguments[0])
+$patternText = $Pattern
+if (-not $patternText -and $Arguments.Count -gt 0) {
+  $patternText = $Arguments[0]
   $args2 = @($args2 | Select-Object -Skip 1)
 }
-if ($patterns.Count -eq 0 -or $args2.Count -eq 0) {
-  Write-Host 'Usage: pdf_grep.ps1 [-Exact] [-Word] [-Count] [-Missing] [-Pattern PATTERN,...] [PATTERN] <pdf-file or folder> ...'
+if (-not $patternText -or $args2.Count -eq 0) {
+  Write-Host 'Usage: pdf_grep.ps1 [-Exact] [-Word] [-Count] [-Missing] [-Pattern PATTERN] [PATTERN] <pdf-file or folder> ...'
   exit 2
 }
+# the patterns: the parts of the text between |
+$patterns = @($patternText -split '\|')
 foreach ($one in $patterns) {
   if (-not $one.Trim()) { Write-Host 'Error: a pattern is empty.'; exit 2 }
 }
