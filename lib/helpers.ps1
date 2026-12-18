@@ -204,8 +204,9 @@ function Invoke-FetchAll([string[]]$folders) {
     $script:fetchSaid[$fetch.Folder] = "$($fetch.Said)".TrimEnd()
     if ($fetch.Code -eq 0) { continue }
     if ($fetch.Said -match 'cannot lock ref|Permission denied|Host key verification failed|terminal prompts disabled|could not read (Username|Password)') {
-      # again, on its own and in this window, where ssh or git can ask; what it says now (read as
-      # UTF-8, as in Invoke-GitAll) replaces what the first try said, also when it works
+      # again, on its own and in this window, where ssh or git can ask (on Windows not git itself
+      # or Git's own ssh, which find the window only when their errors go to it). What it says now,
+      # read as UTF-8 as in Invoke-GitAll, replaces what the first try said, also when it works
       $git = (Get-Command git -CommandType Application | Select-Object -First 1).Source
       $info = New-Object System.Diagnostics.ProcessStartInfo $git, "-C `"$($fetch.Folder)`" fetch -q"
       $info.UseShellExecute = $false
