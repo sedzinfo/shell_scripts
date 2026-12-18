@@ -126,7 +126,7 @@ section below, which shows how to use it. Every script also explains itself:
 | [`speed_disk`](#speed_disksh) | Reading and writing speed of every drive, as CrystalDiskMark measures it | yes |
 | [`speed_lan`](#speed_lansh) | Network speed to another machine, with iperf3 | yes |
 | [`lan_devices`](#lan_devicessh) | The devices on the local network: address, maker and name | yes |
-| [`ssh_health_all`](#ssh_health_allsh) | The health of every machine of `~/.ssh/machines.txt` in one table: reachable, load, RAM, disks, reboot, updates, failed services, temperature, Raspberry Pi power, clock, Shiny Server, Apache | yes |
+| [`ssh_health_all`](#ssh_health_allsh) | The health of every machine of `~/.ssh/machines.txt` in one table: reachable, load, RAM, disks, reboot, updates, failed services, services that keep restarting, a start that never finished, temperature, Raspberry Pi power, clock, Shiny Server, Apache | yes |
 | [`ddns_check`](#ddns_checksh) | Checks that dynamic DNS names point at the right public IP address, and that the forwarded ports answer from outside | yes |
 
 **[`pdf/`](pdf): PDF files**
@@ -199,8 +199,10 @@ It is a timer, not a cron job, so that a failed run shows in `ssh_health_all.sh`
 cannot mail what cron prints), and a machine that was off at 04:00 catches up. Running the
 script again changes the timer only where it differs from this version, and shows the
 difference first. On a machine whose start never finished (`systemctl is-system-running` says
-`starting`), no timer runs, and the script says what systemd waits for. The exit code is 1 if
-the timer could not be put in or taken away, cannot start, or its last run failed.
+`starting`), no timer runs, and the script says what systemd waits for. A release whose support
+ended, such as Debian 10, gets no updates: its packages come only from `archive.debian.org` (or
+`old-releases.ubuntu.com` for Ubuntu), so the script says so and changes nothing there. The exit
+code is 1 if the timer could not be put in or taken away, cannot start, or its last run failed.
 
 ## ddns_check.sh
 
@@ -2574,9 +2576,9 @@ act), then a part for each machine that has problems, then Summary:
 ```text
 ################################################################################
 Machines
-machine              status         up    load  RAM  disk  mount  reboot    updates  security  failed  temp  power       ntp  shiny    apache
-myhost.example.com   ok          12d 4h  0.30/4  25%   40%  /      no              0         0       0   45C  -           yes  -        running
-pi.example.com:2222  7 problems   1d 3h  0.30/4  25%   40%  /      yes, 10d       30         2       2   83C  now         no   stopped  running
+machine              status           up    load  RAM  disk  mount  reboot    updates  security  failed  looping  systemd  temp  power  ntp  shiny    apache
+myhost.example.com   ok           12d 4h  0.30/4  25%   40%  /      no              0         0       0        0  running   45C  -      yes  -        running
+pi.example.com:2222  9 problems    1d 3h  0.30/4  25%   40%  /      yes, 10d       30         2       2        1  stuck     83C  now    no   stopped  running
 old.example.com      unreachable
 
 ################################################################################
@@ -2584,6 +2586,8 @@ pi.example.com:2222
   reboot required since 07/12/2026 (10 days), for: libc6 linux-image-6.1
   30 updates pending, 2 of them for security (from the last apt update)
   failed units: ssh-keygen.service foo.service
+  failing and starting again: hostapd.service (48600 restarts)
+  its start never finished, so no timer runs (log rotation, apt, cleanups): systemd waits for systemd-time-wait-sync.service
   temperature is 83 C
   power supply, now: under-voltage, throttled
   the clock is not synced (NTP)
@@ -2616,6 +2620,8 @@ What it looks at, and the limits (yellow / red):
 | reboot | `/var/run/reboot-required`, since when, and the packages; without it (Raspberry Pi OS): the modules of the running kernel are gone from `/lib/modules` | required | required for 7 days or more (not known for the kernel check, so always yellow) |
 | updates, security | pending updates, from a simulation of `apt-get dist-upgrade` | 20 or more | any security update |
 | failed | failed systemd units | | any |
+| looping | services that fail and start again and again: systemd started them again by itself 10 times or more a day since the boot, on average (its `NRestarts`), and they are still at it | | any |
+| systemd | `systemctl is-system-running`: whether the start of the machine has finished; no timer runs until it has (log rotation, apt, cleanups) | still starting in the first 30 minutes after the boot; shutting down | not finished 30 minutes after the boot; maintenance (rescue) |
 | temp | the hottest sensor | 70 C | 80 C |
 | power | Raspberry Pi: `vcgencmd get_throttled`, now and since the boot | since the boot | now |
 | ntp | is the clock synced (`timedatectl`) | not synced | |
@@ -2630,6 +2636,14 @@ modules of the running kernel are gone from `/lib/modules` (as after a kernel up
 column says `?` only where neither can tell. For `power` the
 user on the Pi must be in the `video` group, as for `hw_watch.sh`. Only apt systems have update
 counts.
+
+A service that stops and starts again now and then, as some do by design, is not `looping`:
+only 10 restarts a day or more count, as an average since the boot. A service that was mended
+still shows until it is restarted by hand (`sudo systemctl restart`), which sets systemd's count
+back to 0, as `sudo systemctl reset-failed` and a reboot do. A stopped service does not show.
+A start that never finished leaves `systemctl is-system-running` at `starting`: no timer runs
+until it finishes, so logs are not rotated and apt and the cleanups do not run. The part for
+the machine names the jobs systemd waits for.
 
 Options: `--list file` takes another list. `--strict` makes a yellow finding count for the exit
 code too. The exit code is 1 when a machine cannot be reached or has a red problem (with

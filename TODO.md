@@ -38,11 +38,16 @@ are in the README section Checks. Set `SHELL_SCRIPTS_NO_PAUSE=1` (in PowerShell
 
 - Put the timer on the machines from a terminal, as each machine asks first and sudo asks for
   a password on .20 and both Mint machines: `ssh_run_all.ps1 -Script setup\apt_upgrade_daily.sh`.
-  Answer no on linaro: Debian 10 gets no more updates, and putting the timer in reloads
-  systemd, which loses watches there (see linaro below). .18 could not be reached on
-  2026-12-18.
-- `setup/apt_upgrade_daily.sh` is new, so a commit from Windows makes it 100644. Once it is
-  committed, from PowerShell:
+  linaro asks nothing: its Debian 10 comes only from archive.debian.org, so the script says it
+  gets no more updates and changes nothing there.
+- The check for a release that gets no more updates (2026-12-18): `--check` on all 8 machines
+  (linaro alone gets the message), a run without a terminal and `--remove` on linaro (both
+  exit 0, nothing changed), and the test of the hosts with made-up sources (archive.debian.org
+  with a port or a user, `archive.raspberrypi.com` and `archive.ubuntu.com`, which are current,
+  a `mirror+file:` source, none at all). Not tried: a machine that has the timer when its
+  release ends (the message then says that `--remove` takes it away).
+- `setup/apt_upgrade_daily.sh` was committed from Windows as 100644 (39c620c), so a clone on
+  Linux cannot run it as `setup/apt_upgrade_daily.sh`. From PowerShell:
   `git update-index --chmod=+x setup/apt_upgrade_daily.sh; git commit -m "Make apt_upgrade_daily.sh executable"`.
 - Tried on .21 (Raspberry Pi OS, Debian 12), through `ssh_run_all.sh` in Git Bash and
   `ssh_run_all.ps1` in Windows PowerShell 5.1 and PowerShell 7: put in, run again unchanged, a
@@ -60,32 +65,49 @@ are in the README section Checks. Set `SHELL_SCRIPTS_NO_PAUSE=1` (in PowerShell
   alike); no restart after an update that needs one (`ssh_health_all` shows it); no banner and
   no Summary, as the script prints a few lines under the banner `ssh_run_all` gives each
   machine; and "with `ssh_run_all.ps1`" in the Windows column of the README, as there is no
-  `apt_upgrade_daily.ps1`.
+  `apt_upgrade_daily.ps1`. For a release that gets no more updates: only the hosts
+  archive.debian.org and old-releases.ubuntu.com count, and only when every source is one of
+  them; exit code 0, as nothing failed, so `ssh_run_all` counts that machine as succeeded.
 
 ## linaro (192.168.2.24, ASUS Tinker Board, Debian 10)
 
 Found on 2026-12-18, while trying `apt_upgrade_daily` there. Its start had not finished since
 the boot (no timer ran there after 2025-09-15), as `systemd-time-wait-sync.service` waited for
 a clock sync that it does not notice with ntpd: it is disabled now, and the start finished the
-same day (`systemctl is-system-running`: degraded, from the failed units). Left:
+same day (`systemctl is-system-running`: degraded, from the failed units).
 
-- `hostapd.service` is enabled but has no `/etc/hostapd/hostapd.conf`, so it fails and starts
-  again every 2 seconds (1,615,847 times in 42 days), and its lines filled `syslog` and
-  `daemon.log` with 26 GB since 2025-09-15. linaro uses no Wi-Fi (`wlan0` disconnected). To
-  decide: `sudo systemctl stop hostapd; sudo systemctl disable --no-reload hostapd`
-  (`--no-reload`, as a reload of systemd loses watches there; see the next point).
+The ASUS cloud agents (`aiccagent.service` and `dmprovider.service`, from the package
+`aiccagent`) are stopped and disabled since 2026-12-18: `DMClientFeatureProvider` watched every
+folder of `/`, `/proc` included, until it had all but a few of the 8192 inotify watches that
+root may have, so systemd could not watch its own units (a `daemon-reload` left three path units
+failed). A higher limit would not have helped, as it takes a watch for every folder (34,500
+and more). The agents were not registered with ASUS (no `Data.dat`, no connection out), used
+16 hours of CPU in 42 days, and announced themselves on the network (mDNS). Root now holds about
+200 watches, and a `daemon-reload` is safe again. To turn them on again:
+`sudo systemctl enable --now dmprovider aiccagent`.
+
+Also on 2026-12-18, `hostapd` (enabled without `/etc/hostapd/hostapd.conf`, it started again
+every 2 seconds, 1.6 million times in 42 days, and filled the logs with 26 GB) and the 5 units
+that failed at every boot were fixed: `hostapd`, `voltage-detect` (a desktop notice on low
+voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eMMC) disabled;
+`adbd` (USB debugging, could not bind `ff580000.usb`) masked, as `rockchip.sh` makes its
+`/etc/rcS.d` link again at every boot; line 165 of `/etc/init.d/rockchip.sh`
+(`service adbd.sh start`) commented out by the user; `/boot/display/dp` made, as `/etc/rc.local`
+(`sh -e`) stopped at its `touch` there. linaro then had no failed unit
+(`is-system-running`: running). Left:
+
+- At the next boot, check `systemctl --failed`: `rc.local` will then run what it never ran
+  before, `rk_wifi_init /dev/ttyS0`, `rm /dev/rfkill`, the LXDE repair and `ssh-keygen -A`.
 - logrotate made the two big files `syslog.1` (14 GB) and `daemon.log.1` (12 GB); it compresses
   them at its next turns (syslog daily, daemon.log weekly), so `/var/log` (29 GB) should be
   small by 2026-12-26. Check then.
-- `dmprovider.service` (Asus Cloud Linux Provider Service) holds 8054 of the 8192 inotify
-  watches that root may have. At each `systemctl daemon-reload`, systemd loses some of its own:
-  the two of the `apt_upgrade_daily` test (10:17 and 10:23) left `acpid.path`,
-  `systemd-ask-password-wall.path` and `systemd-ask-password-plymouth.path` failed, and any
-  package upgrade that reloads systemd would do the same. To decide: stop the ASUS agents
-  (`dmprovider`, `aiccagent`) if nothing needs them, or raise `fs.inotify.max_user_watches`;
-  then `sudo systemctl restart` the three path units.
-- Debian 10 comes from archive.debian.org, which gets no updates: a daily upgrade would find
-  nothing there.
+- To decide: `sudo apt purge aiccagent` would take the agents away for good, with their GUI,
+  which still starts in the desktop session (`/etc/xdg/autostart/aiccAgentGUI.desktop`, a tray
+  icon) from a folder anyone may write to (`/usr/share/AiccAgentClient/AiccAgentGUI`, mode 777).
+- Debian 10 comes from archive.debian.org, which gets no updates, for security neither
+  (`apt_upgrade_daily` leaves linaro out for that). The way out is a newer system: an upgrade
+  in place is risky on ASUS's image with its own 4.4 kernel, and a new install loses what is set
+  up there (`/home/linaro/radiation/test8.py` runs as root). For the user to decide.
 
 ## CI
 
@@ -126,10 +148,6 @@ same day (`systemctl is-system-running`: degraded, from the failed units). Left:
   with .NET (`git_emails_all`); Edge instead of Chrome, and `processx` stopping an app and its
   Rscript there (`r_screenshots_all`); and `%APPDATA%\RStudio` (`rstudio_setup`).
 
-## Texts and comments
-
-- `setup/machine_new.sh` has `licence` in three texts it shows (American: license).
-
 ## The table at the end
 
 - Added 2026-12-16 (`totals` in `lib/helpers.sh`, `Write-Totals` in `lib/helpers.ps1`). Not run
@@ -140,14 +158,6 @@ same day (`systemctl is-system-running`: degraded, from the failed units). Left:
   named has a `_pkgdown.yml`; so does `document` when none has roxygen comments. Nothing went
   wrong then: `r_pkgdown_all` and `r_document_all` end with 1 when they find nothing to do. All the
   packages have both now. Decide whether those two should count them as "nothing done" instead.
-
-## A tag named like the branch
-
-- In a repository with a tag `main` and a branch `main`, `git_pull_all`, `git_push_all` and
-  `r_manifest_update_all` read the branch as `heads/main`, say that it has no upstream branch,
-  and skip it; `git_status_all` and `git_push_prepared_all` read it right. No repository has
-  such a tag now (2026-12-16). `git symbolic-ref HEAD` without `--short`, and `refs/heads/` taken off,
-  always gives the name.
 
 ## The bash scripts in Git Bash
 
@@ -312,16 +322,27 @@ same day (`systemctl is-system-running`: degraded, from the failed units). Left:
 ## ssh_health_all
 
 - `ssh_health_all.ps1` ran in Windows PowerShell 5.1 on the 8 machines of the list, Raspberry
-  Pis among them (2026-12-17, 25 s). Not tried: `ssh_health_all.sh` with real machines, and
-  machines that cannot be reached, ask for a password or have an unknown host key.
+  Pis among them (2026-12-17, 25 s); `ssh_health_all.sh` gave the same table in Git Bash
+  (2026-12-18, 54 s). Not tried: machines that cannot be reached, ask for a password or have an
+  unknown host key.
+- The columns `looping` and `systemd` (2026-12-18) ran on the 8 machines in Git Bash, 5.1 and 7,
+  with the same table (linaro's hostapd looping, systemd 241 to 257). The judging of made-up
+  answers gave the same in all three: a start stuck with and without the jobs it waits for,
+  one still starting before and at 30 minutes, maintenance, stopping, no systemd, nothing
+  known, and the limits of restarts at less than a day, 2 days and 11.5 days of uptime. The
+  `awk` that leaves out failed and stopped services was tried on made-up `systemctl show`
+  output. Not tried for real: a stuck start (no machine has one now), maintenance, stopping.
+- Choices made without asking, to change if they are wrong: the names `looping` and
+  `systemd`; 10 restarts a day as the limit (an average since the boot, as systemd's count
+  `NRestarts` runs from the boot or the last start by hand); 30 minutes before a start counts
+  as stuck; `degraded` shown without a color, as the `failed` column already says why. The
+  table is now 18 columns, about 170 characters wide with the real machines; to see whether
+  that is too wide for the terminals it runs in.
 - On Raspberry Pi OS a reboot is taken as due when the modules of the running kernel are gone
   from `/lib/modules`. Not tried on a real Pi: if a kernel upgrade there keeps the old modules
   until `apt autoremove`, the check misses the reboot.
 - `SSH_HEALTH_ROOT`, in the script sent to the machines, exists only for the tests (it stands
   for `/`); it is empty in real use.
-- It does not show a machine whose start never finished (`systemctl is-system-running` says
-  `starting`), where no timer runs, as on linaro until 2026-12-18 (see linaro). Nor a service
-  that keeps failing and starting again, which is not a failed unit (linaro's hostapd).
 - The reading of the list of machines (`ssh -G`, the labels, the duplicates) is copied in
   `ssh_run_all`, `ssh_health_all`, `ddns_check` and `setup/ssh_setup_keys`, bash and
   PowerShell. The lib move of 2026-12-17 took only `parse_line` (see Copies of the lib
