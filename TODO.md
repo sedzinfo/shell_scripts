@@ -158,6 +158,16 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
   wrong then: `r_pkgdown_all` and `r_document_all` end with 1 when they find nothing to do. All the
   packages have both now. Decide whether those two should count them as "nothing done" instead.
 
+## Banners
+
+- These print no banner at all, against the rule that every part starts with one, as
+  `r_actions_all` did until 2026-12-18 (found then): `git_status_all`,
+  `r_install_dependencies_all`, `r_manifest_check_all`, `r_pkgdown_stale_all`,
+  `setup/path_add` and `history_dedup.sh`. `speed_disk --list` prints its rows with none
+  either (a real run starts each drive with a line of `#`). Left out on purpose:
+  `hw_traffic.sh`, which shows speedometer's screen, and `setup/apt_upgrade_daily.sh`, which
+  prints under the banner `ssh_run_all` gives each machine.
+
 ## The bash scripts in Git Bash
 
 - On Windows the `.ps1` versions do this right, so it matters only for running the `.sh` ones
