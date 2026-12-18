@@ -263,10 +263,13 @@ for (article in articles) {
     details <- paste(vapply(after, function(n) sprintf("%s (%s)", n, how[[n]]), ""), collapse = ", ")
   }
   if (mode == "clean" && status %in% c("stale", "probably") && relative %in% approved) {
-    unlink(cache, recursive = TRUE)
-    write_record(cache, uses)
-    Sys.setFileTime(article, Sys.time())
-    status <- paste0(status, "+cleaned")
+    # 1 when a file could not be deleted, such as one another program holds open on Windows:
+    # the cache is then still stale
+    if (unlink(cache, recursive = TRUE) == 0) {
+      write_record(cache, uses)
+      Sys.setFileTime(article, Sys.time())
+      status <- paste0(status, "+cleaned")
+    }
   } else if (mode %in% c("clean", "accept") && status %in% c("ok", "unrecorded")) {
     write_record(cache, uses)
     if (status == "unrecorded") status <- "recorded"
@@ -416,7 +419,11 @@ Write-Banner 'Summary'
 if ($cleaned -eq 1) { $caches = '1 cache' } else { $caches = "$cleaned caches" }
 if ($staleLeft -eq 1) { $stale = '1 stale cache' } else { $stale = "$staleLeft stale caches" }
 if ($cleaned -gt 0) { Write-Host "Deleted $caches; their articles are touched, so pkgdown::build_site(lazy = TRUE) rebuilds them" -ForegroundColor Green }
-if ($staleLeft -gt 0) { Write-Host "${stale}: r_article_caches_stale_all.ps1 -Clean deletes them" -ForegroundColor Yellow }
+if ($staleLeft -gt 0 -and $delete) {
+  Write-Host "$stale could not be deleted (a file in use?)" -ForegroundColor Red
+} elseif ($staleLeft -gt 0) {
+  Write-Host "${stale}: r_article_caches_stale_all.ps1 -Clean deletes them" -ForegroundColor Yellow
+}
 if ($failed.Count -gt 0) { Write-Host "Could not be read: $($failed -join ' ')" -ForegroundColor Red }
 if ($staleLeft -eq 0 -and $cleaned -eq 0 -and $failed.Count -eq 0) { Write-Host 'No stale caches' -ForegroundColor Green }
 Write-Host ''

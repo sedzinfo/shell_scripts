@@ -10,8 +10,8 @@
 #   GITHUB_TOKEN=ghp_... git_actions_all.sh
 # Without GITHUB_TOKEN, the token of the GitHub CLI (gh auth token) is used when
 # it is logged in. Without any token GitHub allows 60 requests an hour, one per
-# repository. Exits 1 when a latest run has a problem, so it can run from cron.
-# Needs curl and jq.
+# repository. Exits 1 when a latest run has a problem, or when the runs of a
+# repository could not be read, so it can run from cron. Needs curl and jq.
 
 # the functions that several scripts share
 # shellcheck source-path=SCRIPTDIR
@@ -144,6 +144,7 @@ fi
 if [ ${#failed_repos[@]} -gt 0 ]; then
   echo "With a problem (${#failed_repos[@]}):"
   printf '  %s\n' "${failed_repos[@]}"
-  exit 1
 fi
+# a repository whose runs could not be read may have a problem too
+[ ${#unreadable[@]} -eq 0 ] && [ ${#failed_repos[@]} -eq 0 ] || exit 1
 echo "No problems"

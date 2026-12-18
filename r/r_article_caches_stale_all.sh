@@ -244,10 +244,13 @@ for (article in articles) {
     details <- paste(vapply(after, function(n) sprintf("%s (%s)", n, how[[n]]), ""), collapse = ", ")
   }
   if (mode == "clean" && status %in% c("stale", "probably") && relative %in% approved) {
-    unlink(cache, recursive = TRUE)
-    write_record(cache, uses)
-    Sys.setFileTime(article, Sys.time())
-    status <- paste0(status, "+cleaned")
+    # 1 when a file could not be deleted, such as one another program holds open on Windows:
+    # the cache is then still stale
+    if (unlink(cache, recursive = TRUE) == 0) {
+      write_record(cache, uses)
+      Sys.setFileTime(article, Sys.time())
+      status <- paste0(status, "+cleaned")
+    }
   } else if (mode %in% c("clean", "accept") && status %in% c("ok", "unrecorded")) {
     write_record(cache, uses)
     if (status == "unrecorded") status <- "recorded"
@@ -369,7 +372,11 @@ banner "${bold}Summary${reset}"
 [ $cleaned -eq 1 ] && caches="1 cache" || caches="$cleaned caches"
 [ $cleaned -gt 0 ] && echo "${green}Deleted $caches; their articles are touched, so pkgdown::build_site(lazy = TRUE) rebuilds them${reset}"
 [ $stale_left -eq 1 ] && stale="1 stale cache" || stale="$stale_left stale caches"
-[ $stale_left -gt 0 ] && echo "${yellow}$stale: r_article_caches_stale_all.sh --clean deletes them${reset}"
+if [ $stale_left -gt 0 ] && [ $delete -eq 1 ]; then
+  echo "${red}$stale could not be deleted (a file in use?)${reset}"
+elif [ $stale_left -gt 0 ]; then
+  echo "${yellow}$stale: r_article_caches_stale_all.sh --clean deletes them${reset}"
+fi
 [ ${#failed[@]} -gt 0 ] && echo "${red}Could not be read: ${failed[*]}${reset}"
 [ $stale_left -eq 0 ] && [ $cleaned -eq 0 ] && [ ${#failed[@]} -eq 0 ] && echo "${green}No stale caches${reset}"
 echo

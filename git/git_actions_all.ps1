@@ -10,8 +10,8 @@
 #   $env:GITHUB_TOKEN = 'ghp_...'; .\git_actions_all.ps1; Remove-Item Env:GITHUB_TOKEN
 # Without GITHUB_TOKEN, the token of the GitHub CLI (gh auth token) is used when
 # it is logged in. Without any token GitHub allows 60 requests an hour, one per
-# repository. Exits 1 when a latest run has a problem, so it can run from the Task
-# Scheduler.
+# repository. Exits 1 when a latest run has a problem, or when the runs of a
+# repository could not be read, so it can run from the Task Scheduler.
 
 param(
   [Parameter(Position = 0, ValueFromRemainingArguments = $true)]
@@ -139,7 +139,8 @@ if ($unreadable.Count -gt 0) {
 if ($failedRepos.Count -gt 0) {
   Write-Host "With a problem ($($failedRepos.Count)):"
   $failedRepos | ForEach-Object { Write-Host "  $_" }
-  exit 1
 }
+# a repository whose runs could not be read may have a problem too
+if ($unreadable.Count -gt 0 -or $failedRepos.Count -gt 0) { exit 1 }
 Write-Host 'No problems'
 exit 0

@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Builds the pkgdown website of every R package in ~/GitHub (or the folder
 # given) that has a _pkgdown.yml, one after the other, into the folder the site
-# is published from (docs/, or the destination in _pkgdown.yml). It reports
-# which builds failed and which repositories have changed files in their site,
-# to commit and push. It lists the sites and asks first. Nothing is committed or
-# pushed.
+# is published from (docs/, or the destination in _pkgdown.yml). Before a build it
+# deletes the stale caches of the package's articles, which would show what old
+# code printed (r_article_caches_stale_all.sh). It reports which builds failed and
+# which repositories have changed files in their site, to commit and push. It lists
+# the sites and asks first. Nothing is committed or pushed.
 #   r_pkgdown_all.sh [folder] [package ...]   every package, or only the ones named
 #   r_pkgdown_all.sh --no-examples            without running the examples (quicker,
 #                                             but the help pages then show none)
@@ -37,6 +38,7 @@ done
 
 ask_folder
 root=$(cd "$root" && pwd)
+here=$(cd "$(dirname "$0")" && pwd)
 
 # R and pkgdown are needed, so without them it stops; pandoc renders the articles
 check_packages 'Rscript:r-base-dev:runs R' 'pandoc:pandoc:the articles (vignettes)'
@@ -75,12 +77,17 @@ echo "Building ${#dirs[@]} site(s) in $root; logs in $out"
 # the question before anything is written
 if [ $yes -eq 0 ]; then
   echo "Their sites are built anew: $(for dir in "${dirs[@]}"; do printf '%s ' "$(relative "$dir")"; done)"
+  echo "Stale caches of their articles are deleted first (r_article_caches_stale_all.sh lists them)"
   if [ ! -t 0 ]; then
     echo "Not a terminal, so nothing can be asked: add --yes to build them"; exit 1
   fi
   yes_no "Build them?" || { echo "Nothing was changed"; exit 0; }
 fi
 [ ${#no_config[@]} -gt 0 ] && echo "Skipped, no _pkgdown.yml (pkgdown::use_pkgdown() sets one up): ${no_config[*]}"
+
+# the script that finds the stale caches of articles, on one package: its folder, its name and
+# the options. With bash, so that it runs also where git left out its executable bit
+article_caches() { bash "$here/r_article_caches_stale_all.sh" "$@"; }
 
 failed=(); to_commit=(); example_errors=(); summary=()
 for dir in "${dirs[@]}"; do
@@ -93,10 +100,21 @@ for dir in "${dirs[@]}"; do
   banner "${bold}$name${reset}  ($label -> $(relative "$site"))"
   start=$SECONDS
 
-  # pkgdown installs the package in a temporary library and builds in a new R process
+  # knitr uses the cache of a chunk again even when a function that the chunk calls has changed,
+  # and the new site would show what its old code printed: the stale caches are deleted first,
+  # and when one cannot be, nothing is built. pkgdown then installs the package in a temporary
+  # library and builds in a new R process
   touch "$out/.start"
-  if Rscript -e "pkgdown::build_site(commandArgs(TRUE)[1], preview = FALSE, examples = $examples)" "$dir" > "$log" 2>&1; then
+  if article_caches "$dir" "$name" --clean --yes > "$log" 2>&1 &&
+     Rscript -e "pkgdown::build_site(commandArgs(TRUE)[1], preview = FALSE, examples = $examples)" "$dir" >> "$log" 2>&1; then
     result="built"; color=$green
+    deleted=$(sed -n 's|^  cache deleted: .*/||p' "$log" | paste -sd ' ' -)
+    # the caches now fit the code, and recording that tells the next build exactly which
+    # functions changed since. Not when code was saved while the site was built: its articles
+    # may show the code from before
+    if [ -z "$(find "$dir/R" -newer "$out/.start" -print -quit 2> /dev/null)" ]; then
+      article_caches "$dir" "$name" --accept >> "$log" 2>&1
+    fi
     # an example that fails does not stop pkgdown: the help page shows the error
     # (class r-err), so the pages written now are searched for one, also the ones of
     # the development version (docs/dev/reference)
@@ -112,6 +130,7 @@ for dir in "${dirs[@]}"; do
       result="$result, $(count "$changed" "changed file")"
     fi
     echo "  ${color}$result${reset}"
+    [ -n "$deleted" ] && echo "    stale article caches deleted first: $deleted"
     [ -n "$broken" ] && echo "    ${yellow}examples with errors: $broken${reset}"
     # pkgdown's warnings (lines starting with ! or ✖), such as missing alt-text or
     # topics missing from the reference index

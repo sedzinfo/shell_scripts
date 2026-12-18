@@ -1,9 +1,11 @@
 # .SYNOPSIS
 # Builds the pkgdown website of every R package in Documents\GitHub (or the folder given)
 # that has a _pkgdown.yml, one after the other, into the folder the site is published from
-# (docs\, or the destination in _pkgdown.yml). It reports which builds failed and which
-# repositories have changed files in their site, to commit and push. It lists the sites and
-# asks first. Nothing is committed or pushed.
+# (docs\, or the destination in _pkgdown.yml). Before a build it deletes the stale caches of
+# the package's articles, which would show what old code printed
+# (r_article_caches_stale_all.ps1). It reports which builds failed and which repositories have
+# changed files in their site, to commit and push. It lists the sites and asks first. Nothing
+# is committed or pushed.
 #   r_pkgdown_all.ps1 [folder] [package ...]   every package, or only the ones named
 #   r_pkgdown_all.ps1 -NoExamples              without running the examples (quicker, but
 #                                              the help pages then show none)
@@ -108,10 +110,20 @@ Write-Host "Building $($dirs.Count) site(s) in $Root; logs in $out"
 # the question before anything is written
 if (-not $Yes) {
   Write-Host "Their sites are built anew: $(($dirs | ForEach-Object { Get-Relative $_ }) -join ' ')"
+  Write-Host 'Stale caches of their articles are deleted first (r_article_caches_stale_all.ps1 lists them)'
   if ([Console]::IsInputRedirected) { Write-Host 'Not a terminal, so nothing can be asked: add -Yes to build them'; exit 1 }
   if (-not (Test-Yes 'Build them?')) { Write-Host 'Nothing was changed'; exit 0 }
 }
 if ($no_config.Count -gt 0) { Write-Host "Skipped, no _pkgdown.yml (pkgdown::use_pkgdown() sets one up): $($no_config -join ' ')" }
+
+# the script that finds the stale caches of articles, on one package: its folder, its name and
+# the options, such as @{ Clean = $true }. Returns its lines, which it writes in parts
+# (Write-Host -NoNewline); its exit code is in $LASTEXITCODE
+function Invoke-ArticleCaches([string]$dir, [string]$name, [hashtable]$options) {
+  $text = -join (& (Join-Path $PSScriptRoot 'r_article_caches_stale_all.ps1') $dir $name @options *>&1 | ForEach-Object {
+      if ($_.MessageData.NoNewLine) { "$_" } else { "$_`n" } })
+  return $text.TrimEnd() -split "`n"
+}
 
 $failed = @(); $to_commit = @(); $example_errors = @(); $summary = @()
 foreach ($dir in $dirs) {
@@ -124,22 +136,40 @@ foreach ($dir in $dirs) {
   Write-Banner "$name  ($label -> $(Get-Relative $site))"
   $start = Get-Date
 
-  # pkgdown installs the package in a temporary library and builds in a new R process. R's
-  # messages are read as UTF-8, for pkgdown's warning signs to come through
-  $encoding = [Console]::OutputEncoding
-  try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
-  try {
-    # a blank line R writes to its errors comes as an error record, which Windows PowerShell
-    # 5.1 would show as its type
-    $output = & $rscript -e "pkgdown::build_site(commandArgs(TRUE)[1], preview = FALSE, examples = $examples)" $dir 2>&1 | ForEach-Object {
-      if ($_ -is [System.Management.Automation.ErrorRecord]) { $_.Exception.Message } else { "$_" } }
-    $status = $LASTEXITCODE
-  } finally {
-    try { [Console]::OutputEncoding = $encoding } catch { }
+  # knitr uses the cache of a chunk again even when a function that the chunk calls has changed,
+  # and the new site would show what its old code printed: the stale caches are deleted first,
+  # and when one cannot be, nothing is built
+  $output = @(Invoke-ArticleCaches $dir $name @{ Clean = $true; Yes = $true })
+  $status = $LASTEXITCODE
+  $deleted = @($output -cmatch '^  cache deleted: ' -replace '^.*/', '')
+  if ($status -eq 0) {
+    # pkgdown installs the package in a temporary library and builds in a new R process. R's
+    # messages are read as UTF-8, for pkgdown's warning signs to come through
+    $encoding = [Console]::OutputEncoding
+    try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
+    try {
+      # a blank line R writes to its errors comes as an error record, which Windows PowerShell
+      # 5.1 would show as its type
+      $output += @(& $rscript -e "pkgdown::build_site(commandArgs(TRUE)[1], preview = FALSE, examples = $examples)" $dir 2>&1 | ForEach-Object {
+          if ($_ -is [System.Management.Automation.ErrorRecord]) { $_.Exception.Message } else { "$_" } })
+      $status = $LASTEXITCODE
+    } finally {
+      try { [Console]::OutputEncoding = $encoding } catch { }
+    }
   }
-  [IO.File]::WriteAllText($log, (@($output) -join [Environment]::NewLine) + [Environment]::NewLine)
+  [IO.File]::WriteAllText($log, ($output -join [Environment]::NewLine) + [Environment]::NewLine)
   if ($status -eq 0) {
     $result = 'built'; $color = 'Green'
+    # the caches now fit the code, and recording that tells the next build exactly which
+    # functions changed since. Not when code was saved while the site was built: its articles may
+    # show the code from before
+    $code = Join-Path $dir 'R'
+    $saved = @(Get-Item -LiteralPath $code -ErrorAction SilentlyContinue) +
+      @(Get-ChildItem -LiteralPath $code -Recurse -ErrorAction SilentlyContinue) | Where-Object { $_.LastWriteTime -gt $start }
+    if (-not $saved) {
+      $recorded = Invoke-ArticleCaches $dir $name @{ Accept = $true }
+      [IO.File]::AppendAllText($log, ($recorded -join [Environment]::NewLine) + [Environment]::NewLine)
+    }
     # an example that fails does not stop pkgdown: the help page shows the error (class
     # r-err), so the pages written now are searched for one, also the ones of the development
     # version (docs\dev\reference)
@@ -161,6 +191,7 @@ foreach ($dir in $dirs) {
       $result = "$result, $(Format-Count $changed 'changed file')"
     }
     Write-Host "  $result" -ForegroundColor $color
+    if ($deleted.Count -gt 0) { Write-Host "    stale article caches deleted first: $($deleted -join ' ')" }
     if ($broken.Count -gt 0) { Write-Host "    examples with errors: $($broken -join ' ')" -ForegroundColor Yellow }
     # pkgdown's warnings (lines starting with ! or a cross sign), such as missing alt-text or
     # topics missing from the reference index

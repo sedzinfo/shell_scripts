@@ -13,7 +13,6 @@ repository has no `AGENTS.md` of its own. The checks that CI runs, and how to ru
 are in the README section Checks. Set `SHELL_SCRIPTS_NO_PAUSE=1` (in PowerShell
 `$env:SHELL_SCRIPTS_NO_PAUSE = '1'`) so that a script run by an agent does not wait for Enter.
 
-- Run `monitor\hw_disks.ps1` in a window run as administrator (it installs smartctl with winget).
 - Decide the questions in the sections of `r_universe_all` (a 404), `ddns_check` (a name server
   that does not answer), `ssh_health_all` (the `SSH_HEALTH_ROOT` test hook) and `hw_disks`
   (a time limit for smartctl in the `.ps1`). For `r_universe_all`, also whether
@@ -25,10 +24,24 @@ are in the README section Checks. Set `SHELL_SCRIPTS_NO_PAUSE=1` (in PowerShell
 
 ## apt_upgrade_daily and ssh_run_all --script (2026-12-18)
 
-- Put the timer on the machines from a terminal, as each machine asks first and sudo asks for
-  a password on .20 and both Mint machines: `ssh_run_all.ps1 -Script setup\apt_upgrade_daily.sh`.
-  linaro asks nothing: its Debian 10 comes only from archive.debian.org, so the script says it
-  gets no more updates and changes nothing there.
+- The timer is on the five Raspberry Pis (.17 to .21) since 2026-12-18. Left: both Mint machines
+  (gigabyte and Z390M), from a terminal, as sudo asks for a password there (on 2026-12-18 it got
+  none, and nothing changed): `ssh_run_all.ps1 -Script setup\apt_upgrade_daily.sh` (a machine
+  that has the timer says so and stays as it is). linaro asks nothing: its Debian 10 comes only
+  from archive.debian.org, so the script says it gets no more updates and changes nothing there.
+- The first real runs are on 2026-12-19, between 04:00 and 05:00. Check them then:
+  `ssh_health_all.ps1 192.168.2.17 192.168.2.18 192.168.2.19 192.168.2.20 192.168.2.21` shows a
+  run that failed, and `journalctl -u apt-dist-upgrade` on a machine shows what it did.
+- With systemd 257 (.17 and .20) the script ends with "Warning: The unit file, source
+  configuration file or drop-ins of apt-dist-upgrade.timer changed on disk", and systemd then
+  says the same of every unit (`NeedDaemonReload`) until its next reload. The timer works, and
+  `sudo systemctl daemon-reload` ended it on .17 (2026-12-18; not done on .20); systemd 252
+  (.18, .19, .21) does not do it. Probably because `enable --no-reload` comes after the
+  `daemon-reload`: enabling first, then reloading and starting, should prevent it (not tried).
+- Started as `powershell -File ssh_run_all.ps1`, as the Task Scheduler would, the script takes a
+  `--yes` after `-Script file` as its own `-Yes` (2026-12-18, 5.1 and 7): it runs without asking
+  and does not pass `--yes` on, and with `-Yes` as well PowerShell stops with "specified more
+  than once". At the prompt `--yes` arrives as typed.
 - The check for a release that gets no more updates (2026-12-18): `--check` on all 8 machines
   (linaro alone gets the message), a run without a terminal and `--remove` on linaro (both
   exit 0, nothing changed), and the test of the hosts with made-up sources (archive.debian.org
@@ -41,8 +54,8 @@ are in the README section Checks. Set `SHELL_SCRIPTS_NO_PAUSE=1` (in PowerShell
   without `--yes`, and the questions answered through a terminal. Taken away afterwards; .21
   has no failed unit. The commands of a run passed `apt-get -s` with all their options on .21
   and linaro (apt 1.8 there ignores the lock option it does not know), and
-  `systemd-analyze verify`. Not tried: a real nightly run, a machine whose sudo asks for a
-  password, Linux Mint, and the message for a last run that failed.
+  `systemd-analyze verify`. A sudo that asks for a password was tried on .20. Not tried: a real
+  nightly run, Linux Mint (only `--check`), and the message for a last run that failed.
 - `ssh_run_all --script` was tried with a test script on .17 and .19, in Git Bash, 5.1 and 7,
   one machine after the other and with `--parallel`: arguments with spaces, quotes, `$HOME`
   and `*` arrive as typed, a script with Windows line ends runs, and its exit code counts.
@@ -95,6 +108,14 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
   in place is risky on ASUS's image with its own 4.4 kernel, and a new install loses what is set
   up there (`/home/linaro/radiation/test8.py` runs as root). For the user to decide.
 
+## gigabyte and Z390M (Linux Mint)
+
+- Both are `degraded` since their last boot (2026-12-18), so `ssh_health_all` shows them red,
+  and a nightly update that failed there would stand out less. `casper-md5check` failed on both:
+  it checks the medium the system was installed from. The other is Chrome Remote Desktop: on
+  gigabyte for `dimirios`, a user that does not exist (a typo in the name of the unit), on Z390M
+  for `dimitrios`, with exit code 1. Decide which of them to disable (sudo asks for a password).
+
 ## Waiting for Enter after a double-click
 
 - Added 2026-12-15 (`lib/helpers.sh`, `lib/helpers.ps1`). On Linux it ran in gnome-terminal
@@ -113,11 +134,8 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
   `r_install_dependencies_all` (`-Check`), `setup/path_add` and `speed_disk -List`; a real run
   of `speed_disk.ps1` (no fio, only a stand-in for it), of `speed_lan.ps1` (no machine has
   iperf3) and of the scripts that change a machine (only their `-Check`); and installing a
-  program with winget (only that winget has the eight packages the scripts ask for).
-- The PATH of the user on MS-7D86 lacks the `pdf` and `xlsx` folders (2026-12-18), so their
-  scripts (`pdf_info.ps1`, `xlsx_compare.ps1` and the others) do not run there by name.
-  `setup\path_add.ps1` adds them. Its banners (2026-12-18) were tried with a test registry key,
-  not on the real PATH.
+  program with winget, but for mutool (`pdf_compress`) and smartmontools (`hw_disks`,
+  2026-12-18): of the others only that winget has them.
 - `speed_disk.ps1` takes its drives from `Get-PhysicalDisk` since 2026-12-18, as `hw_disks.ps1`
   does, so it now sees the two Intel SSDs of MS-7D86 (drives 0 and 1): they are dynamic disks,
   which `Get-Disk` leaves out. A dynamic drive has no volume of its own, so it is only read,
@@ -304,13 +322,23 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
   smartctl output as root (sudo needs a password here), a real SD card, a real USB drive that
   needs `-d sat`, and a drive with real problems. The NVMe self-test keys come from smartctl's
   documentation, not from a drive.
-- `hw_disks.ps1` ran in Windows PowerShell 5.1 without administrator (2026-12-17): 8 drives,
-  with the health only, as `Get-StorageReliabilityCounter` is refused there. `-Strict` was
-  tried with stand-in counters. Not tried on Windows: administrator (the real counters,
-  `smartctl /dev/pdN`, and the winget id `smartmontools.smartmontools`). smartctl has no time
-  limit there, so a drive that hangs would hang the script.
-- Without administrator, Windows calls a USB stick "Healthy", so it shows `PASSED`, though it
-  may have no SMART. Decide whether USB drives should show `unread` there.
+- `hw_disks.ps1` ran as administrator on 2026-12-18 (5.1 and 7, with the same table): it
+  installed smartctl 7.5 with winget, and the table agrees with smartctl's own answers for the 2
+  SATA SSDs, 3 hard disks and 2 NVMe drives of MS-7D86. Not tried on Windows: `-Strict` with
+  real counters, and a drive with real problems. smartctl has no time limit there, so a drive
+  that hangs would hang the script.
+- The two Intel 520 SSDs of MS-7D86 show 946,165 and 946,117 hours, which is 108 years: the
+  drives themselves count wrong, as Windows reads the same numbers (2026-12-18). Decide whether
+  hours that cannot be true should show `-`.
+- Without administrator, the last line of `hw_disks.ps1` says to install smartmontools, also
+  where it is installed (2026-12-18). It only needs to say to run as administrator, as the
+  script then installs smartmontools itself.
+- Windows' own counters, which the table shows as administrator only when smartctl cannot be
+  installed, have the same hours and temperatures, but no hours for the NVMe drives, and a wear
+  of 0 for them, where smartctl reads 2% and 3% (2026-12-18). Decide whether to show that wear.
+- Without administrator, Windows calls a USB stick "Healthy", so it shows `PASSED`, though
+  smartctl finds no SMART on it as administrator (2026-12-18). Decide whether USB drives should
+  show `unread` there.
 - The wear of a SATA SSD whose wear attribute smartctl does not name shows `-` (this PC's
   KIOXIA EXCERIA; its attribute 169 is probably the life left). Decide whether to read it by
   model.
@@ -498,11 +526,11 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
   so no certificate has been requested.
 - gigabyte (`--name pip0.crabdance.com --https-port 5003`, machine
   `dimitrios@pip0.crabdance.com -p 5000`): the router (192.168.1.1) forwards 5003 to 443 and
-  5004 to 80, but not port 80 itself, which Let's Encrypt needs. On 2026-12-13 the public
-  port 80 got no reply from this PC, which is on another network, and nothing reached
-  gigabyte. Add a forward of port 80 to 192.168.1.3, port 80. gigabyte's router loops back
-  (gigabyte reaches its own public :5004), so the script's "port 80" line shows when it
-  works. sudo asks for a password there, so run it from a terminal.
+  5004 to 80, but not port 80 itself, which Let's Encrypt needs. The public port 80 got no
+  reply from this PC, which is on another network, on 2026-12-13 (nothing reached gigabyte) and
+  on 2026-12-18 (5004 answered then). Add a forward of port 80 to 192.168.1.3, port 80.
+  gigabyte's router loops back (gigabyte reaches its own public :5004), so the script's "port
+  80" line shows when it works. sudo asks for a password there, so run it from a terminal.
 - After the run on gigabyte: the old site `shiny` (`<VirtualHost *:80 *:5003>`) is turned
   off, so `http://<gigabyte>:5003/` on the local network stops going to Shiny Server. The
   `Listen 5003` in `/etc/apache2/ports.conf` was only for that site: remove it if nothing

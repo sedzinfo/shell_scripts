@@ -96,7 +96,8 @@ echo "Steps: ${steps[*]}"
 # the one question, before anything is written; the steps are then run with --yes
 if [ $yes -eq 0 ]; then
   echo "This rewrites man/, NAMESPACE, the websites, the manifests, the PDFs and the tarballs of these"
-  echo "packages (as far as the steps go), and installs them. Nothing is committed or pushed."
+  echo "packages (as far as the steps go), and installs them. Before a website is built, the stale"
+  echo "caches of its articles are deleted. Nothing is committed or pushed."
   if [ ! -t 0 ]; then echo "Not a terminal, so nothing can be asked: add --yes to run"; exit 1; fi
   yes_no "Run the steps?" || { echo "Nothing was changed"; exit 0; }
 fi

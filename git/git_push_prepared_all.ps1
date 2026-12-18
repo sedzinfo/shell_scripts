@@ -15,8 +15,9 @@
 # The help pages, website and manifest are made from the files on disk, so a package with
 # uncommitted changes is not prepared, and its repository is not pushed: commit or stash them
 # first. Only what preparing makes anew (man\, NAMESPACE, the website, manifest.json) may be
-# uncommitted, and the commit has these files only. The check runs on a clean copy of that
-# commit (a git worktree), exactly what is pushed. Commits that change nothing that goes into
+# uncommitted, and the commit has these files only. Before the website is built, the stale
+# caches of its articles are deleted. The check runs on a clean copy of that commit (a git
+# worktree), exactly what is pushed. Commits that change nothing that goes into
 # a package (only its website, or other files in .Rbuildignore) are pushed without a check. The
 # PDF manual and the tarball are not made here: the build-tarball workflow makes them on
 # GitHub. A repository behind GitHub, on a detached HEAD or without an upstream branch is

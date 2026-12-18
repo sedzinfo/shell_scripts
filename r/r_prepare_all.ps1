@@ -124,7 +124,8 @@ Write-Host "Steps: $($steps -join ' ')"
 # the one question, before anything is written; the steps are then run with -Yes
 if (-not $Yes) {
   Write-Host 'This rewrites man\, NAMESPACE, the websites, the manifests, the PDFs and the tarballs of these'
-  Write-Host 'packages (as far as the steps go), and installs them. Nothing is committed or pushed.'
+  Write-Host 'packages (as far as the steps go), and installs them. Before a website is built, the stale'
+  Write-Host 'caches of its articles are deleted. Nothing is committed or pushed.'
   if ([Console]::IsInputRedirected) { Write-Host 'Not a terminal, so nothing can be asked: add -Yes to run'; exit 1 }
   if (-not (Test-Yes 'Run the steps?')) { Write-Host 'Nothing was changed'; exit 0 }
 }
