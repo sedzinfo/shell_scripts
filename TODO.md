@@ -14,24 +14,14 @@ are in the README section Checks. Set `SHELL_SCRIPTS_NO_PAUSE=1` (in PowerShell
 `$env:SHELL_SCRIPTS_NO_PAUSE = '1'`) so that a script run by an agent does not wait for Enter.
 
 - Run `monitor\hw_disks.ps1` in a window run as administrator (it installs smartctl with winget).
-- Decide:
-  - `pdf_fonts.ps1`: a file name that starts with a dash needs `./` (PowerShell takes `--` for
-    itself). Files with no fonts (scans) do not count for the list of fonts that only some
-    files use. `--tsv` gives no row for a file with no fonts, so a spreadsheet cannot tell it
-    from a file that was not read.
-  - `xlsx_compare`: the question before replacing a report that exists comes for each pair,
-    after comparing, so a folder can ask several times. The other way: compare everything
-    first, then ask once.
-  - The questions in the sections of `r_universe_all` (a 404), `ddns_check` (a name server
-    that does not answer), `ssh_health_all` (the `SSH_HEALTH_ROOT` test hook) and `hw_disks`
-    (a time limit for smartctl in the `.ps1`). For `r_universe_all`, also whether
-    `git check-attr` is a good enough test for Git LFS: unlike `git lfs ls-files`, it cannot
-    see a file that matches the LFS pattern but was committed as a normal file.
-- Choices made without asking, to change if they are wrong: yellow findings leave the exit code
-  0 unless `--strict` (`hw_disks`, `ssh_health_all`, `r_universe_all`, `pdf_fonts`), red ones
-  make it 1, and exit 2 is never used; `pdf_compress` keeps a copy only when it is at least 10%
-  smaller; with `--universe`, `r_universe_all` leaves out the packages of the universe that are
-  not in the folder; `hw_disks.sh` does not run itself again with sudo.
+- Decide the questions in the sections of `r_universe_all` (a 404), `ddns_check` (a name server
+  that does not answer), `ssh_health_all` (the `SSH_HEALTH_ROOT` test hook) and `hw_disks`
+  (a time limit for smartctl in the `.ps1`). For `r_universe_all`, also whether
+  `git check-attr` is a good enough test for Git LFS: unlike `git lfs ls-files`, it cannot
+  see a file that matches the LFS pattern but was committed as a normal file.
+- Choices made without asking, to change if they are wrong: `pdf_compress` keeps a copy only
+  when it is at least 10% smaller; with `--universe`, `r_universe_all` leaves out the packages
+  of the universe that are not in the folder; `hw_disks.sh` does not run itself again with sudo.
 
 ## apt_upgrade_daily and ssh_run_all --script (2026-12-18)
 
@@ -48,6 +38,7 @@ are in the README section Checks. Set `SHELL_SCRIPTS_NO_PAUSE=1` (in PowerShell
 - `setup/apt_upgrade_daily.sh` was committed from Windows as 100644 (39c620c), so a clone on
   Linux cannot run it as `setup/apt_upgrade_daily.sh`. From PowerShell:
   `git update-index --chmod=+x setup/apt_upgrade_daily.sh; git commit -m "Make apt_upgrade_daily.sh executable"`.
+  Until then the lint workflow fails, as it checks this since 2026-12-18.
 - Tried on .21 (Raspberry Pi OS, Debian 12), through `ssh_run_all.sh` in Git Bash and
   `ssh_run_all.ps1` in Windows PowerShell 5.1 and PowerShell 7: put in, run again unchanged, a
   unit file changed by hand, the timer turned off by hand, `--check`, `--remove`, no terminal
@@ -278,6 +269,10 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
 - A font counts as searchable when it has a ToUnicode map or a plain Latin encoding (WinAnsi,
   MacRoman, Standard, MacExpert, PDFDoc). A font with a `Custom` encoding and no map (often a
   Type 1 symbol font) shows as not searchable, which can be too strict. Decide.
+- A font written straight into a page, not as an object of its own, shows `[none]` in the last
+  column of pdffonts instead of two numbers, and both versions then say "unexpected output of
+  pdffonts" (2026-12-18, with a hand-made PDF; real ones rarely have such a font). The patterns
+  in `read_fonts` and `Read-Fonts` could accept `[none]` there.
 - `pdf_comments.ps1` has the `--tsv` weaknesses that the review fixed in `pdf_fonts.ps1` and
   `pdf_info.ps1`: its rows go to Write-Host, so `>` does not get them; it does not expand
   `*.pdf`; and its help says `> notes.tsv`, which is UTF-16 in Windows PowerShell 5.1. Decide
@@ -295,8 +290,8 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
 ## xlsx_compare
 
 - `xlsx_compare.ps1` ran in Windows PowerShell 5.1 (2026-12-17), with Greek file and sheet
-  names, and installed openxlsx2 itself. Not tried: R installed by winget, the question before
-  a report is replaced (in a real terminal), chart sheets and `.xlsm` files.
+  names, and installed openxlsx2 itself. Not tried: R installed by winget, chart sheets and
+  `.xlsm` files.
 - With two folders, an earlier `NAME_compare.xlsx` that lies in one of them counts as a
   workbook ("Only in after"). `pdf_compress` leaves its own copies out. Decide.
 - Only `.xlsx` files are compared, not `.xlsm` or `.xls`. Decide whether they should be.

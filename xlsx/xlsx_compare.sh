@@ -2,8 +2,9 @@
 # Compares two Excel workbooks cell by cell, or the workbooks of two folders that have the same
 # name, and says what is different: the sheets that are in one of them only; for each sheet the
 # cells that changed, as Sheet!B7: old -> new in reading order (up to 20 for each kind of
-# difference in each sheet, and how many more); and the cells that are filled in one of them only. All the differences go to an
-# .xlsx report (sheet, cell, before, after, kind), all of them, up to the 1048575 rows of an Excel sheet.
+# difference in each sheet, and how many more); and the cells that are filled in one of them
+# only. All the differences go to a report, an .xlsx file with a row for each (sheet, cell,
+# before, after, kind), up to the 1048575 rows of an Excel sheet.
 #   xlsx_compare.sh before.xlsx after.xlsx            report: after_compare.xlsx, next to after.xlsx
 #   xlsx_compare.sh before.xlsx after.xlsx diff.xlsx  into diff.xlsx (a folder gets NAME_compare.xlsx)
 #   xlsx_compare.sh before after                      two folders: reports into after/compare/
@@ -24,9 +25,13 @@
 # without .xlsx), or the output.xlsx given (a folder there gets NAME_compare.xlsx). Two folders
 # are paired by file name (the .xlsx files of the folders, not of the folders inside them): the
 # reports go to the folder "compare" in the second folder, or to the output folder given, and
-# the files found on one side only are listed. A pair without differences gets no report. When
-# a report exists, it asks before it replaces it (nothing is replaced without a terminal,
-# unless --yes is given). Two folders end with a Summary and a table of the pairs; two files do not. Needs R with its openxlsx2 package: it offers to install it.
+# the files found on one side only are listed. A pair without differences gets no report (one
+# of an earlier run stays, and the line says so). Reports that exist are replaced only after a
+# y: for two folders it lists them and asks once, before it compares anything; for two files it
+# asks after comparing, and only when they differ. Without a terminal nothing is replaced unless
+# --yes is given, and two folders with a report that exists are then not compared. Two folders
+# end with a Summary and a table of the pairs; two files do not. Needs R with its openxlsx2
+# package: it offers to install it.
 # The exit code is 1 for a file that could not be read, a report that could not be made or that
 # exists without --yes and without a terminal, and a wrong option or argument; differences
 # are not an error.
@@ -119,10 +124,15 @@ compare_pair() (  # before, after, output
     exit 1
   fi
   cat text.txt
-  if [ $status -eq 0 ]; then echo "$(printf '  %-16s' 'Output:')none (no differences)"; exit 0; fi
-  if [ $report -eq 0 ]; then echo "10 0" > "$result"; exit 0; fi
   cd - > /dev/null || exit 1
-  # a report that exists is replaced only when asked, or with --yes
+  if [ $status -eq 0 ]; then
+    # the report of an earlier run is not touched, so the line says that it is old
+    old=''; [ $report -eq 1 ] && [ -e "$output" ] && old="; the old report stays: $output"
+    printf '  %-16snone (no differences)%s\n' 'Output:' "$old"; exit 0
+  fi
+  if [ $report -eq 0 ]; then echo "10 0" > "$result"; exit 0; fi
+  # a report that exists is replaced only when asked, or with --yes; for two folders that was
+  # asked before comparing
   if [ -e "$output" ] && [ $yes -eq 0 ]; then
     printf '  %-16s%s\n' 'Already there:' "$output"
     if [ ! -t 0 ]; then
@@ -202,6 +212,22 @@ if [ $report -eq 1 ]; then
   # the folder of the reports can be made
   if [ $folders -eq 1 ] && [ -e "$outdir" ] && [ ! -d "$outdir" ]; then
     echo "Error: cannot write to '$outdir': it is not a folder."; exit 1
+  fi
+
+  # two folders: the reports that exist are listed and asked about once, before comparing
+  if [ $folders -eq 1 ] && [ $yes -eq 0 ]; then
+    exists=()
+    for out in "${outputs[@]}"; do [ -e "$out" ] && exists+=("$out"); done
+    if [ ${#exists[@]} -gt 0 ]; then
+      echo "Already there:"
+      printf '  %s\n' "${exists[@]}"
+      if [ ! -t 0 ]; then
+        echo "${red}Not a terminal, so nothing can be asked: add --yes to replace them${reset}"; exit 1
+      fi
+      yes_no "Replace them where the workbooks differ?" ||
+        { echo "Nothing was changed (--no-report compares without writing reports)"; exit 0; }
+      yes=1
+    fi
   fi
 fi
 

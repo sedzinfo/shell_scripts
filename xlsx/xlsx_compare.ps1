@@ -2,8 +2,9 @@
 # Compares two Excel workbooks cell by cell, or the workbooks of two folders that have the same
 # name, and says what is different: the sheets that are in one of them only; for each sheet the
 # cells that changed, as Sheet!B7: old -> new in reading order (up to 20 for each kind of
-# difference in each sheet, and how many more); and the cells that are filled in one of them only. All the differences go to an
-# .xlsx report (sheet, cell, before, after, kind), all of them, up to the 1048575 rows of an Excel sheet.
+# difference in each sheet, and how many more); and the cells that are filled in one of them
+# only. All the differences go to a report, an .xlsx file with a row for each (sheet, cell,
+# before, after, kind), up to the 1048575 rows of an Excel sheet.
 #   xlsx_compare.ps1 before.xlsx after.xlsx            report: after_compare.xlsx, next to after.xlsx
 #   xlsx_compare.ps1 before.xlsx after.xlsx diff.xlsx  into diff.xlsx (a folder gets NAME_compare.xlsx)
 #   xlsx_compare.ps1 before after                      two folders: reports into after\compare\
@@ -24,10 +25,13 @@
 # without .xlsx), or the output.xlsx given (a folder there gets NAME_compare.xlsx). Two folders
 # are paired by file name (the .xlsx files of the folders, not of the folders inside them): the
 # reports go to the folder "compare" in the second folder, or to the output folder given, and
-# the files found on one side only are listed. A pair without differences gets no report. When
-# a report exists, it asks before it replaces it (nothing is replaced without a terminal,
-# unless -Yes is given). Two folders end with a Summary and a table of the pairs; two files do not. Needs R with its openxlsx2 package; winget installs R, and the package
-# goes into your R library, when they are missing.
+# the files found on one side only are listed. A pair without differences gets no report (one
+# of an earlier run stays, and the line says so). Reports that exist are replaced only after a
+# y: for two folders it lists them and asks once, before it compares anything; for two files it
+# asks after comparing, and only when they differ. Without a terminal nothing is replaced unless
+# -Yes is given, and two folders with a report that exists are then not compared. Two folders
+# end with a Summary and a table of the pairs; two files do not. Needs R with its openxlsx2
+# package; winget installs R, and the package goes into your R library, when they are missing.
 # The exit code is 1 for a file that could not be read, a report that could not be made or that
 # exists without -Yes and without a terminal, and a wrong option or argument; differences
 # are not an error.
@@ -147,13 +151,17 @@ function Compare-Pair([string]$before, [string]$after, [string]$output) {
     Pop-Location
   }
   if ($status -eq 0) {
-    Write-Host ('  {0,-16}none (no differences)' -f 'Output:')
+    # the report of an earlier run is not touched, so the line says that it is old
+    $old = ''
+    if ($makeReport -and (Test-Path -LiteralPath $outputFull)) { $old = "; the old report stays: $output" }
+    Write-Host ('  {0,-16}none (no differences){1}' -f 'Output:', $old)
     $result.Failed = $false
     return $result
   }
   $result.Failed = $false; $result.Differences = $true
   if (-not $makeReport) { return $result }
-  # a report that exists is replaced only when asked, or with -Yes
+  # a report that exists is replaced only when asked, or with -Yes; for two folders that was
+  # asked before comparing
   if ((Test-Path -LiteralPath $outputFull) -and -not $assumeYes) {
     Write-Host ('  {0,-16}{1}' -f 'Already there:', $output)
     if ([Console]::IsInputRedirected) {
@@ -242,6 +250,23 @@ function Compare-All {
     # the folder of the reports can be made
     if ($folders -and (Test-Path -LiteralPath $outDir) -and -not (Test-Path -LiteralPath $outDir -PathType Container)) {
       Write-Host "Error: cannot write to '$outDir': it is not a folder."; return 1
+    }
+
+    # two folders: the reports that exist are listed and asked about once, before comparing
+    if ($folders -and -not $assumeYes) {
+      $exists = @($outputs | Where-Object { Test-Path -LiteralPath $_ })
+      if ($exists.Count -gt 0) {
+        Write-Host 'Already there:'
+        foreach ($file in $exists) { Write-Host "  $file" }
+        if ([Console]::IsInputRedirected) {
+          Write-Host 'Not a terminal, so nothing can be asked: add -Yes to replace them' -ForegroundColor Red
+          return 1
+        }
+        if (-not (Test-Yes 'Replace them where the workbooks differ?')) {
+          Write-Host 'Nothing was changed (-NoReport compares without writing reports)'; return 0
+        }
+        $script:assumeYes = $true
+      }
     }
   }
 

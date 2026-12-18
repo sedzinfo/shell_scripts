@@ -12,7 +12,9 @@
 # that only some of the files use: in a batch made from one template that can be a fallback
 # font, which typst takes for letters the main font lacks (information only). With --tsv it
 # prints one line for each font instead, separated by tabs (file, font, type, embedded, subset,
-# searchable), with the titles on the first line, to open in a spreadsheet.
+# searchable), with the titles on the first line, to open in a spreadsheet. A file without
+# fonts (a scan) gets one line too, with - in the other columns; a file that cannot be read
+# gets none.
 # Uses pdffonts (poppler-utils); when it is missing, it offers to install it (sudo apt install
 # poppler-utils).
 #   pdf_fonts.sh report.pdf                the fonts of one file
@@ -177,6 +179,8 @@ for file in "${items[@]}"; do
   [ ${#unsearchable[@]} -gt 0 ] && { [ "$strict" -eq 1 ] && failed=1; bad_search+=("$file"); }
 
   if [ "$tsv" -eq 1 ]; then
+    # a file without fonts gets a line too, so that it is not taken for one that was not read
+    [ ${#font_name[@]} -eq 0 ] && printf '%s\t-\t-\t-\t-\t-\n' "${file//[$'\t\n']/ }"
     for i in "${!font_name[@]}"; do
       printf '%s\t%s\t%s\t%s\t%s\t%s\n' "${file//[$'\t\n']/ }" "${font_name[i]}" "${font_type[i]}" \
         "${font_emb[i]}" "${font_sub[i]}" "${font_search[i]}"

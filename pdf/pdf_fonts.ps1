@@ -12,7 +12,9 @@
 # that only some of the files use: in a batch made from one template that can be a fallback
 # font, which typst takes for letters the main font lacks (information only). With --tsv it
 # prints one line for each font instead, separated by tabs (file, font, type, embedded, subset,
-# searchable), with the titles on the first line, to open in a spreadsheet.
+# searchable), with the titles on the first line, to open in a spreadsheet. A file without
+# fonts (a scan) gets one line too, with - in the other columns; a file that cannot be read
+# gets none.
 # Uses pdffonts (Poppler), installed with winget when missing.
 #   pdf_fonts.ps1 report.pdf                the fonts of one file
 #   pdf_fonts.ps1 a.pdf folder              several files, a banner for each
@@ -203,6 +205,8 @@ try {
     if ($unsearchable.Count -gt 0) { if ($strict) { $failed = $true }; $badSearch += $file }
 
     if ($tsv) {
+      # a file without fonts gets a line too, so that it is not taken for one that was not read
+      if ($fonts.Count -eq 0) { Write-Output (($file -replace "[`t`n]", ' ') + "`t-`t-`t-`t-`t-") }
       foreach ($font in $fonts) {
         Write-Output (($file -replace "[`t`n]", ' ') + "`t$($font.Name)`t$($font.Type)`t$($font.Emb)`t$($font.Sub)`t$($font.Search)")
       }

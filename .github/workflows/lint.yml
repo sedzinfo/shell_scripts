@@ -1,6 +1,8 @@
-# Checks the scripts: ShellCheck for the .sh files, and for the .ps1 files that they are plain
-# ASCII, that Windows PowerShell 5.1 can read them, and PSScriptAnalyzer with the settings in
-# PSScriptAnalyzerSettings.psd1. Only warnings and errors fail; style notes do not.
+# Checks the scripts: the .sh files with ShellCheck, and that those outside lib/ and .github/
+# are executable in git; the .ps1 files with PSScriptAnalyzer (its settings are in
+# PSScriptAnalyzerSettings.psd1), and that they are plain ASCII and that Windows PowerShell 5.1
+# can read them; and the rules of the repository, with check_scripts.sh. Of ShellCheck and
+# PSScriptAnalyzer only warnings and errors fail; style notes do not.
 
 name: lint
 
@@ -12,6 +14,8 @@ on:
       - ".shellcheckrc"
       - "PSScriptAnalyzerSettings.psd1"
       - ".github/workflows/lint.yml"
+      - ".github/check_scripts.sh"
+      - "README.md"
   pull_request:
     paths:
       - "**.sh"
@@ -19,6 +23,8 @@ on:
       - ".shellcheckrc"
       - "PSScriptAnalyzerSettings.psd1"
       - ".github/workflows/lint.yml"
+      - ".github/check_scripts.sh"
+      - "README.md"
   workflow_dispatch:
 
 permissions:
@@ -54,6 +60,9 @@ jobs:
             echo "These lines are not plain ASCII, which Windows PowerShell 5.1 misreads."
             exit 1
           fi
+
+      - name: The scripts follow the rules of the repository
+        run: bash .github/check_scripts.sh
 
   powershell:
     runs-on: windows-latest

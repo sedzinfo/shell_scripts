@@ -1366,8 +1366,9 @@ banner each, and the Summary names the files with problems. From 3 files on it a
 fonts that only some of the files use: in a batch made from one template that can be a
 fallback font, which typst takes for letters the main font lacks (information only). With `--tsv`
 it prints one line for each font instead, separated by tabs (file, font, type, embedded, subset, searchable), with the
-titles on the first line. A folder with three reports, one of them sent to print with its fonts
-left out:
+titles on the first line; a file without fonts (a scan) gets one line too, with `-` in the other
+columns, and a file that cannot be read gets none. A folder with three reports, one of them sent
+to print with its fonts left out:
 
 ```text
 ################################################################################
@@ -2911,12 +2912,19 @@ text and a cell that is not there are the same. Text is compared exactly, with i
 capitals. A formula has the value Excel saved with it: a file made by a program that did not
 calculate has none, and `--formulas` compares the formulas instead (a cell with a formula is
 shown as `=A1+A2`). Formats and colors are not compared. Two folders are paired by file name;
-the .xlsx files found on one side only are listed. A pair without differences gets no report.
-A report that is there already is replaced only after a `y`, asked for each pair that really
-has differences; without a terminal, only with `--yes` (else that pair fails). Two files print
-just the comparison, with no banner and no Summary. Two folders get a banner for each pair and
-end with a `Summary` and the table of how many pairs got a report, failed or needed none. Two folders, where `real.xlsx` has changes and `ετήσια έκθεση.xlsx` (a
-Greek name, with a space) has one:
+the .xlsx files found on one side only are listed. A pair without differences gets no report (one
+of an earlier run stays, and the line says so).
+
+Reports that are there already are replaced only after a `y`. With two folders the script lists
+them and asks once, before it compares anything; answer no and it stops (`--no-report` compares
+without writing reports). With two files it asks after comparing, and only when they differ.
+Without a terminal nothing is replaced unless `--yes` is given, and two folders with a report
+that is there already are then not compared.
+
+Two files print just the comparison, with no banner and no Summary. Two folders get a banner for
+each pair and end with a `Summary` and the table of how many pairs got a report, failed or
+needed none. Two folders, where `real.xlsx` has changes and `ετήσια έκθεση.xlsx` (a Greek name,
+with a space) has none:
 
 ```text
 ################################################################################
@@ -3148,6 +3156,16 @@ git ls-files -s '*.sh' ':!lib/' ':!.github/' | grep '^100644'    # the scripts t
 Invoke-ScriptAnalyzer -Path . -Recurse -Settings ./PSScriptAnalyzerSettings.psd1
 git ls-files -s '*.sh' ':!lib/' ':!.github/' | Select-String '^100644'    # the scripts that are not executable
 ```
+
+When a script or this README changes, the workflow also runs
+[`check_scripts.sh`](.github/check_scripts.sh), which reads the scripts and this README,
+without running any of them, and checks the rules they follow: a `.sh` has a `.ps1` next to
+it, unless its row says it has none, and a `.ps1` has its `.sh`; each script has one row, in
+the table of its folder, and one section, which the row links to; `--help` and `-?` show its
+help; the scripts in `git/`, `r/`, `pdf/` and `xlsx/` start with their prefix, and no two
+scripts share a name. The links to headings and the lists at the top of this README must also
+be right, and `path_add` must put every folder with scripts on the PATH, except `setup/`. On a
+computer, in this folder: `bash .github/check_scripts.sh`.
 
 ## New computer
 
