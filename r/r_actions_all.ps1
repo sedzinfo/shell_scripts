@@ -179,6 +179,7 @@ function Get-LatestRun([string]$kind, [IO.FileInfo]$file, [string]$slug, [string
   return @{ Rank = 1; Text = $text; Details = $details }
 }
 
+Write-Banner 'Packages'
 Write-Host "$($packages.Count) R package(s) in ${Root}: the latest run on GitHub of their build and check"
 if (-not $token) { Write-Host 'No token ($env:GITHUB_TOKEN, or gh auth login): public repositories only, 60 requests an hour' }
 Write-Host ''
@@ -262,6 +263,7 @@ foreach ($package in $packages) {
 }
 
 Write-Host ''
+Write-Banner 'Summary'
 if ($script:apiError) { Write-Host $script:apiError -ForegroundColor Red }
 if ($withoutBuild.Count -gt 0) { Write-Host "No build workflow: $($withoutBuild -join ', ')" -ForegroundColor DarkGray }
 if ($withoutCheck.Count -gt 0) { Write-Host "No check workflow: $($withoutCheck -join ', ')" -ForegroundColor DarkGray }

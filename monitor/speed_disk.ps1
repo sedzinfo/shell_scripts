@@ -2,10 +2,11 @@
 # Speed test of every drive: reading and writing in MB/s, sequential and random, as
 # CrystalDiskMark does (SEQ1M Q8, RND4K Q32, RND4K Q1). Uses fio, installed with winget when missing.
 # A drive with a volume (drive letter) with room is tested with a temporary file on it,
-# written, read and deleted. A drive without one is only read, straight from the drive, which
-# needs PowerShell run as administrator; nothing is ever written to a drive itself.
+# written, read and deleted. A drive without one, or a dynamic drive (whose volumes can span
+# several drives), is only read, straight from the drive, which needs PowerShell run as
+# administrator; nothing is ever written to a drive itself.
 #   speed_disk.ps1                every drive
-#   speed_disk.ps1 0 1            only these drives (the numbers Get-Disk shows)
+#   speed_disk.ps1 0 1            only these drives (the numbers Get-PhysicalDisk shows)
 #   speed_disk.ps1 -List          only list the drives and how each would be tested
 #   speed_disk.ps1 -Size 256M     test file size (default 1G); smaller is quicker on SD cards and USB sticks
 #   speed_disk.ps1 -Time 10       seconds per test (default 5)
@@ -35,8 +36,8 @@ if ($Size -notmatch '^\s*(\d+(?:\.\d+)?)\s*([KMGTkmgt]?)(i?B)?\s*$' -or
 }
 if ($Time -le 0) { Write-Host "-Time takes a number of seconds, not: $Time"; exit 1 }
 
-if (-not (Get-Command Get-Disk -ErrorAction SilentlyContinue)) {
-  Write-Host 'This needs Windows 8 or later (Get-Disk).'; exit 1
+if (-not (Get-Command Get-PhysicalDisk -ErrorAction SilentlyContinue)) {
+  Write-Host 'This needs Windows 8 or later (Get-PhysicalDisk).'; exit 1
 }
 
 # a line of 80 # characters, between the drives
@@ -55,8 +56,16 @@ function Format-Bytes([double]$bytes) {
   return "${bytes}B"
 }
 
-# whole drives, not their partitions; no empty card readers or virtual disks (VHD files)
-$all = @(Get-Disk | Where-Object { $_.Size -gt 0 -and $_.BusType -ne 'File Backed Virtual' } | Sort-Object Number)
+# whole drives, not their partitions; no empty card readers or virtual disks (VHD files). Not
+# from Get-Disk, which leaves out dynamic disks and those of a storage pool. The DeviceId is the
+# number N of \\.\PhysicalDriveN. Basic is the drive as Get-Disk has it, with its partitions and
+# whether it is read-only; a dynamic or pooled drive has none, as its volumes can span several
+# drives
+$basic = @{}
+foreach ($drive in @(Get-Disk -ErrorAction SilentlyContinue)) { $basic[[int]$drive.Number] = $drive }
+$all = @(Get-PhysicalDisk | Where-Object { $_.Size -gt 0 -and $_.BusType -ne 'File Backed Virtual' -and $_.DeviceId -match '^\d+$' } |
+  Select-Object *, @{ Name = 'Number'; Expression = { [int]$_.DeviceId } }, @{ Name = 'Basic'; Expression = { $basic[[int]$_.DeviceId] } } |
+  Sort-Object Number)
 if ($Drives.Count -eq 0) {
   $disks = $all
 } else {
@@ -64,7 +73,7 @@ if ($Drives.Count -eq 0) {
   foreach ($arg in $Drives) {
     # 1, PhysicalDrive1 or \\.\PhysicalDrive1
     $disk = if ($arg -match '(\d+)$') { $all | Where-Object { $_.Number -eq [int]$Matches[1] } }
-    if (-not $disk) { Write-Host "Not a drive: $arg (the numbers are the ones Get-Disk shows, such as 0 or 1)"; exit 1 }
+    if (-not $disk) { Write-Host "Not a drive: $arg (the numbers are the ones Get-PhysicalDisk shows, such as 0 or 1)"; exit 1 }
     $disks += $disk
   }
 }
@@ -72,21 +81,22 @@ if ($disks.Count -eq 0) { Write-Host 'No drives found'; exit 1 }
 
 # NVMe SSD, SSD, hard disk, USB drive, or SD card / eMMC, with the model
 function Get-Description($disk) {
-  $media = (Get-PhysicalDisk -ErrorAction SilentlyContinue | Where-Object { $_.DeviceId -eq "$($disk.Number)" }).MediaType
   $kind = switch ([string]$disk.BusType) {
     'NVMe' { 'NVMe SSD' }
     'SD'   { 'SD card / eMMC' }
     'MMC'  { 'SD card / eMMC' }
     'USB'  { 'USB drive' }
-    default { if ($media -eq 'HDD') { 'hard disk' } else { 'SSD' } }
+    default { if ([string]$disk.MediaType -eq 'HDD') { 'hard disk' } else { 'SSD' } }
   }
   $model = "$($disk.FriendlyName)".Trim()
   if ($model) { return "$kind, $model" }
   return $kind
 }
 
-# the volumes of a drive that have a drive letter, with their free space and file system
+# the volumes of a drive that have a drive letter, with their free space and file system; none
+# for a dynamic or pooled drive, whose volumes can span several drives
 function Get-Volumes($disk) {
+  if (-not $disk.Basic) { return }
   Get-Partition -DiskNumber $disk.Number -ErrorAction SilentlyContinue |
     Where-Object { "$($_.DriveLetter)" -match '^[A-Za-z]$' -and -not $_.IsReadOnly } |
     ForEach-Object { Get-Volume -Partition $_ -ErrorAction SilentlyContinue } |
@@ -98,7 +108,7 @@ function Get-Volumes($disk) {
 # folder of its own, as users may make folders but not files at the top of a drive. Returns
 # nothing when there is none
 function Get-TestPlace($disk) {
-  if ($disk.IsReadOnly) { return }
+  if (-not $disk.Basic -or $disk.Basic.IsReadOnly) { return }
   $best = Get-Volumes $disk | Sort-Object SizeRemaining -Descending | Select-Object -First 1
   if (-not $best -or $best.SizeRemaining -le $size_bytes + 100MB) { return }
   $letter = "$($best.DriveLetter):"
@@ -115,6 +125,7 @@ function Get-Plan($disk) {
   if ($ReadOnly) { return 'read only, from the drive itself' }
   $place = Get-TestPlace $disk
   if ($place) { return "test file on $($place.Volume) ($($place.FileSystem))" }
+  if (-not $disk.Basic) { return 'read only, from the drive itself (dynamic or pooled: no volume of its own)' }
   if (Get-Volumes $disk) { return "read only, from the drive itself (no writable volume with room for $Size)" }
   return 'read only, from the drive itself (no volume with a drive letter)'
 }

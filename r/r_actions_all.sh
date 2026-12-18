@@ -133,6 +133,7 @@ latest_run() {
 # a list as "a, b, c"
 join_list() { local out="" item; for item in "$@"; do out+="${out:+, }$item"; done; printf '%s' "$out"; }
 
+banner "Packages"
 echo "${#dirs[@]} R package(s) in $root: the latest run on GitHub of their build and check"
 [ -z "$token" ] && echo "No token (GITHUB_TOKEN, or gh auth login): public repositories only, 60 requests an hour"
 echo
@@ -223,6 +224,7 @@ for i in "${!dirs[@]}"; do
 done
 
 echo
+banner "${bold}Summary${reset}"
 [ -n "$api_error" ] && echo "${red}$api_error${reset}"
 [ ${#without_build[@]} -gt 0 ] && echo "${grey}No build workflow: $(join_list "${without_build[@]}")${reset}"
 [ ${#without_check[@]} -gt 0 ] && echo "${grey}No check workflow: $(join_list "${without_check[@]}")${reset}"

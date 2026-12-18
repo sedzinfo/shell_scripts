@@ -63,6 +63,22 @@ $missing = @($only | Where-Object { @($folders | ForEach-Object { $_.Name }) -cn
 if ($missing.Count -gt 0) { Write-Host "No repository named $($missing -join ' ') in $Root" -ForegroundColor Red; exit 1 }
 if ($folders.Count -eq 0) { Write-Host "No git repositories in $Root"; exit 1 }
 
+# the branch a repository is on (also without commits yet), or nothing on a detached HEAD;
+# without --short, which gives heads/main when a tag is named main too
+function Get-Branch([string]$dir) {
+  $ref = git -C $dir symbolic-ref -q HEAD 2> $null
+  if ($ref) { return $ref -creplace '^refs/heads/', '' }
+}
+
+# the repositories that have a branch on GitHub to push to, fetched first, 8 at a time, so that
+# a repository behind GitHub is seen
+$toFetch = @()
+foreach ($folder in $folders) {
+  $branch = Get-Branch $folder.FullName
+  if ($branch -and (git -C $folder.FullName config "branch.$branch.merge")) { $toFetch += $folder.FullName }
+}
+$unfetched = @(Invoke-FetchAll $toFetch)
+
 # a row of the summary: repository, branch, number of commits, and what happened, whose first
 # words may have a color of their own
 function Format-Row([string]$repo, [string]$branch, [string]$commits, [string]$rest, [string]$lead = '', [string]$color = '') {
@@ -74,10 +90,8 @@ function Format-Row([string]$repo, [string]$branch, [string]$commits, [string]$r
 $notPushed = @(); $summary = @(); $pushed = 0; $nothing = 0; $toPush = @()
 foreach ($folder in $folders) {
   $dir = $folder.FullName; $repo = $folder.Name
-  # the branch (also in a repository without commits yet) and where it is pushed to; without
-  # --short, which gives heads/main when a tag is named main too
-  $branch = git -C $dir symbolic-ref -q HEAD 2> $null
-  if ($branch) { $branch = $branch -creplace '^refs/heads/', '' }
+  # the branch (also in a repository without commits yet) and where it is pushed to
+  $branch = Get-Branch $dir
   $remote = ''; $merge = ''
   if ($branch) {
     $remote = git -C $dir config "branch.$branch.remote"; $merge = git -C $dir config "branch.$branch.merge"
@@ -88,9 +102,7 @@ foreach ($folder in $folders) {
     $summary += Format-Row $repo $branch '' "skipped: $reason"; $nothing++
     continue
   }
-  # fetched first, so that a repository behind GitHub is seen
-  git -C $dir fetch -q 2> $null
-  if ($LASTEXITCODE -ne 0) {
+  if ($unfetched -ccontains $dir) {
     $notPushed += $repo; $summary += Format-Row $repo $branch '' 'skipped: fetch failed (no connection?)'
     continue
   }

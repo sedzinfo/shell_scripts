@@ -187,8 +187,11 @@ function Invoke-GitAll([string[]]$folders, [string]$arguments, [hashtable]$varia
 # fetches the repositories whose folders are given, 8 at a time and without asking anything;
 # then, one at a time, those that needed a password, a passphrase or a new host key, where ssh
 # and git can ask as usual, and the worktrees of one repository that were in each other's way.
-# Returns the folders of those that could not be fetched
+# Returns the folders of those that could not be fetched; what git said in each folder (errors,
+# warnings) is then in $script:fetchSaid, by folder
+$script:fetchSaid = @{}
 function Invoke-FetchAll([string[]]$folders) {
+  $script:fetchSaid = @{}
   if ($folders.Count -eq 0) { return }
   $activity = "Fetching $(Format-Count $folders.Count 'repository')"
   Write-Progress -Activity $activity
@@ -198,11 +201,13 @@ function Invoke-FetchAll([string[]]$folders) {
   $fetches = @(Invoke-GitAll $folders 'fetch -q' $quiet)
   Write-Progress -Activity $activity -Completed
   foreach ($fetch in $fetches) {
+    $script:fetchSaid[$fetch.Folder] = "$($fetch.Said)".TrimEnd()
     if ($fetch.Code -eq 0) { continue }
     if ($fetch.Said -match 'cannot lock ref|Permission denied|Host key verification failed|terminal prompts disabled|could not read (Username|Password)') {
-      # again, on its own, where ssh or git can ask
+      # again, on its own, where ssh or git can ask; when that works, what the first try said
+      # no longer matters
       git -C $fetch.Folder fetch -q 2> $null
-      if ($LASTEXITCODE -eq 0) { continue }
+      if ($LASTEXITCODE -eq 0) { $script:fetchSaid[$fetch.Folder] = ''; continue }
     }
     $fetch.Folder
   }

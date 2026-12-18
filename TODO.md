@@ -15,7 +15,6 @@ are in the README section Checks. Set `SHELL_SCRIPTS_NO_PAUSE=1` (in PowerShell
 
 - Run `monitor\hw_disks.ps1` in a window run as administrator (it installs smartctl with winget).
 - Decide:
-  - `pdf_page_size`: keep it or delete it, now that `pdf_info` shows the same (Fewer scripts).
   - `pdf_fonts.ps1`: a file name that starts with a dash needs `./` (PowerShell takes `--` for
     itself). Files with no fonts (scans) do not count for the list of fonts that only some
     files use. `--tsv` gives no row for a file with no fonts, so a spreadsheet cannot tell it
@@ -109,11 +108,6 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
   in place is risky on ASUS's image with its own 4.4 kernel, and a new install loses what is set
   up there (`/home/linaro/radiation/test8.py` runs as root). For the user to decide.
 
-## CI
-
-- The workflow `lint` uses `actions/checkout@v4`, which needs Node.js 20. GitHub has
-  deprecated that version and warns about it in every run; `v5` uses Node.js 24.
-
 ## Waiting for Enter after a double-click
 
 - Added 2026-12-15 (`lib/helpers.sh`, `lib/helpers.ps1`). On Linux it ran in gnome-terminal
@@ -131,6 +125,11 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
   only a stand-in for it), of `speed_lan.ps1` (no machine has iperf3) and of the scripts that
   change a machine (only their `-Check`); and installing a program with winget (only that
   winget has the eight packages the scripts ask for).
+- `speed_disk.ps1` takes its drives from `Get-PhysicalDisk` since 2026-12-18, as `hw_disks.ps1`
+  does, so it now sees the two Intel SSDs of MS-7D86 (drives 0 and 1): they are dynamic disks,
+  which `Get-Disk` leaves out. A dynamic drive has no volume of its own, so it is only read,
+  straight from the drive. Only `-List` ran (5.1 and 7); a real run on them needs fio and
+  PowerShell run as administrator.
 - `git_pull_all.ps1` and `git_push_all.ps1` still fetch one repository at a time; their bash
   versions fetch 8 at a time. `Invoke-FetchAll` in `lib/helpers.ps1` could do it for them, as
   `fetch_all` does for the bash scripts.
@@ -252,10 +251,6 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
 
 ## pdf_info
 
-- `pdf_page_size` shows nothing that `pdf_info` does not: `pdf_info` shows the size of every
-  page, in the same four units, with the name of the paper and the rotation (2026-12-17).
-  Decide whether to keep `pdf_page_size`; if it goes, update the README table, its section and
-  the lists of scripts.
 - `pdf_info.ps1` ran in Windows PowerShell 5.1 with the pdfinfo of MiKTeX (2026-12-17), Greek
   file names too. Not tried on Windows: Greek titles, an encrypted PDF, and the pdfinfo of the
   Poppler that winget installs (it may word "Encrypted:" or the dates differently).
@@ -313,8 +308,6 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
   limit there, so a drive that hangs would hang the script.
 - Without administrator, Windows calls a USB stick "Healthy", so it shows `PASSED`, though it
   may have no SMART. Decide whether USB drives should show `unread` there.
-- `speed_disk.ps1` takes its drives from `Get-Disk`, which leaves out dynamic disks (the two
-  Intel SSDs of MS-7D86), so it cannot test them. `hw_disks.ps1` had the same problem (fixed).
 - The wear of a SATA SSD whose wear attribute smartctl does not name shows `-` (this PC's
   KIOXIA EXCERIA; its attribute 169 is probably the life left). Decide whether to read it by
   model.
@@ -378,8 +371,6 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
 
 ## r_actions_all
 
-- `r_actions_all.sh` and `.ps1` print no banners, against the rule that every part starts with
-  one (found 2026-12-17).
 - In a .ps1 that loads lib, a variable named `status`, `token`, `apiError` or `apiStop` is the
   same variable as lib's, so `Get-GitHub` overwrites it: `r_universe_all.ps1` had this bug
   (fixed). Check `r_actions_all.ps1`, `r_pkgdown_stale_all.ps1` and the other scripts that call
@@ -433,7 +424,6 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
     that are out of date.
 - `git_actions_all` and `r_actions_all` both read GitHub Actions: the first lists every
   workflow of every repository, the second only the build and check of each R package.
-- `pdf_page_size` could go too: `pdf_info` shows the same (see pdf_info).
 
 ## git_actions_all
 

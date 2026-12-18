@@ -40,14 +40,30 @@ if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
 }
 $pulled = @(); $current = 0; $failed = @()
 
+# the branch a repository is on (also without commits yet), or nothing on a detached HEAD;
+# without --short, which gives heads/main when a tag is named main too
+function Get-Branch([string]$dir) {
+  $ref = git -C $dir symbolic-ref -q HEAD 2> $null
+  if ($ref) { return $ref -creplace '^refs/heads/', '' }
+}
+
+# fetch first, all at once (8 at a time), the repositories the loop below would fetch: so that
+# a reset is offered only when GitHub could be reached
+$toFetch = @()
+foreach ($dir in Get-ChildItem -LiteralPath $Folder -Directory) {
+  if (-not (Test-Path -LiteralPath (Join-Path $dir.FullName '.git'))) { continue }
+  $branch = Get-Branch $dir.FullName
+  if ($branch -and (git -C $dir.FullName config "branch.$branch.merge")) { $toFetch += $dir.FullName }
+}
+$unfetched = @(Invoke-FetchAll $toFetch)
+
 foreach ($dir in Get-ChildItem -LiteralPath $Folder -Directory) {
   $path = $dir.FullName
   if (-not (Test-Path -LiteralPath (Join-Path $path '.git'))) { continue }
   $name = $dir.Name
-  # the branch, also in a repository without commits yet; without --short, which gives
-  # heads/main when a tag is named main too
-  $branch = git -C $path symbolic-ref -q HEAD 2> $null
-  if ($branch) { $branch = $branch -creplace '^refs/heads/', '' } else { $branch = 'HEAD' }
+  # the branch, also in a repository without commits yet
+  $branch = Get-Branch $path
+  if (-not $branch) { $branch = 'HEAD' }
   Write-Host ''
   Write-Banner "$name  ($branch)"
 
@@ -61,9 +77,9 @@ foreach ($dir in Get-ChildItem -LiteralPath $Folder -Directory) {
     $failed += "${name}: no upstream branch"
     continue
   }
-  # fetch first, so that a reset is offered only when GitHub could be reached
-  git -C $path fetch -q
-  if ($LASTEXITCODE -ne 0) {
+  # fetched above: what git said, and whether it could
+  if ($script:fetchSaid[$path]) { Write-Host $script:fetchSaid[$path] }
+  if ($unfetched -ccontains $path) {
     $failed += "${name}: fetch failed (no connection?)"
     continue
   }

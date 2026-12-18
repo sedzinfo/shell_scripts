@@ -139,7 +139,6 @@ section below, which shows how to use it. Every script also explains itself:
 | [`pdf_info`](#pdf_infosh) | The facts of PDF files, a card for each: size, pages, page sizes (A4, Letter, ...), rotation, version, title, author, dates, encryption, tags, forms, JavaScript, attached files | yes |
 | [`pdf_fonts`](#pdf_fontssh) | Lists the fonts of PDF files and flags the ones that are not embedded or whose text cannot be searched; with many files, the fonts that only some use (a fallback font) | yes |
 | [`pdf_compress`](#pdf_compresssh) | Makes PDF files smaller for e-mail, with the size before and after, and checks that pages, text, comments, links and fonts are still there | yes |
-| [`pdf_page_size`](#pdf_page_sizesh) | Prints the page size of a PDF, in points, inches, millimeters and centimeters | yes |
 
 **[`xlsx/`](xlsx): Excel files**
 
@@ -606,7 +605,7 @@ git_push_all.sh --yes              # pushes without asking first
 Pushes the commits that are not on GitHub yet, as `git push` in each repository would,
 without checking anything first ([`git_push_prepared_all.sh`](#git_push_prepared_allsh)
 prepares the R packages and runs R CMD check before it pushes). It fetches every repository
-first (8 at a time, as in `git_status_all.sh`; the `.ps1` one at a time), then lists the
+first (8 at a time, as in `git_status_all.sh`), then lists the
 repositories with commits to push, with their commits, and asks:
 
 ```text
@@ -1543,27 +1542,6 @@ needs `pdfinfo` and `pdfdetach`, from `poppler-utils`: on Linux it offers to ins
 password to open or cannot be read (also when `pdfdetach` cannot list its attached files), or a
 folder has no PDF files. A symbolic link to a PDF in a folder counts as a PDF file.
 
-## pdf_page_size.sh
-
-```bash
-pdf_page_size.sh file.pdf
-```
-
-Prints the page size of a PDF, of its first page as `pdfinfo` gives it, in points, inches,
-millimeters and centimeters:
-
-```text
-Dimensions for 'cv.pdf':
-- Points:       595.276 x 841.89 pt
-- Inches:       8.27 x 11.69 in
-- Millimeters:  210.00 x 297.00 mm
-- Centimeters:  21.00 x 29.70 cm
-```
-
-It needs `pdfinfo`, from `poppler-utils`, and offers to install it when it is missing (on
-Windows it installs the winget package `oschwartz10612.Poppler`). The exit code is 1 if the
-file is missing or `pdfinfo` cannot read it.
-
 ## r_actions_all.sh
 
 ```bash
@@ -1582,6 +1560,10 @@ the default branch (`main`); runs on other branches and of pull requests do not 
 line per package, with the result of each and when it started:
 
 ```text
+################################################################################
+Packages
+4 R package(s) in /home/dimitrios/GitHub: the latest run on GitHub of their build and check
+
 package        build                     check
 covid          success     20/11 10:58   no workflow
 golemcat       success     19/11 20:13   success     20/11 11:09
@@ -1590,6 +1572,12 @@ golemcrypto    failure     12/11 14:32   in_progress 20/11 11:12
       build: Build PDF manual
 rsnp           success     19/11 20:24   no runs on main
     check: R-CMD-check.yaml runs only on the branches [master], not on main
+
+################################################################################
+Summary
+No check workflow: covid
+Still running, run this again in a few minutes: golemcrypto (check)
+With a problem (2): golemcrypto (build), rsnp (check)
 ```
 
 - **success** (green): it went fine
@@ -2996,10 +2984,9 @@ What is different on Windows:
   Windows feature when missing, as `ssh_run_all.ps1` does). Windows answers a connection to a
   closed port only after about 2 seconds, so with `-Timeout 1` a closed port can show
   *no answer* instead of *refused*.
-- `git_pull_all.ps1` and `git_push_all.ps1` fetch one repository at a time, not 8 as their bash
-  versions do, and `git_actions_all.ps1` asks GitHub about one repository at a time, so they
-  are slower. `git_status_all.ps1` and `git_branches_all.ps1` fetch 8 at a time, as their bash
-  versions do.
+- `git_actions_all.ps1` asks GitHub about one repository at a time, so it is slower.
+  `git_status_all.ps1`, `git_branches_all.ps1`, `git_pull_all.ps1` and `git_push_all.ps1` fetch
+  8 at a time, as their bash versions do.
 - `git_clone_all.ps1` needs only git, and clones over HTTPS, which git logs in to through the
   Git Credential Manager as GitHub Desktop does; `-Ssh` clones over SSH. For private
   repositories: `$env:GITHUB_TOKEN = 'ghp_...'; .\git\git_clone_all.ps1; Remove-Item Env:GITHUB_TOKEN`.
@@ -3085,12 +3072,14 @@ What is different on Windows:
   Windows.
 - `sites_check.ps1` installs the R packages it needs into your R library, and opens the apps
   in Microsoft Edge when Chrome is not installed.
-- `speed_disk.ps1` names the drives by the numbers `Get-Disk` shows (`speed_disk.ps1 0 1`).
+- `speed_disk.ps1` names the drives by the numbers `Get-PhysicalDisk` shows (`speed_disk.ps1 0 1`;
+  `Get-Disk` has the same numbers, but leaves out dynamic disks).
   fio is installed with winget (`fio.fio`), or by you from its
   [Windows installer](https://github.com/axboe/fio/releases). The test file
   goes in your temporary folder on the Windows drive and in a folder of its own on the others;
-  reading a drive itself (a drive without a drive letter, or `-ReadOnly`) needs PowerShell run
-  as administrator, and without it that drive is skipped.
+  reading a drive itself (a drive without a drive letter, a dynamic drive, whose volumes can span
+  several drives, or `-ReadOnly`) needs PowerShell run as administrator, and without it that
+  drive is skipped.
 - `speed_lan.ps1` uses the OpenSSH client of Windows and installs iperf3 with winget
   (`ar51an.iPerf3`). The other machine has to run Linux: iperf3 on Windows cannot run as a
   background server.
