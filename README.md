@@ -3,13 +3,14 @@
 Small bash scripts: looking after many git repositories at once, and keeping an eye on the machine and on the websites and their apps.
 The git scripts work on `~/GitHub` by default; if that folder does not exist, they ask for one
 (Tab completes paths, `~` works, an empty answer quits). Each one except `hw_traffic.sh`,
-`machine_new.sh`, `tmux_setup.sh`, `tmux_update_plugins.sh` and `history_dedup.sh` also
-comes as a PowerShell script for Windows (`.ps1`); see [Windows](#windows).
+`machine_new.sh`, `tmux_setup.sh`, `tmux_update_plugins.sh`, `history_dedup.sh` and
+`apt_upgrade_daily.sh` also comes as a PowerShell script for Windows (`.ps1`); see
+[Windows](#windows).
 
 The scripts that are run once, to set up a computer or to leave it, are in [`setup/`](setup):
 `machine_new.sh`, `machine_leave.sh`, `ssh_setup_keys.sh`, `path_add.sh`,
-`shiny_server_install.sh`, `shiny_server_https.sh`, `tmux_setup.sh` and
-`rstudio_setup.sh`. The scripts for
+`shiny_server_install.sh`, `shiny_server_https.sh`, `tmux_setup.sh`,
+`rstudio_setup.sh` and `apt_upgrade_daily.sh`. The scripts for
 git repositories (`git_*.sh`) are in [`git/`](git), those for R packages and Shiny apps
 (`r_*.sh`) in [`r/`](r), those for PDF files (`pdf_*.sh`) in [`pdf/`](pdf), those for Excel
 files (`xlsx_*.sh`) in [`xlsx/`](xlsx), and those that watch the machine and the network
@@ -154,6 +155,7 @@ section below, which shows how to use it. Every script also explains itself:
 | [`machine_leave`](#machine_leavesh) | Before handing back a computer: checks that all is on GitHub, then removes your repositories and logins | yes |
 | [`path_add`](#path_addsh) | Puts this folder, `git/`, `r/`, `monitor/`, `pdf/` and `xlsx/` on the PATH | yes |
 | [`ssh_setup_keys`](#ssh_setup_keyssh) | Logins without a password to every machine of `~/.ssh/machines.txt` | yes |
+| [`apt_upgrade_daily`](#apt_upgrade_dailysh) | Makes a Linux machine update itself every night (apt update, dist-upgrade and autoremove); on every machine with `ssh_run_all.sh --script` | with `ssh_run_all.ps1` |
 | [`shiny_server_install`](#shiny_server_installsh) | Installs Shiny Server with R, here or on another machine (a Raspberry Pi too) | over ssh |
 | [`shiny_server_https`](#shiny_server_httpssh) | Puts Apache with https (Let's Encrypt) in front of Shiny Server | over ssh |
 | [`tmux_setup`](#tmux_setupsh) | Installs tmux with the settings and plugins kept in `setup/tmux.conf` | no |
@@ -164,9 +166,41 @@ section below, which shows how to use it. Every script also explains itself:
 | Script | What it does | Windows |
 |---|---|---|
 | [`sites_check`](#sites_checksh) | Checks that the websites, all their pages and their Shiny apps are live and work | yes |
-| [`ssh_run_all`](#ssh_run_allsh) | Runs a command on every machine of `~/.ssh/machines.txt` | yes |
+| [`ssh_run_all`](#ssh_run_allsh) | Runs a command, or a script of this computer, on every machine of `~/.ssh/machines.txt` | yes |
 | [`history_dedup`](#history_dedupsh) | Removes the duplicate commands from the bash history | no |
 | [`tmux_update_plugins`](#tmux_update_pluginssh) | Updates the tmux plugins without touching your settings | no |
+
+## apt_upgrade_daily.sh
+
+```bash
+ssh_run_all.sh --script setup/apt_upgrade_daily.sh            # every machine of ~/.ssh/machines.txt
+ssh_run_all.sh --script setup/apt_upgrade_daily.sh --check    # only shows what it would change
+ssh_run_all.sh --script setup/apt_upgrade_daily.sh --remove   # takes it away again
+setup/apt_upgrade_daily.sh                                    # on the machine itself
+```
+
+Makes a Linux machine with apt (Raspberry Pi OS, Debian, Ubuntu, Linux Mint) update itself
+every night, as `sudo apt update && sudo apt dist-upgrade -y && sudo apt autoremove -y` would.
+It puts in a systemd timer, `apt-dist-upgrade.timer`, which runs these as root at 04:00, at a
+random moment in the hour after; a machine that was off then runs them within an hour of
+starting. It shows what it would change and asks first (`--yes` answers in advance). sudo asks
+for its password on the machines that need one, once, to put the timer in; the runs need none.
+From Windows: `ssh_run_all.ps1 -Script setup\apt_upgrade_daily.sh`.
+
+The runs ask nothing: a configuration file you changed is kept (the package's new one is put
+next to it, ending in `.dpkg-dist`), other questions get their default answer, and apt waits
+up to half an hour for another apt to finish. An upgrade that stopped halfway, such as at a
+power cut, is finished first, and downloaded packages are deleted once installed, as `apt`
+does. The machine is not restarted: `ssh_health_all.sh` shows when an update needs that, and a
+run that failed as a failed unit. What the runs printed: `journalctl -u apt-dist-upgrade`;
+when the next one is: `systemctl list-timers apt-dist-upgrade`.
+
+It is a timer, not a cron job, so that a failed run shows in `ssh_health_all.sh` (the machines
+cannot mail what cron prints), and a machine that was off at 04:00 catches up. Running the
+script again changes the timer only where it differs from this version, and shows the
+difference first. On a machine whose start never finished (`systemctl is-system-running` says
+`starting`), no timer runs, and the script says what systemd waits for. The exit code is 1 if
+the timer could not be put in or taken away, cannot start, or its last run failed.
 
 ## ddns_check.sh
 
@@ -2609,9 +2643,10 @@ ssh_run_all.sh 'sudo apt update && sudo apt full-upgrade -y'   # update every ma
 ssh_run_all.sh 'df -h /'                                       # free space everywhere
 ssh_run_all.sh --parallel uptime                               # all at the same time
 ssh_run_all.sh --list ~/servers.txt --yes 'sudo reboot'        # another list, without asking
+ssh_run_all.sh --script setup/apt_upgrade_daily.sh             # a script of this computer
 ```
 
-Runs a command on every machine of `~/.ssh/machines.txt`, the list of
+Runs a command, or a script of this computer, on every machine of `~/.ssh/machines.txt`, the list of
 [`ssh_setup_keys.sh`](#ssh_setup_keyssh) (the same format; a machine listed twice
 runs once; the same address behind two jump hosts is two machines). The options
 come before the command. Put the command in single quotes whenever it has more than
@@ -2620,6 +2655,12 @@ plain words: without them, this computer's shell would handle `&&`, `;`, `|`, `$
 would send this computer's home folder, and `ls /var/log/*` its file names). It shows the command and the machines and asks
 before running it, as a mistyped command would reach every machine at once
 (`--yes` runs without asking, also where there is no terminal, such as cron).
+
+`--script file` runs a script of this computer instead of a command: the script goes along
+with the command, packed (gzip, then base64), so the machines need no copy of it, and bash
+runs it there. The words after the file are the script's arguments, so `--script` comes last
+among the options (`ssh_run_all.sh --parallel --script setup/apt_upgrade_daily.sh --check`).
+Like a command, the script can ask you things when the machines run one after the other.
 
 By default the machines run one after the other, each in a terminal of its own, so
 the command can ask you things: the password of `sudo`, or apt asking about a
@@ -2925,7 +2966,7 @@ What is different on Windows:
   `-Missing`, `-Dark`,
   `-Universe`, `-Quality`, `-Folder`, `-From`, `-Ports`, `-Timeout`, `-Tolerance`, `-Formulas`,
   `-Limit`, `-NoReport`,
-  `-Key`, `-Parallel`, `-Clean`, `-Accept`, `-NoApps`, `-Problems`, `-NoTest`, `-Apps`,
+  `-Key`, `-Parallel`, `-Script`, `-Clean`, `-Accept`, `-NoApps`, `-Problems`, `-NoTest`, `-Apps`,
   `-Name` and `-HttpsPort` for `shiny_server_https.ps1`, `-Root` for `r_manifest_update_all.ps1`, `r_shiny_deploy_all.ps1` and `r_install_dependencies_all.ps1` (or `$env:ROOT`), and `-Site` for
   `sites_check.ps1` (or `$env:SITE`).
 - The logs and working copies that the bash scripts keep in `~/.cache` go to
@@ -3050,7 +3091,10 @@ What is different on Windows:
   shorter, is refused. One machine after the other, what the command
   prints goes straight to the window, so that it can ask you things; only `-Parallel` keeps
   what each machine printed, in `%LOCALAPPDATA%\ssh_run_all` (with `_` for the `:` in the
-  names, which Windows does not allow).
+  names, which Windows does not allow). `-Script file` runs a script of this computer, as
+  `--script` does, without the `\r` of Windows line ends; its arguments come after the file
+  (`ssh_run_all.ps1 -Script setup\apt_upgrade_daily.sh --remove`), and `-Script` written
+  shorter is refused too.
 - `ssh_setup_keys.ps1` and `ssh_run_all.ps1` use the OpenSSH client of Windows 10 and 11
   (Settings > System > Optional features > OpenSSH Client), and the list in
   `%USERPROFILE%\.ssh\machines.txt` (`notepad $HOME\.ssh\machines.txt`). Windows has no

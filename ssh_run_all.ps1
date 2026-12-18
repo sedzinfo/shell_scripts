@@ -1,10 +1,11 @@
 # .SYNOPSIS
-# Runs a command on every machine of your list (~\.ssh\machines.txt, the list of
-# setup\ssh_setup_keys.ps1, with the same format), and shows what each machine printed and whether
-# the command worked there:
+# Runs a command, or a script of this computer, on every machine of your list
+# (~\.ssh\machines.txt, the list of setup\ssh_setup_keys.ps1, with the same format), and shows
+# what each machine printed and whether it worked there:
 #   ssh_run_all.ps1 'sudo apt update && sudo apt full-upgrade -y'
 #   ssh_run_all.ps1 'df -h /'
 #   ssh_run_all.ps1 uptime
+#   ssh_run_all.ps1 -Script setup\apt_upgrade_daily.sh
 # Put the command in quotes, as one argument: unquoted, PowerShell would take its options for
 # the script's own, as it takes any beginning of an option's name (-y for -Yes).
 # It shows the command and the machines, and asks before running it. One machine after the
@@ -18,6 +19,9 @@
 #   -List ~\servers.txt   another list of machines
 #   -Parallel             all machines at the same time
 #   -Yes                  runs without asking first
+#   -Script file          instead of a command, a script of this computer, which bash runs there
+#                         (no copy of it is needed there). Its arguments come after the file
+#                         (one with spaces in quotes): -Script setup\apt_upgrade_daily.sh --remove
 # The exit code is 1 if the command failed on a machine, or a machine could not be reached or
 # asked for a password.
 
@@ -26,7 +30,8 @@ param(
   [string[]]$Command,
   [string]$List,
   [switch]$Parallel,
-  [switch]$Yes
+  [switch]$Yes,
+  [string]$Script
 )
 
 # the functions that several scripts share
@@ -134,20 +139,43 @@ function Resolve-Machine($machine) {
 }
 
 # the command as one argument, in quotes: words of a command without them can be taken for the
-# script's options (a -y for -Yes, which runs without asking). And -Yes written in full, when
-# it can be seen how it was written
-if ($Command.Count -gt 1) {
+# script's options (a -y for -Yes, which runs without asking, a -s for -Script). And -Yes and
+# -Script written in full, when it can be seen how they were written
+if ($Command.Count -gt 1 -and -not $Script) {
   Write-Host "Put the whole command in quotes, its options too, as one argument: ssh_run_all.ps1 'df -h /'"; exit 1
 }
 if ($Yes -and $MyInvocation.Line -and $MyInvocation.Line -notmatch '(?i)(^|\s)-Yes(\s|:|$)') {
   Write-Host 'Write -Yes in full to run without asking (or put the command in quotes)'; exit 1
 }
-$commandText = ($Command -join ' ').Trim()
-if (-not $commandText) {
-  Write-Host "Which command? For example: ssh_run_all.ps1 'df -h /'"; exit 1
+if ($Script -and $MyInvocation.Line -and $MyInvocation.Line -notmatch '(?i)(^|\s)-Script(\s|:|$)') {
+  Write-Host 'Write -Script in full to run a script (or put the command in quotes)'; exit 1
 }
-# an option it does not take, which PowerShell puts in the command
-if ($commandText -like '-*') { Write-Host "Unknown option: $commandText (help: ssh_run_all.ps1 -?)"; exit 1 }
+if ($Script) {
+  if (-not (Test-Path -LiteralPath $Script -PathType Leaf)) { Write-Host "No such script: $Script"; exit 1 }
+  # the script, packed into one word of letters and digits that every shell passes on as it is
+  # (gzip, then base64), without the \r of a copy saved with Windows line ends. bash <(...) runs
+  # it there with the terminal still free for its questions, and for those of sudo
+  $text = [IO.File]::ReadAllText((Resolve-Path -LiteralPath $Script).ProviderPath).Replace("`r", '')
+  $bytes = [Text.Encoding]::UTF8.GetBytes($text)
+  $memory = New-Object IO.MemoryStream
+  $gzip = New-Object IO.Compression.GZipStream($memory, [IO.Compression.CompressionMode]::Compress)
+  $gzip.Write($bytes, 0, $bytes.Length)
+  $gzip.Close()
+  $payload = [Convert]::ToBase64String($memory.ToArray())
+  $commandText = 'bash -c ''bash <(echo ' + $payload + ' | base64 -d | gunzip) "$@"'' bash'
+  # its arguments, each in single quotes, as the shell of the machines reads them back ('\'' for
+  # a ' in one)
+  foreach ($word in $Command) { $commandText += " '" + ($word -replace "'", "'\''") + "'" }
+  $shown = ((@($Script) + $Command) -join ' ') + '  (a script of this computer, run there with bash)'
+} else {
+  $commandText = ($Command -join ' ').Trim()
+  if (-not $commandText) {
+    Write-Host "Which command? For example: ssh_run_all.ps1 'df -h /'"; exit 1
+  }
+  # an option it does not take, which PowerShell puts in the command
+  if ($commandText -like '-*') { Write-Host "Unknown option: $commandText (help: ssh_run_all.ps1 -?)"; exit 1 }
+  $shown = $commandText
+}
 if (-not $List) { $List = Join-Path (Join-Path $HOME '.ssh') 'machines.txt' }
 $List = $List.Trim().Trim('"') -replace '^~', $HOME
 if (-not (Test-Path -LiteralPath $List -PathType Leaf)) {
@@ -184,8 +212,8 @@ foreach ($line in [IO.File]::ReadAllLines($List)) {
 }
 if ($machines.Count -eq 0) { Write-Host "No machines in $List"; exit 1 }
 
-Write-Host 'Command:  ' -NoNewline
-Write-Host $commandText -ForegroundColor Cyan
+if ($Script) { Write-Host 'Script:   ' -NoNewline } else { Write-Host 'Command:  ' -NoNewline }
+Write-Host $shown -ForegroundColor Cyan
 Write-Host "Machines: $(($machines | ForEach-Object { $_.Name }) -join ' ')"
 if ($Parallel) { Write-Host 'All at the same time (-Parallel): the command cannot ask anything' }
 if (-not $Yes) {

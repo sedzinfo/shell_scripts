@@ -34,6 +34,54 @@ are in the README section Checks. Set `SHELL_SCRIPTS_NO_PAUSE=1` (in PowerShell
   smaller; with `--universe`, `r_universe_all` leaves out the packages of the universe that are
   not in the folder; `hw_disks.sh` does not run itself again with sudo.
 
+## apt_upgrade_daily and ssh_run_all --script (2026-12-18)
+
+- Put the timer on the machines from a terminal, as each machine asks first and sudo asks for
+  a password on .20 and both Mint machines: `ssh_run_all.ps1 -Script setup\apt_upgrade_daily.sh`.
+  Leave out linaro until its start is fixed (see linaro below). .18 could not be reached on
+  2026-12-18.
+- `setup/apt_upgrade_daily.sh` is new, so a commit from Windows makes it 100644. Once it is
+  committed, from PowerShell:
+  `git update-index --chmod=+x setup/apt_upgrade_daily.sh; git commit -m "Make apt_upgrade_daily.sh executable"`.
+- Tried on .21 (Raspberry Pi OS, Debian 12), through `ssh_run_all.sh` in Git Bash and
+  `ssh_run_all.ps1` in Windows PowerShell 5.1 and PowerShell 7: put in, run again unchanged, a
+  unit file changed by hand, the timer turned off by hand, `--check`, `--remove`, no terminal
+  without `--yes`, and the questions answered through a terminal. Taken away afterwards; .21
+  has no failed unit. The commands of a run passed `apt-get -s` with all their options on .21
+  and linaro (apt 1.8 there ignores the lock option it does not know), and
+  `systemd-analyze verify`. Not tried: a real nightly run, a machine whose sudo asks for a
+  password, Linux Mint, and the message for a last run that failed.
+- `ssh_run_all --script` was tried with a test script on .17 and .19, in Git Bash, 5.1 and 7,
+  one machine after the other and with `--parallel`: arguments with spaces, quotes, `$HOME`
+  and `*` arrive as typed, a script with Windows line ends runs, and its exit code counts.
+- Choices made without asking, to change if they are wrong: 04:00, at a random moment in the
+  hour after; the name of the units, apt-dist-upgrade (Debian's own apt-daily-upgrade is too
+  alike); no restart after an update that needs one (`ssh_health_all` shows it); no banner and
+  no Summary, as the script prints a few lines under the banner `ssh_run_all` gives each
+  machine; and "with `ssh_run_all.ps1`" in the Windows column of the README, as there is no
+  `apt_upgrade_daily.ps1`.
+
+## linaro (192.168.2.24, ASUS Tinker Board, Debian 10)
+
+Found on 2026-12-18, while trying `apt_upgrade_daily` there. Nothing was changed for these:
+
+- Its start never finishes (`systemctl is-system-running` says `starting`):
+  `systemd-time-wait-sync.service` has waited since the boot for a clock sync that it does not
+  notice, though ntpd keeps the clock right (the board starts with its clock in 2019). So no
+  timer runs there: logrotate last ran on 2025-09-15, and `/var/log` has 29 GB (19 of the 59 GB
+  were free). To decide: `sudo systemctl disable --now systemd-time-wait-sync.service`, after
+  which the waiting timers start and anacron runs the daily jobs (logrotate then works through
+  the 29 GB).
+- `dmprovider.service` (Asus Cloud Linux Provider Service) holds 8054 of the 8192 inotify
+  watches that root may have. At each `systemctl daemon-reload`, systemd loses some of its own:
+  the two of the `apt_upgrade_daily` test (10:17 and 10:23) left `acpid.path`,
+  `systemd-ask-password-wall.path` and `systemd-ask-password-plymouth.path` failed, and any
+  package upgrade that reloads systemd would do the same. To decide: stop the ASUS agents
+  (`dmprovider`, `aiccagent`) if nothing needs them, or raise `fs.inotify.max_user_watches`;
+  then `sudo systemctl restart` the three path units.
+- Debian 10 comes from archive.debian.org, which gets no updates: a daily upgrade would find
+  nothing there.
+
 ## CI
 
 - The workflow `lint` uses `actions/checkout@v4`, which needs Node.js 20. GitHub has
@@ -269,6 +317,8 @@ are in the README section Checks. Set `SHELL_SCRIPTS_NO_PAUSE=1` (in PowerShell
   until `apt autoremove`, the check misses the reboot.
 - `SSH_HEALTH_ROOT`, in the script sent to the machines, exists only for the tests (it stands
   for `/`); it is empty in real use.
+- It does not show a machine whose start never finished (`systemctl is-system-running` says
+  `starting`), where no timer runs, as on linaro (see linaro).
 - The reading of the list of machines (`ssh -G`, the labels, the duplicates) is copied in
   `ssh_run_all`, `ssh_health_all`, `ddns_check` and `setup/ssh_setup_keys`, bash and
   PowerShell. The lib move of 2026-12-17 took only `parse_line` (see Copies of the lib
@@ -328,6 +378,9 @@ are in the README section Checks. Set `SHELL_SCRIPTS_NO_PAUSE=1` (in PowerShell
   (in `ssh_run_all.ps1` and `ssh_health_all.ps1`). `ddns_check.ps1` and `lan_devices.ps1` each
   build their own runspace pool: an `Invoke-Parallel` in lib, the counterpart of `in_parallel`,
   could serve both.
+- The packing of a script for ssh (gzip, then base64, without the `\r`) is copied in
+  `setup/shiny_server_install` and, since 2026-12-18, in `ssh_run_all`, bash and PowerShell.
+  `shiny_server_install.sh` cannot load lib, as it runs on the machine too.
 - `pdf_compare` lists the PDFs of a folder with its own code. Its bash twin leaves out links
   (`find -type f`) and its PowerShell twin keeps them (`Get-ChildItem -File`), so the two
   disagree on a linked PDF. `pdf_names` / `Get-PdfNames` would give them the same list.

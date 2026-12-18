@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Runs a command on every machine of your list (~/.ssh/machines.txt, the list of
-# setup/ssh_setup_keys.sh, with the same format), and shows what each machine printed
-# and whether the command worked there:
+# Runs a command, or a script of this computer, on every machine of your list
+# (~/.ssh/machines.txt, the list of setup/ssh_setup_keys.sh, with the same format), and
+# shows what each machine printed and whether it worked there:
 #   ssh_run_all.sh 'sudo apt update && sudo apt dist-upgrade -y && sudo apt autoremove -y'
 #   ssh_run_all.sh 'df -h /'
 #   ssh_run_all.sh uptime
+#   ssh_run_all.sh --script setup/apt_upgrade_daily.sh
 # It shows the command and the machines, and asks before running it. One machine
 # after the other (the default) the command can ask you things, such as the
 # password of sudo or a question of apt; with --parallel all machines run at the
@@ -16,6 +17,9 @@
 #   --list ~/servers.txt   another list of machines
 #   --parallel             all machines at the same time
 #   --yes                  runs without asking first
+#   --script file [arguments]   instead of a command, a script of this computer, which
+#                          bash runs there (no copy of it is needed there). The last
+#                          option: the words after the file are the script's arguments
 # What each machine printed stays in ~/.cache/ssh_run_all until the next run.
 # The exit code is 1 if the command failed on a machine, or a machine could not
 # be reached or asked for a password.
@@ -24,9 +28,9 @@
 # shellcheck source-path=SCRIPTDIR
 . "$(dirname "${BASH_SOURCE[0]}")/lib/helpers.sh" || exit 1
 
-file="$HOME/.ssh/machines.txt"; parallel=0; yes=0; command_words=()
+file="$HOME/.ssh/machines.txt"; parallel=0; yes=0; command_words=(); script=""; script_args=()
 # the options come first; from the first other word on, everything is the command
-# (ssh_run_all.sh df -h / runs df -h /)
+# (ssh_run_all.sh df -h / runs df -h /), and after --script file the script's arguments
 while [ $# -gt 0 ]; do
   if [ ${#command_words[@]} -gt 0 ]; then
     command_words+=("$1"); shift; continue
@@ -35,6 +39,8 @@ while [ $# -gt 0 ]; do
     --list)     file=${2:-}; shift ;;
     --parallel) parallel=1 ;;
     --yes)      yes=1 ;;
+    --script)   [ $# -lt 2 ] && { echo "--script needs a file (see --help)"; exit 1; }
+                script=$2; script_args=("${@:3}"); break ;;
     -h|--help)  sed -n '2,/^$/{s/^# \{0,1\}//;p}' "$0"; exit 0 ;;
     --)         shift; command_words+=("$@"); break ;;
     -*)         echo "Unknown option: $1 (see --help)"; exit 1 ;;
@@ -42,7 +48,25 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-command="${command_words[*]}"
+
+# a word as the shell of the machines reads it back: in single quotes, each ' in it as '\''
+quote() { printf "'%s'" "${1//\'/\'\\\'\'}"; }
+
+if [ -n "$script" ]; then
+  if [ ! -f "$script" ]; then
+    echo "No such script: $script"; exit 1
+  fi
+  # the script, packed into one word of letters and digits that every shell passes on as it
+  # is (gzip, then base64), without the \r of a copy saved with Windows line ends. bash <(...)
+  # runs it there with the terminal still free for its questions, and for those of sudo
+  payload=$(tr -d '\r' < "$script" | gzip -9 | base64 | tr -d '\n')
+  command="bash -c 'bash <(echo $payload | base64 -d | gunzip) \"\$@\"' bash"
+  for word in "${script_args[@]}"; do command+=" $(quote "$word")"; done
+  shown="$script${script_args[*]:+ ${script_args[*]}}  (a script of this computer, run there with bash)"
+else
+  command="${command_words[*]}"
+  shown=$command
+fi
 if [ -z "$command" ]; then
   echo "Which command? For example: ssh_run_all.sh 'df -h /'  (see --help)"; exit 1
 fi
@@ -99,7 +123,11 @@ if [ ${#lines[@]} -eq 0 ]; then
   echo "No machines in $file"; exit 1
 fi
 
-echo "Command:  ${bold}$command${reset}"
+if [ -n "$script" ]; then
+  echo "Script:   ${bold}$shown${reset}"
+else
+  echo "Command:  ${bold}$shown${reset}"
+fi
 echo "Machines: ${labels[*]}"
 [ $parallel -eq 1 ] && echo "All at the same time (--parallel): the command cannot ask anything"
 if [ $yes -eq 0 ]; then
