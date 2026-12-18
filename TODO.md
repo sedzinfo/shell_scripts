@@ -35,10 +35,6 @@ are in the README section Checks. Set `SHELL_SCRIPTS_NO_PAUSE=1` (in PowerShell
   with a port or a user, `archive.raspberrypi.com` and `archive.ubuntu.com`, which are current,
   a `mirror+file:` source, none at all). Not tried: a machine that has the timer when its
   release ends (the message then says that `--remove` takes it away).
-- `setup/apt_upgrade_daily.sh` was committed from Windows as 100644 (39c620c), so a clone on
-  Linux cannot run it as `setup/apt_upgrade_daily.sh`. From PowerShell:
-  `git update-index --chmod=+x setup/apt_upgrade_daily.sh; git commit -m "Make apt_upgrade_daily.sh executable"`.
-  Until then the lint workflow fails, as it checks this since 2026-12-18.
 - Tried on .21 (Raspberry Pi OS, Debian 12), through `ssh_run_all.sh` in Git Bash and
   `ssh_run_all.ps1` in Windows PowerShell 5.1 and PowerShell 7: put in, run again unchanged, a
   unit file changed by hand, the timer turned off by hand, `--check`, `--remove`, no terminal
