@@ -9,8 +9,9 @@
 #   hw_disks.ps1                  every drive
 #   hw_disks.ps1 0 2              only these drives (the numbers Get-PhysicalDisk shows)
 #   hw_disks.ps1 -Strict          warning signs and unread drives are an error too
-# With smartctl (smartmontools: winget install smartmontools) and PowerShell run as
-# administrator, smartctl reads the drives, with all the counters. Otherwise Windows is asked
+# In a PowerShell run as administrator, smartctl reads the drives, with all the counters
+# (smartmontools, installed with winget when missing); it gets 60 seconds for each question,
+# and a drive that does not answer in time shows unread. Otherwise Windows is asked
 # (Get-PhysicalDisk and Get-StorageReliabilityCounter): the health, temperature, hours, wear
 # and uncorrected errors, but no sector counts and no self-test; some drives give less
 # without administrator. A USB drive that smartctl does not know is tried again with -d sat.
@@ -95,6 +96,10 @@ if (-not $smartctl -and (Test-Administrator)) {
   $smartctl = Find-Smartctl
 }
 $smartctl_ok = [bool]($smartctl -and (Test-Administrator))
+# a drive that is asleep, failing or behind a bad USB bridge can make smartctl wait for a
+# long time: each question gets this many seconds, and an answer that does not come in time
+# is read as no answer
+$time_limit = 60
 
 # a value as text: a dash when it is not there, true or false for a boolean
 function ConvertTo-Text($value) {
@@ -184,13 +189,40 @@ function ConvertFrom-Smartctl([string]$text) {
   return $fields
 }
 
+# what smartctl answers to these arguments, or nothing when the answer does not come in time.
+# smartctl is then stopped, but neither it nor its output is waited for: a drive that hangs
+# can hold smartctl in Windows, which ends it only when the drive lets go
+function Invoke-Smartctl([string]$arguments) {
+  $info = New-Object System.Diagnostics.ProcessStartInfo $smartctl, $arguments
+  $info.UseShellExecute = $false
+  $info.CreateNoWindow = $true
+  $info.RedirectStandardOutput = $true; $info.StandardOutputEncoding = [Text.Encoding]::UTF8
+  $info.RedirectStandardError = $true
+  $text = ''
+  try {
+    $process = [System.Diagnostics.Process]::Start($info)
+    # both are read while it runs, so that a long answer cannot hold it up
+    $output = $process.StandardOutput.ReadToEndAsync()
+    $null = $process.StandardError.ReadToEndAsync()
+    $clock = [System.Diagnostics.Stopwatch]::StartNew()
+    while (-not $output.IsCompleted -and $clock.Elapsed.TotalSeconds -lt $time_limit) { Start-Sleep -Milliseconds 20 }
+    if ($output.IsCompleted) { $text = $output.Result }
+  } catch {
+    # a smartctl that does not start gives no answer either
+  } finally {
+    # out of time, or Ctrl+C
+    if (-not $text) { try { $process.Kill() } catch { } }
+  }
+  return $text
+}
+
 # the fields of a drive from smartctl; a USB drive that gives no SMART is asked again as a
 # SATA drive (-d sat), as most USB bridges need
 function Get-SmartctlFields($disk, [string]$kind) {
   $device = "/dev/pd$($disk.Number)"
-  $fields = ConvertFrom-Smartctl ((& $smartctl -a --json $device 2> $null) -join "`n")
+  $fields = ConvertFrom-Smartctl (Invoke-Smartctl "-a --json $device")
   if ($kind -eq 'USB' -and $fields.Supported -ne 'yes') {
-    $again = ConvertFrom-Smartctl ((& $smartctl -a --json -d sat $device 2> $null) -join "`n")
+    $again = ConvertFrom-Smartctl (Invoke-Smartctl "-a --json -d sat $device")
     if ($again.Supported -eq 'yes') { $fields = $again }
   }
   return $fields
@@ -440,8 +472,10 @@ Write-Host ''
 foreach ($line in $unavailable) { Write-Host "  $line" -ForegroundColor DarkGray }
 if ($smartctl_ok) {
   Write-Host '  Read with smartctl' -ForegroundColor DarkGray
+} elseif (Test-Administrator) {
+  Write-Host '  Read through Windows: no sector counts and no self-tests. Install smartmontools (winget install smartmontools) to read them with smartctl' -ForegroundColor DarkGray
 } else {
-  Write-Host '  Read through Windows: no sector counts and no self-tests. Install smartmontools (winget install smartmontools) and run as administrator to read them with smartctl' -ForegroundColor DarkGray
+  Write-Host '  Read through Windows: no sector counts and no self-tests. Run PowerShell as administrator to read them with smartctl' -ForegroundColor DarkGray
 }
 
 # one hint, when administrator would read what could not be read

@@ -22,6 +22,9 @@
 #   -Script file          instead of a command, a script of this computer, which bash runs there
 #                         (no copy of it is needed there). Its arguments come after the file
 #                         (one with spaces in quotes): -Script setup\apt_upgrade_daily.sh --remove
+#                         Started with powershell -File, such as in the Task Scheduler, PowerShell
+#                         keeps a --yes among them for itself: use -Command instead, as in
+#                         powershell -Command "ssh_run_all.ps1 -Yes -Script file.sh --yes"
 # The exit code is 1 if the command failed on a machine, or a machine could not be reached or
 # asked for a password.
 
@@ -149,6 +152,20 @@ if ($Yes -and $MyInvocation.Line -and $MyInvocation.Line -notmatch '(?i)(^|\s)-Y
 }
 if ($Script -and $MyInvocation.Line -and $MyInvocation.Line -notmatch '(?i)(^|\s)-Script(\s|:|$)') {
   Write-Host 'Write -Script in full to run a script (or put the command in quotes)'; exit 1
+}
+# started with powershell -File there is no such line, only the words of the program's command
+# line, and PowerShell then takes words with two dashes for options too (--yes for -Yes). So
+# each option it found must be there in full: any other was meant for the command or the script
+$words = [Environment]::GetCommandLineArgs()
+if (-not $MyInvocation.Line -and $words -like '*ssh_run_all.ps1') {
+  foreach ($option in $PSBoundParameters.Keys) {
+    if ($option -eq 'Command' -or $words -match "^-$option(:|$)") { continue }
+    $word = "--$($option.ToLower())"
+    $instead = 'put the whole command in quotes'
+    if ($Script) { $instead = "start it with -Command: powershell -Command `"ssh_run_all.ps1 -Script file.sh $word`"" }
+    Write-Host "Nothing was run: powershell -File takes a $word for -$option, an option of ssh_run_all.ps1."
+    Write-Host "Write -$option in full if you want that option; if not, $instead"; exit 1
+  }
 }
 if ($Script) {
   if (-not (Test-Path -LiteralPath $Script -PathType Leaf)) { Write-Host "No such script: $Script"; exit 1 }

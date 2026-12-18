@@ -187,8 +187,8 @@ function Invoke-GitAll([string[]]$folders, [string]$arguments, [hashtable]$varia
 # fetches the repositories whose folders are given, 8 at a time and without asking anything;
 # then, one at a time, those that needed a password, a passphrase or a new host key, where ssh
 # and git can ask as usual, and the worktrees of one repository that were in each other's way.
-# Returns the folders of those that could not be fetched; what git said in each folder (errors,
-# warnings) is then in $script:fetchSaid, by folder
+# Returns the folders of those that could not be fetched; what git said in each folder on its
+# last try (errors, warnings) is then in $script:fetchSaid, by folder
 $script:fetchSaid = @{}
 function Invoke-FetchAll([string[]]$folders) {
   $script:fetchSaid = @{}
@@ -204,10 +204,16 @@ function Invoke-FetchAll([string[]]$folders) {
     $script:fetchSaid[$fetch.Folder] = "$($fetch.Said)".TrimEnd()
     if ($fetch.Code -eq 0) { continue }
     if ($fetch.Said -match 'cannot lock ref|Permission denied|Host key verification failed|terminal prompts disabled|could not read (Username|Password)') {
-      # again, on its own, where ssh or git can ask; when that works, what the first try said
-      # no longer matters
-      git -C $fetch.Folder fetch -q 2> $null
-      if ($LASTEXITCODE -eq 0) { $script:fetchSaid[$fetch.Folder] = ''; continue }
+      # again, on its own and in this window, where ssh or git can ask; what it says now (read as
+      # UTF-8, as in Invoke-GitAll) replaces what the first try said, also when it works
+      $git = (Get-Command git -CommandType Application | Select-Object -First 1).Source
+      $info = New-Object System.Diagnostics.ProcessStartInfo $git, "-C `"$($fetch.Folder)`" fetch -q"
+      $info.UseShellExecute = $false
+      $info.RedirectStandardError = $true; $info.StandardErrorEncoding = [Text.Encoding]::UTF8
+      $process = [System.Diagnostics.Process]::Start($info)
+      $script:fetchSaid[$fetch.Folder] = $process.StandardError.ReadToEnd().TrimEnd()
+      $process.WaitForExit()
+      if ($process.ExitCode -eq 0) { continue }
     }
     $fetch.Folder
   }
@@ -322,6 +328,21 @@ function Get-PdfNames([string]$folder) {
   $names = [string[]]@(Get-ChildItem -LiteralPath $folder -File | Where-Object { $_.Extension -ieq '.pdf' } | ForEach-Object { $_.Name })
   [Array]::Sort($names, [StringComparer]::Ordinal)
   return $names
+}
+
+# the files that a path with * or ? stands for, such as *.pdf or reports\*.pdf, sorted by letter
+# code: bash finds them before a script starts, PowerShell leaves it to the script. Each has its
+# folder as it was written, or in full when the folder has a wildcard too. Without * or ?, or
+# when nothing fits, it is the path itself. Put it in @( ): one file gives a name, not a list
+function Expand-Wildcard([string]$path) {
+  if ($path -notmatch '[*?]' -or (Test-Path -LiteralPath $path)) { return $path }
+  $folder = $path -replace '[^\\/]*$', ''
+  # not with -File, which PowerShell refuses on a drive that is not there
+  $found = @(Get-ChildItem -Path $path -ErrorAction SilentlyContinue | Where-Object { -not $_.PSIsContainer })
+  if ($found.Count -eq 0) { return $path }
+  $files = [string[]]@($found | ForEach-Object { if ($folder -match '[*?[`]') { $_.FullName } else { "$folder$($_.Name)" } })
+  [Array]::Sort($files, [StringComparer]::Ordinal)
+  return $files
 }
 
 # a path made of a folder and a name, without a second slash after a folder such as /

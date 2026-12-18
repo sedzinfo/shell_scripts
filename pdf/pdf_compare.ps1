@@ -474,10 +474,7 @@ function Compare-All {
   # what is compared: the files of each pair, how they are called, and the output of each
   $befores = @(); $afters = @(); $outputs = @(); $titles = @(); $onlyBefore = @(); $onlyAfter = @()
   if ($folders) {
-    # typed string[], so that Sort uses the ordinal comparer (an object[] is sorted without it)
-    [string[]]$listBefore = @(Get-ChildItem -LiteralPath $beforeArg -File | Where-Object { $_.Extension -ieq '.pdf' } | ForEach-Object Name)
-    [string[]]$listAfter = @(Get-ChildItem -LiteralPath $afterArg -File | Where-Object { $_.Extension -ieq '.pdf' } | ForEach-Object Name)
-    [Array]::Sort($listBefore, [StringComparer]::Ordinal); [Array]::Sort($listAfter, [StringComparer]::Ordinal)
+    $listBefore = @(Get-PdfNames $beforeArg); $listAfter = @(Get-PdfNames $afterArg)
     $outDir = $outputArg
     if (-not $outDir) { $outDir = Join-Name $afterArg 'compare' }
     foreach ($name in $listBefore) {

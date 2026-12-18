@@ -400,8 +400,8 @@ output_name() { local name; name=$(basename -- "$1"); printf '%s_compare.pdf' "$
 # what is compared: the files of each pair, how they are called, and the output of each
 befores=(); afters=(); outputs=(); titles=(); only_before=(); only_after=()
 if [ $folders -eq 1 ]; then
-  list() { find "$1" -maxdepth 1 -type f -iname '*.pdf' -printf '%f\n' | LC_ALL=C sort; }
-  names_before=$(list "$before_arg"); names_after=$(list "$after_arg")
+  # a link to a file counts, a link to a folder does not, as in the .ps1
+  names_before=$(pdf_names "$before_arg" ! -xtype d); names_after=$(pdf_names "$after_arg" ! -xtype d)
   outdir=${output_arg:-"$after_arg/compare"}
   while IFS= read -r name; do
     [ -n "$name" ] || continue

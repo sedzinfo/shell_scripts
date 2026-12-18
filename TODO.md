@@ -14,10 +14,10 @@ are in the README section Checks. Set `SHELL_SCRIPTS_NO_PAUSE=1` (in PowerShell
 `$env:SHELL_SCRIPTS_NO_PAUSE = '1'`) so that a script run by an agent does not wait for Enter.
 
 - Decide the questions in the sections of `r_universe_all` (a 404), `ddns_check` (a name server
-  that does not answer), `ssh_health_all` (the `SSH_HEALTH_ROOT` test hook) and `hw_disks`
-  (a time limit for smartctl in the `.ps1`). For `r_universe_all`, also whether
-  `git check-attr` is a good enough test for Git LFS: unlike `git lfs ls-files`, it cannot
-  see a file that matches the LFS pattern but was committed as a normal file.
+  that does not answer) and `ssh_health_all` (the `SSH_HEALTH_ROOT` test hook). For
+  `r_universe_all`, also whether `git check-attr` is a good enough test for Git LFS: unlike
+  `git lfs ls-files`, it cannot see a file that matches the LFS pattern but was committed as a
+  normal file.
 - Choices made without asking, to change if they are wrong: `pdf_compress` keeps a copy only
   when it is at least 10% smaller; with `--universe`, `r_universe_all` leaves out the packages
   of the universe that are not in the folder; `hw_disks.sh` does not run itself again with sudo.
@@ -37,16 +37,9 @@ are in the README section Checks. Set `SHELL_SCRIPTS_NO_PAUSE=1` (in PowerShell
 - The first real runs are on 2026-12-19, between 04:00 and 05:00. Check them then:
   `ssh_health_all.ps1 192.168.2.17 192.168.2.18 192.168.2.19 192.168.2.20 192.168.2.21` shows a
   run that failed, and `journalctl -u apt-dist-upgrade` on a machine shows what it did.
-- With systemd 257 (.17 and .20) the script ends with "Warning: The unit file, source
-  configuration file or drop-ins of apt-dist-upgrade.timer changed on disk", and systemd then
-  says the same of every unit (`NeedDaemonReload`) until its next reload. The timer works, and
-  `sudo systemctl daemon-reload` ended it on .17 (2026-12-18; not done on .20); systemd 252
-  (.18, .19, .21) does not do it. Probably because `enable --no-reload` comes after the
-  `daemon-reload`: enabling first, then reloading and starting, should prevent it (not tried).
-- Started as `powershell -File ssh_run_all.ps1`, as the Task Scheduler would, the script takes a
-  `--yes` after `-Script file` as its own `-Yes` (2026-12-18, 5.1 and 7): it runs without asking
-  and does not pass `--yes` on, and with `-Yes` as well PowerShell stops with "specified more
-  than once". At the prompt `--yes` arrives as typed.
+- On .20 the timer was put in before the fix for systemd 257 (2026-12-18), so systemd says of
+  every unit there that it "changed on disk", until its next reload or restart. It does no harm;
+  `sudo systemctl daemon-reload` ends it (sudo asks for a password there).
 - The check for a release that gets no more updates (2026-12-18): `--check` on all 8 machines
   (linaro alone gets the message), a run without a terminal and `--remove` on linaro (both
   exit 0, nothing changed), and the test of the hosts with made-up sources (archive.debian.org
@@ -56,9 +49,10 @@ are in the README section Checks. Set `SHELL_SCRIPTS_NO_PAUSE=1` (in PowerShell
 - Tried on .21 (Raspberry Pi OS, Debian 12), through `ssh_run_all.sh` in Git Bash and
   `ssh_run_all.ps1` in Windows PowerShell 5.1 and PowerShell 7: put in, run again unchanged, a
   unit file changed by hand, the timer turned off by hand, `--check`, `--remove`, no terminal
-  without `--yes`, and the questions answered through a terminal. Taken away afterwards; .21
-  has no failed unit. The commands of a run passed `apt-get -s` with all their options on .21
-  and linaro (apt 1.8 there ignores the lock option it does not know), and
+  without `--yes`, and the questions answered through a terminal. Turning the timer on was
+  changed after that, for systemd 257, and tried on .17 and .21 in the same ways, and with a
+  unit file deleted by hand. The commands of a run passed `apt-get -s` with all their options
+  on .21 and linaro (apt 1.8 there ignores the lock option it does not know), and
   `systemd-analyze verify`. A sudo that asks for a password was tried on .20. Not tried: a real
   nightly run, Linux Mint (only `--check`), and the message for a last run that failed.
 - `ssh_run_all --script` was tried with a test script on .17 and .19, in Git Bash, 5.1 and 7,
@@ -152,15 +146,14 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
   try, `git_pull_all.ps1` shows what git said on the first try and `git_pull_all.sh` what it
   said on the second: `Invoke-FetchAll` sends the errors of the second try to `$null`
   (2026-12-18). Both say then that the fetch failed.
-- `pdf_comments.ps1` and `pdf_compare.ps1` (2026-12-17) have run only in PowerShell 7 on Linux,
-  with mutool 1.23. Not tried on Windows: Windows PowerShell 5.1, Greek file names and text in
-  its console, and the programs winget installs: typst, poppler, and mutool 1.28, whose
-  JavaScript may differ from that of 1.23.
-- `git_branches_all.ps1`, `git_emails_all.ps1`, `pdf_grep.ps1`, `r_screenshots_all.ps1`,
-  `rstudio_setup.ps1` and `pdf_compare.ps1 -Text` (2026-12-17) have run only in PowerShell 7 on
-  Linux, with the same output as their bash versions. Not tried on Windows: Windows PowerShell
-  5.1; Greek text in its console (`pdf_compare.ps1` and `pdf_grep.ps1` set it to UTF-8 while
-  they run); Git for Windows' paths, which decide which folders are worktrees of one
+- `pdf_comments.ps1` (mutool 1.28.5) and `pdf_compare.ps1` (`-Text` too) ran on MS-7D86 in
+  Windows PowerShell 5.1 and PowerShell 7 (2026-12-18), Greek names and text included, with the
+  same output as their bash versions in Git Bash. Not tried: `pdf_compare.ps1` with a real typst
+  (a stand-in was used), with the Poppler of winget (MiKTeX's was used) and with a linked PDF.
+- `git_branches_all.ps1`, `git_emails_all.ps1`, `pdf_grep.ps1`, `r_screenshots_all.ps1` and
+  `rstudio_setup.ps1` (2026-12-17) have run only in PowerShell 7 on Linux, with the same output
+  as their bash versions. Not tried on Windows: Windows PowerShell 5.1; Greek text in its
+  console (`pdf_grep.ps1` sets it to UTF-8 while it runs); Git for Windows' paths, which decide which folders are worktrees of one
   repository (`git_branches_all`); the Unicode tables of the .NET Framework, which take the
   accents off in `pdf_grep` and may differ from perl's for rare letters; Office files read
   with .NET (`git_emails_all`); Edge instead of Chrome, and `processx` stopping an app and its
@@ -294,10 +287,12 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
   column of pdffonts instead of two numbers, and both versions then say "unexpected output of
   pdffonts" (2026-12-18, with a hand-made PDF; real ones rarely have such a font). The patterns
   in `read_fonts` and `Read-Fonts` could accept `[none]` there.
-- `pdf_comments.ps1` has the `--tsv` weaknesses that the review fixed in `pdf_fonts.ps1` and
-  `pdf_info.ps1`: its rows go to Write-Host, so `>` does not get them; it does not expand
-  `*.pdf`; and its help says `> notes.tsv`, which is UTF-16 in Windows PowerShell 5.1. Decide
-  whether to fix it the same way.
+
+## pdf_comments
+
+- In the table of `--tsv`, a tab in the author or the text of a comment stays a tab, so that row
+  gets a column too many (2026-12-18). The table is made by the JavaScript program, the same in
+  the `.sh` and the `.ps1`: it could turn tabs into spaces, as it does with line breaks.
 
 ## pdf_compress
 
@@ -332,14 +327,17 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
 - `hw_disks.ps1` ran as administrator on 2026-12-18 (5.1 and 7, with the same table): it
   installed smartctl 7.5 with winget, and the table agrees with smartctl's own answers for the 2
   SATA SSDs, 3 hard disks and 2 NVMe drives of MS-7D86. Not tried on Windows: `-Strict` with
-  real counters, and a drive with real problems. smartctl has no time limit there, so a drive
-  that hangs would hang the script.
+  real counters, and a drive with real problems.
+- A drive that hangs was tried only with a stand-in for smartctl (2026-12-18): `hw_disks.ps1`
+  goes on after 60 seconds and shows `unread`. In `hw_disks.sh`, `timeout` waits for smartctl to
+  end, so one that the kernel holds could still hold the script. Not tried.
 - The two Intel 520 SSDs of MS-7D86 show 946,165 and 946,117 hours, which is 108 years: the
   drives themselves count wrong, as Windows reads the same numbers (2026-12-18). Decide whether
   hours that cannot be true should show `-`.
-- Without administrator, the last line of `hw_disks.ps1` says to install smartmontools, also
-  where it is installed (2026-12-18). It only needs to say to run as administrator, as the
-  script then installs smartmontools itself.
+- Without administrator, smartctl reads the 7 fixed drives of MS-7D86 too: hours, sector counts
+  and the wear of the NVMe drives; only the self-test log of a SATA drive was missing
+  (2026-12-18). `hw_disks.ps1` asks Windows there, which gives less. Decide whether it should
+  use smartctl there too.
 - Windows' own counters, which the table shows as administrator only when smartctl cannot be
   installed, have the same hours and temperatures, but no hours for the NVMe drives, and a wear
   of 0 for them, where smartctl reads 2% and 3% (2026-12-18). Decide whether to show that wear.
@@ -427,6 +425,9 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
   - `ConvertFrom-MachineLine`: `ssh_run_all.ps1`, `setup/ssh_setup_keys.ps1`
   - `join_list`: `r/r_actions_all.sh`; `pad`: `git/git_emails_all.sh`; `Join-Name` and
     `Get-FullPath`: `pdf/pdf_compare.ps1`
+  - `Expand-Wildcard` (in lib since 2026-12-18, for `pdf_comments.ps1`): `pdf/pdf_info.ps1`,
+    `pdf/pdf_fonts.ps1` and `pdf/pdf_compress.ps1` (lib's keeps the slash as it was typed;
+    `pdf_info.ps1` always writes `\`, `pdf_fonts.ps1` always `/`)
 - Still copied, with no version in lib: `ConvertTo-Argument` and `Resolve-Machine` (in
   `ssh_run_all.ps1`, `ssh_health_all.ps1` and `setup/ssh_setup_keys.ps1`) and `Start-Program`
   (in `ssh_run_all.ps1` and `ssh_health_all.ps1`). `ddns_check.ps1` and `lan_devices.ps1` each
@@ -453,9 +454,9 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
   own, not all in the same way: `Format-Size` and `Format-Bytes` in six `.ps1` files, and
   `mb`, `size`, `gb`, `human` and `size_text` in five `.sh` files (`size` in units of 1000,
   as git lfs writes them).
-- `pdf_compare` lists the PDFs of a folder with its own code. Its bash twin leaves out links
-  (`find -type f`) and its PowerShell twin keeps them (`Get-ChildItem -File`), so the two
-  disagree on a linked PDF. `pdf_names` / `Get-PdfNames` would give them the same list.
+- `pdf_names` also gives a link to a folder whose name ends in `.pdf`, which `Get-PdfNames`
+  leaves out (2026-12-18). `pdf_compare.sh` leaves it out itself (`! -xtype d`); `pdf_info.sh`
+  and `pdf_fonts.sh` do not. With that test in `pdf_names`, all would.
 
 ## r_install_dependencies
 
@@ -486,6 +487,13 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
   their own and without the two `.ps1` files.
 - `git_actions_all` and `r_actions_all` both read GitHub Actions: the first lists every
   workflow of every repository, the second only the build and check of each R package.
+
+## r_article_caches_stale_all
+
+- knitr keeps the cache of a chunk that was renamed or deleted, and the script dates a cache by
+  its oldest file (2026-12-18). For a cache without a record it then compares from too early a
+  date, so it can call an article stale that is not, which is then built again for nothing. In
+  rwf only `FUNCTIONS_STATISTICAL` has such files, of two chunks whose names were respelled.
 
 ## r_pkgdown_stale_all
 

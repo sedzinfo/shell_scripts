@@ -12,7 +12,7 @@
 # Uses mutool (MuPDF), installed with winget when missing.
 #   pdf_comments.ps1 report.pdf               the comments of one file
 #   pdf_comments.ps1 a.pdf b.pdf              several files, a banner for each
-#   pdf_comments.ps1 --tsv *.pdf > notes.tsv  one line for each comment, to open in a spreadsheet
+#   pdf_comments.ps1 --tsv *.pdf | Out-File -Encoding utf8 notes.tsv   one line for each comment, to open in a spreadsheet
 # The exit code is 1 if a file is missing, is not a PDF or cannot be read.
 
 param(
@@ -32,6 +32,8 @@ foreach ($arg in $Arguments) {
 try { . "$PSScriptRoot/../lib/helpers.ps1" } catch { Write-Host $_; exit 1 }
 
 if ($files.Count -eq 0) { Write-Host 'Usage: pdf_comments.ps1 [--tsv] <pdf-file> [more.pdf ...]'; exit 1 }
+# *.pdf stands for the files that fit it, as in bash
+$files = @($files | ForEach-Object { Expand-Wildcard $_ })
 
 if (-not (Get-Command mutool -ErrorAction SilentlyContinue)) {
   Write-Host 'Missing:'
@@ -245,7 +247,8 @@ try {
     $output = @(& mutool run $code $path $file $form 2> $null)
     if ($LASTEXITCODE -eq 0) {
       $first = $false
-      foreach ($line in $output) { Write-Host $line }
+      # the table of --tsv is the output of the script, so that > and | get it
+      foreach ($line in $output) { if ($tsv) { Write-Output $line } else { Write-Host $line } }
     } else {
       # in the table of --tsv an error would be a wrong line
       foreach ($line in $output) { if ($tsv) { [Console]::Error.WriteLine($line) } else { Write-Host $line } }

@@ -204,9 +204,9 @@ while IFS= read -r yml; do
     fi
   fi
   if [ -n "$site_commit" ]; then
-    changed=$(git -C "$dir" diff --name-only "$site_commit" HEAD -- "${sources[@]}" 2> /dev/null | sort -u)
+    changed=$(git -C "$dir" diff --name-only "$site_commit" HEAD -- "${sources[@]}" 2> /dev/null | LC_ALL=C sort -u)
   else
-    changed=$(git -C "$dir" log --since="@$built" --format= --name-only -- "${sources[@]}" 2> /dev/null | sed '/^$/d' | sort -u)
+    changed=$(git -C "$dir" log --since="@$built" --format= --name-only -- "${sources[@]}" 2> /dev/null | sed '/^$/d' | LC_ALL=C sort -u)
   fi
   latest=$(git -C "$dir" log -1 --format=%ct -- "${sources[@]}" 2> /dev/null)
   latest=${latest:-0}
@@ -218,7 +218,8 @@ while IFS= read -r yml; do
     if [ -n "$workflow" ] || [ "$t" -gt "$built" ]; then changed+=$'\n'"$file (uncommitted)"; fi
     [ "$t" -gt "$latest" ] && latest=$t
   done < <(git -C "$dir" status --porcelain -z --untracked-files=all -- "${sources[@]}" 2> /dev/null)
-  changed=$(printf '%s\n' "$changed" | sed '/^$/d' | sort -u)
+  # each once, sorted by letter code, so that this and the .ps1 show the same 8 of a long list
+  changed=$(printf '%s\n' "$changed" | sed '/^$/d' | LC_ALL=C sort -u)
   # a site built locally but not committed is not what GitHub shows
   unpushed=$(git -C "$dir" status --porcelain -- "$dest" 2> /dev/null | wc -l)
 

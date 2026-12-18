@@ -3040,9 +3040,8 @@ What is different on Windows:
   (`Get-Disk` has the same numbers, but leaves out dynamic disks). It asks Windows
   (`Get-PhysicalDisk`, `Get-StorageReliabilityCounter`) for the health, temperature, hours, wear
   and uncorrected errors, with no sector counts and no self-test (shown as `-`); some drives
-  give less without administrator. In a PowerShell window run as administrator it uses smartctl instead, installing it with winget when it is missing,
-  and shows what the bash script shows. smartctl has no time limit there (the bash script gives
-  it 60 seconds).
+  give less without administrator. In a PowerShell window run as administrator it uses smartctl
+  instead, installing it with winget when it is missing, and shows what the bash script shows.
 - `hw_watch.ps1` shows the RAM, the CPU speed (above the base speed when it boosts) and load, and
   how busy each GPU is, by name, with the temperature, speed and memory of NVIDIA cards
   (`nvidia-smi`). Windows itself reports only the temperatures of its ACPI thermal zones and no
@@ -3071,10 +3070,10 @@ What is different on Windows:
 - `pdf_compress.ps1` installs mutool and Poppler with winget (`ArtifexSoftware.mutool`,
   `oschwartz10612.Poppler`), but not Ghostscript, which has no winget package: it says where to
   download it (ghostscript.com), and finds `gswin64c.exe` in `C:\Program Files\gs`.
-- `pdf_fonts.ps1` and `pdf_info.ps1` install Poppler with winget (`oschwartz10612.Poppler`),
-  expand a wildcard such as `*.pdf` themselves (PowerShell does not expand it for a script),
-  and take `--tsv` (and `pdf_fonts.ps1` `--strict`) as the bash scripts do. In Windows
-  PowerShell 5.1, `>` writes UTF-16, so write a `--tsv` file with
+- `pdf_fonts.ps1` and `pdf_info.ps1` install Poppler with winget (`oschwartz10612.Poppler`).
+  These two and `pdf_comments.ps1` expand a wildcard such as `*.pdf` themselves (PowerShell does
+  not expand it for a script), and take `--tsv` (and `pdf_fonts.ps1` `--strict`) as the bash
+  scripts do. In Windows PowerShell 5.1, `>` writes UTF-16, so write a `--tsv` file with
   `| Out-File -Encoding utf8 fonts.tsv`. PowerShell takes `--` itself, so a file name that
   starts with a dash is written `./-odd.pdf`.
 - `r_actions_all.ps1`, `r_pkgdown_stale_all.ps1` and `r_universe_all.ps1` need neither curl nor
@@ -3138,7 +3137,10 @@ What is different on Windows:
   names, which Windows does not allow). `-Script file` runs a script of this computer, as
   `--script` does, without the `\r` of Windows line ends; its arguments come after the file
   (`ssh_run_all.ps1 -Script setup\apt_upgrade_daily.sh --remove`), and `-Script` written
-  shorter is refused too.
+  shorter is refused too. With `powershell -File`, PowerShell also takes a `--yes` meant for
+  that script for `-Yes`; `ssh_run_all.ps1` then stops, without running anything. Start it with
+  `-Command` instead, such as in the Task Scheduler:
+  `powershell -Command "ssh_run_all.ps1 -Yes -Script file.sh --yes"`.
 - `ssh_setup_keys.ps1` and `ssh_run_all.ps1` use the OpenSSH client of Windows 10 and 11
   (Settings > System > Optional features > OpenSSH Client), and the list in
   `%USERPROFILE%\.ssh\machines.txt` (`notepad $HOME\.ssh\machines.txt`). Windows has no

@@ -253,7 +253,9 @@ foreach ($yml in $ymls) {
     if ($workflow -or $t -gt $built) { $changed += "$file (uncommitted)" }
     if ($t -gt $latest) { $latest = $t }
   }
-  $changed = @($changed | Where-Object { $_ } | Sort-Object -Unique)
+  # each once, sorted by letter code, so that this and the .sh show the same 8 of a long list
+  $changed = [string[]]@($changed | Where-Object { $_ } | Select-Object -Unique)
+  [Array]::Sort($changed, [StringComparer]::Ordinal)
   $unpushed = @(git -C $dir status --porcelain -- $dest 2> $null).Count
 
   $on = if ($workflow) { ' on GitHub' } else { '' }
