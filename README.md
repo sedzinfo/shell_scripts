@@ -297,11 +297,11 @@ each of their workflows, one line each, with its result, branch, date and link:
 - **in_progress**, **queued**: still running
 - **success** (or skipped): last
 
-At the end it lists the repositories with a problem, and how many have no
-Actions at all; the exit code is 1 if any repository has a problem, so it can
-run from cron. It also lists the repositories whose runs it could not read, with
-the reason. `--problems` leaves out the lines that passed. Only the latest
-run of a workflow counts: a failure that a later run fixed is not shown.
+At the end it says how many repositories have no Actions at all, and lists those
+whose runs it could not read, with the reason, and those with a problem. The exit
+code is 1 if any repository is in one of these two lists, so it can run from cron.
+`--problems` leaves out the lines that passed. Only the latest run of a workflow
+counts: a failure that a later run fixed is not shown.
 
 ```bash
 git_actions_all.sh sedzinfo myorg         # your repositories and an organization's
@@ -645,9 +645,9 @@ first makes the R packages those commits change ready, as `r_prepare_all.sh` wou
 checks them. For each such package it:
 
 1. updates the help pages and NAMESPACE (`r_document_all.sh`), when the package uses roxygen
-2. builds the pkgdown website (`r_pkgdown_all.sh`), when the repository keeps it; a website
-   that GitHub Actions builds (its folder ignored by git, as in rsnp and rghcard) is left to
-   them
+2. builds the pkgdown website (`r_pkgdown_all.sh`, which first deletes the stale caches of its
+   articles), when the repository keeps it; a website that GitHub Actions builds (its folder
+   ignored by git, as in rsnp and rghcard) is left to them
 3. updates the `manifest.json` of a Shiny app that has one (`r_manifest_update_all.sh`), after
    the website, as it lists the app's files with their checksums
 
@@ -1651,8 +1651,10 @@ changed; a record older than the cache, or a function it names that the package 
 longer has, sends it back to git. A cache without that record is compared through git:
 each function as it was in the last commit before the cache was written (in any file of
 `R/`, as a function may have moved since), against the function now, committed or not.
-The exit code is 1 if a stale cache is left, and 0 for packages without cached articles,
-so it can run before every build:
+The exit code is 1 if a stale cache is left, also when one could not be deleted because a
+program has a file of it open, and 0 for packages without cached articles, so it can run
+before every build. `r_pkgdown_all.sh` runs it by itself, with `--clean` before a build and
+with `--accept` after it. For a build of your own:
 
 ```bash
 r_article_caches_stale_all.sh rwf --clean && Rscript -e 'pkgdown::build_site("~/GitHub/rwf/rwf", lazy = TRUE)'
@@ -1939,8 +1941,22 @@ r_pkgdown_all.sh --yes             # without asking first
 Builds the pkgdown website of each R package that has a `_pkgdown.yml`, with
 `pkgdown::build_site()`, into the folder GitHub Pages publishes it from:
 `docs/`, or the `destination` in `_pkgdown.yml` (`../docs` for rwf). It lists the
-sites and asks first (`--yes` does not ask). For each
-package it says whether the build worked, how many files of the site changed,
+sites and asks first (`--yes` does not ask).
+
+Before each build it deletes the stale caches of the package's articles
+(`r_article_caches_stale_all.sh`), which would show what old code printed, and
+names those articles under the result:
+
+```text
+  built, 12 changed files
+    stale article caches deleted first: EXPLORE_ASSUMPTIONS.rmd FUNCTIONS_RECODE.rmd
+```
+
+When a stale cache cannot be deleted, as a program has a file of it open, that
+package is not built and counts as failed. After a build the caches are recorded as
+up to date, unless code in `R/` was saved meanwhile.
+
+For each package it says whether the build worked, how many files of the site changed,
 pkgdown's warnings (such as missing alt-text), and the help pages whose
 examples fail: pkgdown still builds those pages, with the error in them, so
 they are easy to miss (also on the pages of the development version, in
@@ -2017,7 +2033,7 @@ by step:
 | `document` | the help pages (`man/`) and `NAMESPACE`, from roxygen | `r_document_all.sh` |
 | `install` | the package, installed in the R library | `R CMD INSTALL` |
 | `check` | R CMD check: the tests and the examples | `r_cmd_check_all.sh` |
-| `pkgdown` | the website, for packages with a `_pkgdown.yml` | `r_pkgdown_all.sh` |
+| `pkgdown` | the website, for packages with a `_pkgdown.yml`, after deleting the stale caches of its articles | `r_pkgdown_all.sh` |
 | `manifests` | `manifest.json`, for the Shiny apps that already have one | `r_manifest_update_all.sh` |
 | `pdf` | the PDF manual, `<package>.pdf` | `r_pdf_all.sh` |
 | `tarball` | `<package>_<version>.tar.gz` at the top of the repository, replacing an older one | `R CMD build --resave-data` |
@@ -2038,8 +2054,7 @@ row for each step; the exit code is 1 if any step failed:
 ```
 
 The logs of install and tarball are in `~/.cache/r_prepare_all`. Not done here: the packages a
-repository needs (`r_install_dependencies.sh`), stale article caches
-(`r_article_caches_stale_all.sh --clean`, before `pkgdown`), committing and pushing
+repository needs (`r_install_dependencies.sh`), and committing and pushing
 (`git_push_prepared_all.sh` prepares only the packages its commits change, commits what that
 changed, and pushes once R CMD check passes).
 

@@ -211,25 +211,21 @@ fi
 if [ $state = none ]; then ask "Put it in?"; else ask "Change it?"; fi
 become_root
 
-# writes the unit files that differ from what they should be, and then reloads systemd
-changed=0
+# writes the unit files that differ from what they should be
 for unit in "$name.service" "$name.timer"; do
   same_file "$unit" && continue
   { text_of "$unit"; echo; } | "${as_root[@]}" tee "$units/$unit" > /dev/null ||
     { echo "${red}Could not write $units/$unit${reset}"; exit 1; }
-  changed=1
 done
-# on at every start, and from now; a timer whose files changed starts again, to follow them.
-# Without waiting for it (--no-block): a timer waits for the machine's start to finish, which
-# on a machine that is stuck in its start would be forever. --no-reload: enable would reload
-# systemd, which picks a new random moment for the next run
-if [ $changed -eq 1 ]; then
-  "${as_root[@]}" systemctl daemon-reload && "${as_root[@]}" systemctl --no-reload enable -q "$name.timer" &&
-    "${as_root[@]}" systemctl --no-block restart "$name.timer"
-else
-  "${as_root[@]}" systemctl --no-reload enable -q "$name.timer" &&
-    "${as_root[@]}" systemctl --no-block start "$name.timer"
-fi || { echo "${red}Could not start the timer${reset}"; exit 1; }
+# on at every start, and then from now; a timer that is running starts again, to follow its
+# file. enable goes first, as it ends with a reload of systemd, which reads the files and picks
+# a new random moment for the next run (systemd 257 says of every unit that it "changed on disk"
+# when no reload comes after enable). Without waiting for the timer (--no-block): it waits for
+# the machine's start to finish, which on a machine that is stuck in its start would be forever
+if ! "${as_root[@]}" systemctl enable -q "$name.timer" ||
+  ! "${as_root[@]}" systemctl --no-block restart "$name.timer"; then
+  echo "${red}Could not start the timer${reset}"; exit 1
+fi
 for _ in 1 2 3 4 5 6 7 8 9 10; do
   running && break
   sleep 0.5
