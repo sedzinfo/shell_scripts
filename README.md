@@ -2951,11 +2951,11 @@ What is different on Windows:
   (`ArtifexSoftware.mutool`) when a repository has a PDF.
 - `history_dedup.sh` has no Windows version: it cleans the history of bash, and PowerShell keeps
   its own (PSReadLine's `ConsoleHost_history.txt`).
-- `hw_disks.ps1` takes the numbers `Get-Disk` shows (as `speed_disk.ps1`) instead of the names
-  of lsblk. It asks Windows (`Get-PhysicalDisk`, `Get-StorageReliabilityCounter`) for the
-  health, temperature, hours, wear and uncorrected errors, with no sector counts and no
-  self-test (shown as `-`); some drives give less without administrator. In a PowerShell window
-  run as administrator it uses smartctl instead, installing it with winget when it is missing,
+- `hw_disks.ps1` takes the numbers `Get-PhysicalDisk` shows instead of the names of lsblk
+  (`Get-Disk` has the same numbers, but leaves out dynamic disks). It asks Windows
+  (`Get-PhysicalDisk`, `Get-StorageReliabilityCounter`) for the health, temperature, hours, wear
+  and uncorrected errors, with no sector counts and no self-test (shown as `-`); some drives
+  give less without administrator. In a PowerShell window run as administrator it uses smartctl instead, installing it with winget when it is missing,
   and shows what the bash script shows. smartctl has no time limit there (the bash script gives
   it 60 seconds).
 - `hw_watch.ps1` shows the RAM, the CPU speed (above the base speed when it boosts) and load, and

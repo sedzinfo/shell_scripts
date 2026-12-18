@@ -7,7 +7,7 @@
 # so that the Task Scheduler notices. Warning signs, and drives that could not be read, leave
 # it 0 unless -Strict is given.
 #   hw_disks.ps1                  every drive
-#   hw_disks.ps1 0 2              only these drives (the numbers Get-Disk shows)
+#   hw_disks.ps1 0 2              only these drives (the numbers Get-PhysicalDisk shows)
 #   hw_disks.ps1 -Strict          warning signs and unread drives are an error too
 # With smartctl (smartmontools: winget install smartmontools) and PowerShell run as
 # administrator, smartctl reads the drives, with all the counters. Otherwise Windows is asked
@@ -38,8 +38,8 @@ foreach ($arg in $Drives) {
   $names += $arg
 }
 
-if (-not (Get-Command Get-Disk -ErrorAction SilentlyContinue)) {
-  Write-Host 'This needs Windows 8 or later (Get-Disk).'; exit 1
+if (-not (Get-Command Get-PhysicalDisk -ErrorAction SilentlyContinue)) {
+  Write-Host 'This needs Windows 8 or later (Get-PhysicalDisk).'; exit 1
 }
 
 $units = @{ 'T' = 1TB; 'G' = 1GB; 'M' = 1MB; 'K' = 1KB }
@@ -55,8 +55,11 @@ function Format-Bytes([double]$bytes) {
   return "${bytes}B"
 }
 
-# whole drives, not their partitions; no empty card readers or virtual disks (VHD files)
-$all = @(Get-Disk | Where-Object { $_.Size -gt 0 -and $_.BusType -ne 'File Backed Virtual' } | Sort-Object Number)
+# whole drives, not their partitions; no empty card readers or virtual disks (VHD files). Not
+# from Get-Disk, which leaves out dynamic disks and those of a storage pool. The DeviceId is the
+# number N of \\.\PhysicalDriveN
+$all = @(Get-PhysicalDisk | Where-Object { $_.Size -gt 0 -and $_.BusType -ne 'File Backed Virtual' -and $_.DeviceId -match '^\d+$' } |
+  Select-Object *, @{ Name = 'Number'; Expression = { [int]$_.DeviceId } }, @{ Name = 'Source'; Expression = { $_ } } | Sort-Object Number)
 if ($names.Count -eq 0) {
   $disks = $all
 } else {
@@ -64,7 +67,7 @@ if ($names.Count -eq 0) {
   foreach ($arg in $names) {
     # 1, PhysicalDrive1 or \\.\PhysicalDrive1
     $disk = if ($arg -match '^(?:\\\\\.\\)?(?:PhysicalDrive)?(\d+)$') { $all | Where-Object { $_.Number -eq [int]$Matches[1] } }
-    if (-not $disk) { Write-Host "Not a drive: $arg (the numbers are the ones Get-Disk shows, such as 0 or 1)"; exit 1 }
+    if (-not $disk) { Write-Host "Not a drive: $arg (the numbers are the ones Get-PhysicalDisk shows, such as 0 or 1)"; exit 1 }
     if ($disks.Number -notcontains $disk.Number) { $disks += $disk }
   }
 }
@@ -197,18 +200,16 @@ function Get-SmartctlFields($disk, [string]$kind) {
 # administrator on some drives). Windows keeps no sector counts and no self-test log
 function Get-WindowsFields($disk) {
   $fields = New-Fields 'no'
-  $physical = Get-PhysicalDisk -ErrorAction SilentlyContinue | Where-Object { $_.DeviceId -eq "$($disk.Number)" }
-  if (-not $physical) { return $fields }
   # Windows often gives no health (Unknown, many USB drives) and no counters without
   # administrator: that is unread, not a drive without SMART
   $unread = if (Test-Administrator) { 'no' } else { 'unread' }
-  switch ([string]$physical.HealthStatus) {
+  switch ([string]$disk.HealthStatus) {
     'Healthy'   { $fields.Supported = 'yes'; $fields.Passed = 'true' }
     'Warning'   { $fields.Supported = 'yes'; $fields.Passed = 'warning' }
     'Unhealthy' { $fields.Supported = 'yes'; $fields.Passed = 'false' }
   }
-  if ($physical.MediaType -eq 'HDD') { $fields.Rotating = 'yes' }
-  $counter = $physical | Get-StorageReliabilityCounter -ErrorAction SilentlyContinue
+  if ($disk.MediaType -eq 'HDD') { $fields.Rotating = 'yes' }
+  $counter = $disk.Source | Get-StorageReliabilityCounter -ErrorAction SilentlyContinue
   if ($counter) {
     $fields.Supported = 'yes'
     if ([double]$counter.Temperature -gt 0) { $fields.Temp = ConvertTo-Text $counter.Temperature }
@@ -225,13 +226,12 @@ function Get-WindowsFields($disk) {
 
 # NVMe, SSD, HDD, USB drive, or SD card / eMMC
 function Get-Kind($disk) {
-  $media = (Get-PhysicalDisk -ErrorAction SilentlyContinue | Where-Object { $_.DeviceId -eq "$($disk.Number)" }).MediaType
   switch ([string]$disk.BusType) {
     'NVMe' { return 'NVMe' }
     'SD'   { return 'SD card' }
     'MMC'  { return 'SD card' }
     'USB'  { return 'USB' }
-    default { if ($media -eq 'HDD') { return 'HDD' } else { return 'SSD' } }
+    default { if ($disk.MediaType -eq 'HDD') { return 'HDD' } else { return 'SSD' } }
   }
 }
 

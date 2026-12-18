@@ -2,10 +2,10 @@
 
 ## Next: the 8 scripts of 2026-12-17, on Windows
 
-`r_universe_all`, `pdf_info`, `pdf_fonts`, `pdf_compress`, `hw_disks`, `ssh_health_all`,
-`ddns_check` and `xlsx_compare` were written, reviewed and linted on Linux; their `.ps1` ran only
-in PowerShell 7 on Linux, with stand-ins for the Windows parts. Their sections below say what
-was not tried.
+`r_universe_all`, `pdf_info`, `pdf_fonts`, `hw_disks`, `ssh_health_all`, `ddns_check` and
+`xlsx_compare` ran in Windows PowerShell 5.1 on MS-7D86 on 2026-12-17, on real files and
+machines. `pdf_compress` did not, and none of the 8 ran in PowerShell 7 on Windows. Their
+sections below say what was not tried.
 
 For whoever picks this up: the rules for these scripts are in `AGENTS.md`
 of the sedzinfo repository (github.com/sedzinfo/sedzinfo, section shell_scripts), as this
@@ -13,20 +13,11 @@ repository has no `AGENTS.md` of its own. The checks that CI runs, and how to ru
 are in the README section Checks. Set `SHELL_SCRIPTS_NO_PAUSE=1` (in PowerShell
 `$env:SHELL_SCRIPTS_NO_PAUSE = '1'`) so that a script run by an agent does not wait for Enter.
 
-- Run each `.ps1` in Windows PowerShell 5.1 and in PowerShell 7 on real files and machines:
-  - `pdf\pdf_info.ps1 *.pdf` and `pdf\pdf_fonts.ps1 --strict *.pdf` on a folder of real PDFs,
-    Greek file names too
+- Run in Windows PowerShell 5.1:
   - `pdf\pdf_compress.ps1 -Folder small *.pdf`: install Ghostscript from ghostscript.com first
     (winget has no Ghostscript package)
-  - `monitor\hw_disks.ps1`, then again in a window run as administrator (it installs smartctl
-    with winget), and `-Strict`. `-Strict` replaced `--strict` there on 2026-12-17 and was not
-    tried with a drive that has only warnings (the stand-ins have none)
-  - `monitor\ddns_check.ps1` with the DDNS name, and with `-Ports`
-  - `monitor\ssh_health_all.ps1`, which needs `~\.ssh\machines.txt`
-  - `r\r_universe_all.ps1` in `Documents\GitHub`
-  - `xlsx\xlsx_compare.ps1 a.xlsx b.xlsx`, which needs R and openxlsx2
-- After the push, check that the `lint` workflow passes: it parses the `.ps1` in Windows
-  PowerShell 5.1, which Linux cannot.
+  - `monitor\hw_disks.ps1` in a window run as administrator (it installs smartctl with winget)
+- Run all 8 in PowerShell 7 on Windows, which is not installed on MS-7D86.
 - Decide:
   - `pdf_page_size`: keep it or delete it, now that `pdf_info` shows the same (Fewer scripts).
   - `pdf_fonts.ps1`: a file name that starts with a dash needs `./` (PowerShell takes `--` for
@@ -209,20 +200,18 @@ are in the README section Checks. Set `SHELL_SCRIPTS_NO_PAUSE=1` (in PowerShell
   page, in the same four units, with the name of the paper and the rotation (2026-12-17).
   Decide whether to keep `pdf_page_size`; if it goes, update the README table, its section and
   the lists of scripts.
-- `pdf_info.ps1` has run only in PowerShell 7 on Linux (poppler 24.02). Not tried on Windows:
-  Windows PowerShell 5.1, Greek titles and file names in its console, the pdfinfo of the
-  Poppler that winget installs (it may word "Encrypted:" or the dates differently), and the
-  rounding of the units in 5.1.
+- `pdf_info.ps1` ran in Windows PowerShell 5.1 with the pdfinfo of MiKTeX (2026-12-17), Greek
+  file names too. Not tried on Windows: Greek titles, an encrypted PDF, and the pdfinfo of the
+  Poppler that winget installs (it may word "Encrypted:" or the dates differently).
 - It does not count comments or form fields: pdfinfo only says whether there is a form.
   Counting them needs mutool and a JavaScript program, as in `pdf_comments`. Decide whether it
   is worth a second program.
 
 ## pdf_fonts
 
-- `pdf_fonts.ps1` has run only in PowerShell 7 on Linux, with pdffonts 24.02 (2026-12-17). Not
-  tried on Windows: Windows PowerShell 5.1, Greek file names in its console, the pdffonts of
-  the Poppler that winget installs (its table could have other columns), the wildcard
-  expansion, and `| Out-File -Encoding utf8` for `--tsv`.
+- `pdf_fonts.ps1` ran in Windows PowerShell 5.1 with the pdffonts of MiKTeX (2026-12-17). Not
+  tried on Windows: the pdffonts of the Poppler that winget installs (its table could have
+  other columns).
 - A font counts as searchable when it has a ToUnicode map or a plain Latin encoding (WinAnsi,
   MacRoman, Standard, MacExpert, PDFDoc). A font with a `Custom` encoding and no map (often a
   Type 1 symbol font) shows as not searchable, which can be too strict. Decide.
@@ -242,11 +231,11 @@ are in the README section Checks. Set `SHELL_SCRIPTS_NO_PAUSE=1` (in PowerShell
 
 ## xlsx_compare
 
-- `xlsx_compare.ps1` has run only in PowerShell 7 on Linux (2026-12-17). Not tried on Windows:
-  Windows PowerShell 5.1, Greek file and sheet names in its console, R installed by winget,
-  and openxlsx2 installed into the user's R library. Not tried anywhere: the offer to install
-  openxlsx2 when it is missing, a workbook saved by Excel itself (the tests used files of
-  openxlsx2 and LibreOffice), chart sheets and `.xlsm` files.
+- `xlsx_compare.ps1` ran in Windows PowerShell 5.1 (2026-12-17), with Greek file and sheet
+  names, and installed openxlsx2 itself. Not tried: R installed by winget, the question before
+  a report is replaced (in a real terminal), chart sheets and `.xlsm` files.
+- With two folders, an earlier `NAME_compare.xlsx` that lies in one of them counts as a
+  workbook ("Only in after"). `pdf_compress` leaves its own copies out. Decide.
 - Only `.xlsx` files are compared, not `.xlsm` or `.xls`. Decide whether they should be.
 - `pdf_compare` and `xlsx_compare` repeat about 100 lines of the same logic: two files or two
   folders paired by name, the name of the output, the question for an output that exists, and
@@ -261,20 +250,24 @@ are in the README section Checks. Set `SHELL_SCRIPTS_NO_PAUSE=1` (in PowerShell
   smartctl output as root (sudo needs a password here), a real SD card, a real USB drive that
   needs `-d sat`, and a drive with real problems. The NVMe self-test keys come from smartctl's
   documentation, not from a drive.
-- `hw_disks.ps1` has run only in PowerShell 7 on Linux, with stand-ins for the Windows cmdlets
-  and smartctl. Not tried on Windows: Windows PowerShell 5.1, what
-  `Get-StorageReliabilityCounter` gives for real drives (with and without administrator),
-  `smartctl /dev/pdN`, and the winget id `smartmontools.smartmontools`. smartctl has no time
+- `hw_disks.ps1` ran in Windows PowerShell 5.1 without administrator (2026-12-17): 8 drives,
+  with the health only, as `Get-StorageReliabilityCounter` is refused there. `-Strict` was
+  tried with stand-in counters. Not tried on Windows: administrator (the real counters,
+  `smartctl /dev/pdN`, and the winget id `smartmontools.smartmontools`). smartctl has no time
   limit there, so a drive that hangs would hang the script.
+- Without administrator, Windows calls a USB stick "Healthy", so it shows `PASSED`, though it
+  may have no SMART. Decide whether USB drives should show `unread` there.
+- `speed_disk.ps1` takes its drives from `Get-Disk`, which leaves out dynamic disks (the two
+  Intel SSDs of MS-7D86), so it cannot test them. `hw_disks.ps1` had the same problem (fixed).
 - The wear of a SATA SSD whose wear attribute smartctl does not name shows `-` (this PC's
   KIOXIA EXCERIA; its attribute 169 is probably the life left). Decide whether to read it by
   model.
 
 ## ssh_health_all
 
-- Tested only with a stand-in `ssh`, as this PC has no `~/.ssh/machines.txt` (2026-12-17). Not
-  tried: real machines, a real Raspberry Pi (`vcgencmd get_throttled`), Windows PowerShell 5.1,
-  and the OpenSSH client of Windows with the long base64 command line.
+- `ssh_health_all.ps1` ran in Windows PowerShell 5.1 on the 8 machines of the list, Raspberry
+  Pis among them (2026-12-17, 25 s). Not tried: `ssh_health_all.sh` with real machines, and
+  machines that cannot be reached, ask for a password or have an unknown host key.
 - On Raspberry Pi OS a reboot is taken as due when the modules of the running kernel are gone
   from `/lib/modules`. Not tried on a real Pi: if a kernel upgrade there keeps the old modules
   until `apt autoremove`, the check misses the reboot.
@@ -288,22 +281,20 @@ are in the README section Checks. Set `SHELL_SCRIPTS_NO_PAUSE=1` (in PowerShell
 
 ## ddns_check
 
-- Tried only on Linux: bash, and the .ps1 in PowerShell 7, where it uses `dig` for the name
-  servers (2026-12-17). Not tried on Windows: `Resolve-DnsName -Server` (it tells a "does not
-  exist" answer from a timeout by the error message, which may differ in a Windows in another
-  language), `TcpClient`, the runspace pool that looks the names up 8 at a time, adding the
-  OpenSSH Client, and the 2 seconds Windows takes to refuse a connection.
-- Not tried with a real `--from` machine, as this PC has no `~/.ssh/machines.txt`. The real
-  name was checked read-only: its DNS was right, 5000, 5003 and 5004 answered, and port 80 did
-  not (see shiny_server_https).
+- `ddns_check.ps1` ran in Windows PowerShell 5.1 (2026-12-17) with the real name, `-Ports`,
+  `-From` a real machine, and a name that does not exist. Not tried on Windows:
+  `Resolve-DnsName` in a Windows in another language (it tells a "does not exist" answer from a
+  timeout by the error message), a name server that does not answer, and adding the OpenSSH
+  Client. `ddns_check.sh` was not tried with a real `--from` machine.
 - A name server that does not answer counts as a problem. Decide whether that is too strict
   for cron (a server down for a minute), and whether cron should run it.
 
 ## r_universe_all
 
-- `r_universe_all.ps1` has run only in PowerShell 7 on Linux (2026-12-17). Not tried in
-  Windows PowerShell 5.1: the time of a commit read from the API (a date in 7, text in 5.1),
-  `git check-attr --stdin` with non-ASCII file names, and `git ls-remote` without a time limit.
+- `r_universe_all.ps1` ran in Windows PowerShell 5.1 (2026-12-17), with every package current.
+  Not tried there: a package that is behind (the time of a commit read from the API is a date
+  in 7 and text in 5.1), `git check-attr --stdin` with non-ASCII file names, and
+  `git ls-remote` without a time limit.
 - The failure paths (a failed build, a job with an ERROR, a package in the registry but not
   built, a universe that cannot be read) were tried with stand-in answers; the only real failed
   build was geotargets, in the rOpenSci universe.

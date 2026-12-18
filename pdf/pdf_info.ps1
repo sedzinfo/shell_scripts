@@ -11,7 +11,7 @@
 # Uses pdfinfo and pdfdetach (Poppler), installed with winget when missing.
 #   pdf_info.ps1 report.pdf              the card of one file
 #   pdf_info.ps1 a.pdf b.pdf folder      several files, a banner for each
-#   pdf_info.ps1 --tsv *.pdf > info.tsv  one line for each file, to open in a spreadsheet
+#   pdf_info.ps1 --tsv *.pdf | Out-File -Encoding utf8 info.tsv   one line for each file, to open in a spreadsheet
 # With several files the Summary at the end names the files that could not be read.
 # The exit code is 1 if a file is missing, is not a PDF or cannot be read.
 
@@ -287,7 +287,7 @@ function Write-Row([string]$file, [hashtable]$f) {
     $f.javascript, $f.nAttached)
   $out = @()
   foreach ($cell in $cells) { $out += ("$cell" -replace "[`t`r`n]", ' ') }
-  Write-Host ($out -join "`t")
+  Write-Output ($out -join "`t")
 }
 
 # the files: a folder stands for the PDF files in it, by name
@@ -305,9 +305,11 @@ foreach ($arg in $paths) {
     foreach ($name in $names) { $files += Join-Path $arg $name }
   } elseif ($arg -match '[*?]' -and -not (Test-Path -LiteralPath $arg)) {
     # PowerShell does not expand *.pdf for a script, as the shell does for pdf_info.sh
-    $found = [string[]]@(Get-ChildItem -Path $arg -File | ForEach-Object { $_.FullName })
+    $folder = Split-Path $arg -Parent
+    $found = [string[]]@(Get-ChildItem -Path $arg -File -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
     [Array]::Sort($found, [StringComparer]::Ordinal)
-    if ($found.Count -eq 0) { $files += $arg } else { $files += $found }
+    if ($found.Count -eq 0) { $files += $arg }
+    foreach ($name in $found) { $files += Join-Name $folder $name }
   } else {
     $files += $arg
   }
@@ -335,7 +337,7 @@ try {
     $readOk++
     if ($tsv) {
       if ($first) {
-        Write-Host (@('file', 'bytes', 'pages', 'page_sizes', 'rotation', 'pdf_version', 'title', 'author', 'subject', 'keywords',
+        Write-Output (@('file', 'bytes', 'pages', 'page_sizes', 'rotation', 'pdf_version', 'title', 'author', 'subject', 'keywords',
           'creator', 'producer', 'created', 'modified', 'encrypted', 'forbidden', 'tagged', 'form_fields', 'javascript',
           'attached_files') -join "`t")
         $first = $false
