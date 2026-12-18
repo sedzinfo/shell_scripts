@@ -4,7 +4,7 @@
 
 `r_universe_all`, `pdf_info`, `pdf_fonts`, `hw_disks`, `ssh_health_all`, `ddns_check` and
 `xlsx_compare` ran in Windows PowerShell 5.1 on MS-7D86 on 2026-12-17, on real files and
-machines. `pdf_compress` did not, and none of the 8 ran in PowerShell 7 on Windows. Their
+machines, and `pdf_compress` on 2026-12-18. None of the 8 ran in PowerShell 7 on Windows. Their
 sections below say what was not tried.
 
 For whoever picks this up: the rules for these scripts are in `AGENTS.md`
@@ -14,8 +14,6 @@ are in the README section Checks. Set `SHELL_SCRIPTS_NO_PAUSE=1` (in PowerShell
 `$env:SHELL_SCRIPTS_NO_PAUSE = '1'`) so that a script run by an agent does not wait for Enter.
 
 - Run in Windows PowerShell 5.1:
-  - `pdf\pdf_compress.ps1 -Folder small *.pdf`: install Ghostscript from ghostscript.com first
-    (winget has no Ghostscript package)
   - `monitor\hw_disks.ps1` in a window run as administrator (it installs smartctl with winget)
 - Run all 8 in PowerShell 7 on Windows, which is not installed on MS-7D86.
 - Decide:
@@ -222,10 +220,14 @@ are in the README section Checks. Set `SHELL_SCRIPTS_NO_PAUSE=1` (in PowerShell
 
 ## pdf_compress
 
-- `pdf_compress.ps1` has run only in PowerShell 7 on Linux, with Ghostscript 10.02 and mutool
-  1.23 (2026-12-17). Not tried on Windows: Windows PowerShell 5.1, finding `gswin64c.exe`
-  where the Ghostscript installer puts it, Greek file names, and the winget packages
-  `ArtifexSoftware.mutool` and `oschwartz10612.Poppler`.
+- `pdf_compress.ps1` ran in Windows PowerShell 5.1 (2026-12-18) with Ghostscript 10.08.1 and
+  the mutool 1.28.5 of winget, on 8 PDFs, a Greek name and a broken file among them. Not tried:
+  the Poppler of winget (the pdfinfo of MiKTeX was used), and the question before a copy is
+  replaced, in a real terminal.
+- Ghostscript breaks the text of some PDFs, and the check then keeps no copy: in `cv_v0.pdf`
+  (LuaTeX) "Officer" became "OfÏcer" (the ffi ligature), and in `golemcat.pdf` the sum sign
+  became "P". So these files cannot be made smaller. Decide whether to look for a Ghostscript
+  option that keeps the text.
 - Not tried on a scanned PDF (only images), an encrypted PDF or a tagged (accessible) one.
   Ghostscript drops the tags of an accessible PDF, and the script does not check for them.
 

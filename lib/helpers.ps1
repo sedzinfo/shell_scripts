@@ -2,6 +2,18 @@
 # (it is not run by itself, and it is not on the PATH, like setup\), so a change here
 # changes every script that uses the function.
 
+# the folders of the PATH saved in Windows that this window lacks, added to its PATH: a window
+# opened before winget installed a program (such as mutool) would not find it, and the script
+# would install it again. What this window added to its PATH stays
+if ($env:OS -eq 'Windows_NT') {
+  $current = @($env:Path -split ';')
+  foreach ($scope in 'Machine', 'User') {
+    foreach ($entry in @("$([Environment]::GetEnvironmentVariable('Path', $scope))" -split ';')) {
+      if ($entry -and $current -notcontains $entry) { $env:Path = "$env:Path;$entry"; $current += $entry }
+    }
+  }
+}
+
 # anything but y/yes is no
 function Test-Yes([string]$question) {
   $answer = Read-Host "$question [y/N]"

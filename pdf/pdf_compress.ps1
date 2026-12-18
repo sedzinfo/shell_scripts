@@ -67,6 +67,13 @@ foreach ($arg in $pathArgs) {
     }
   } elseif (Test-Path -LiteralPath $arg -PathType Leaf) {
     $files += $arg
+  } elseif ($arg -match '[*?]') {
+    # PowerShell does not expand *.pdf for a script, as the shell does for pdf_compress.sh
+    $parent = Split-Path $arg -Parent
+    $found = [string[]]@(Get-ChildItem -Path $arg -File -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
+    if ($found.Count -eq 0) { Write-Host "Error: '$arg' not found."; exit 1 }
+    [Array]::Sort($found, [StringComparer]::Ordinal)
+    foreach ($name in $found) { $files += Join-Name $parent $name }
   } else {
     Write-Host "Error: '$arg' not found."; exit 1
   }
