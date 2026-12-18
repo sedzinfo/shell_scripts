@@ -83,9 +83,11 @@ rsconnect::writeManifest(appDir = ".", appFiles = files, appPrimaryDoc = "app.R"
 # why not otherwise. The manifest stays written either way
 push_manifest() {
   local dir="$1" branch remote merge ahead behind
-  if ! branch=$(git -C "$dir" symbolic-ref --short -q HEAD); then
+  # without --short, which gives heads/main when a tag is named main too
+  if ! branch=$(git -C "$dir" symbolic-ref -q HEAD); then
     echo "    not pushed: not on a branch"; return 1
   fi
+  branch=${branch#refs/heads/}
   remote=$(git -C "$dir" config "branch.$branch.remote"); merge=$(git -C "$dir" config "branch.$branch.merge")
   if [ -z "$remote" ] || [ -z "$merge" ]; then
     echo "    not pushed: $branch does not track a branch on GitHub"; return 1

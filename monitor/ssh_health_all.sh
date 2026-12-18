@@ -15,6 +15,10 @@
 #               /lib/modules, yellow. "?" where neither can tell
 #   updates     pending, from the last apt update: 20 or more yellow; any for security red
 #   failed      failed systemd units: any red
+#   looping     services that fail and start again and again: systemd started them again 10
+#               times or more a day since the boot, on average (its NRestarts): any red
+#   systemd     its state: a start that has not finished 30 minutes after the boot never will,
+#               and no timer runs until it does: red (yellow in the first 30 minutes)
 #   temp        the hottest sensor: 70 C yellow, 80 C red
 #   power       Raspberry Pi, from vcgencmd get_throttled (the user must be in the video
 #               group): under-voltage or throttling now red, since the boot yellow
@@ -97,6 +101,23 @@ if units=$(systemctl --failed --no-legend --plain 2> /dev/null); then
   echo "failed_units=$(awk '{print $1}' <<< "$units" | tr '\n' ' ' | sed 's/ $//')"
 else
   echo "failed_units=?"
+fi
+# the services that systemd started again by itself (Restart=), as unit:times, without those
+# that gave up (failed) or were stopped
+if list=$(systemctl list-units --type=service --all --no-legend --plain 2> /dev/null); then
+  echo "restarts=$(systemctl show -p Id -p NRestarts -p ActiveState $(awk '{print $1}' <<< "$list") 2> /dev/null |
+    awk -F= '/^Id=/ {id = $2} /^NRestarts=/ {n = $2} /^ActiveState=/ {s = $2}
+      /^$/ {if (n > 0 && s != "failed" && s != "inactive") printf "%s:%s ", id, n; n = 0}
+      END {if (n > 0 && s != "failed" && s != "inactive") printf "%s:%s ", id, n}' | sed 's/ $//')"
+else
+  echo "restarts=?"
+fi
+# the state of systemd: starting until the start of the machine has finished, and then the
+# jobs that are running, which the start waits for
+state=$(systemctl is-system-running 2> /dev/null)
+echo "systemd=${state:-?}"
+if [ "$state" = starting ] || [ "$state" = initializing ]; then
+  echo "systemd_waits=$(systemctl list-jobs --no-legend 2> /dev/null | awk '$4 == "running" {printf "%s ", $2}' | sed 's/ $//')"
 fi
 # the hottest sensor, in whole degrees
 temp=$(cat "$root"/sys/class/thermal/thermal_zone*/temp 2> /dev/null | sort -n | tail -n 1)
@@ -232,8 +253,8 @@ age() {
 gb() { local t=$((($1 * 10 + 524288) / 1048576)); echo "$((t / 10)).$((t % 10))"; }
 
 # the columns of the table: title and alignment (l, r); a cell is its text and its level
-titles=(machine status up load RAM disk mount reboot updates security failed temp power ntp shiny apache)
-aligns=(l l r r r r l l r r r r l l l l)
+titles=(machine status up load RAM disk mount reboot updates security failed looping systemd temp power ntp shiny apache)
+aligns=(l l r r r r l l r r r r l r l l l l)
 declare -A cells=() level=()
 # a cell of the table: row (a machine), column, text and level
 put() { cells["$1,$2"]=$3; level["$1,$2"]=${4:-}; }
@@ -248,7 +269,7 @@ declare -A v=()
 judge() {
   local i=$1 line key value
   local load5_h cpus total avail used_pct disks=() worst=-1 worst_mount="" mount pct size used free
-  local level_of updates security days texts words
+  local level_of updates security days texts words word times n
   v=(); plevels=(); ptexts=()
   while IFS= read -r line; do
     [[ "$line" =~ ^([a-z_0-9]+)=(.*)$ ]] || continue
@@ -348,40 +369,76 @@ judge() {
     put "$i" 10 "$#" "$([ $# -gt 0 ] && echo r)"
     [ $# -gt 0 ] && problem r "failed units: $words"
   fi
+  # services that fail and start again and again: systemd started them again by itself 10
+  # times or more a day since the boot, on average, and they are still at it
+  if [ "${v[restarts]-?}" = "?" ]; then
+    put "$i" 11 "?" g
+  else
+    days=1
+    is_number "${v[up]:-}" && [ "${v[up]}" -ge 172800 ] && days=$((${v[up]} / 86400))
+    texts=""; n=0
+    # shellcheck disable=SC2086 # the names have no spaces
+    for word in ${v[restarts]}; do
+      times=${word##*:}
+      is_number "$times" && [ "$times" -ge $((days * 10)) ] || continue
+      texts+="${texts:+, }${word%:*} ($(count "$times" restart))"
+      n=$((n + 1))
+    done
+    put "$i" 11 "$n" "$([ $n -gt 0 ] && echo r)"
+    [ $n -gt 0 ] && problem r "failing and starting again: $texts"
+  fi
+  # systemd: whether the start of the machine has finished. One that has not, 30 minutes after
+  # the boot, never will, and no timer runs until it does
+  case "${v[systemd]:-?}" in
+    running|degraded) put "$i" 12 "${v[systemd]}" ;;
+    starting|initializing)
+      if is_number "${v[up]:-}" && [ "${v[up]}" -ge 1800 ]; then
+        put "$i" 12 "stuck" r
+        if [ -n "${v[systemd_waits]:-}" ]; then texts="systemd waits for ${v[systemd_waits]}"
+        else texts="systemctl list-jobs shows what systemd waits for"; fi
+        problem r "its start never finished, so no timer runs (log rotation, apt, cleanups): $texts"
+      else
+        put "$i" 12 "starting" y; problem y "its start has not finished yet"
+      fi ;;
+    maintenance) put "$i" 12 "maintenance" r; problem r "systemd is in maintenance (the rescue or emergency target)" ;;
+    stopping)    put "$i" 12 "stopping" y; problem y "it is shutting down" ;;
+    offline)     put "$i" 12 "-" g ;;
+    *)           put "$i" 12 "?" g ;;
+  esac
   # temperature
   if is_number "${v[temp_c]:-}"; then
     level_of=""
     [ "${v[temp_c]}" -ge 70 ] && level_of=y
     [ "${v[temp_c]}" -ge 80 ] && level_of=r
-    put "$i" 11 "${v[temp_c]}C" "$level_of"
+    put "$i" 13 "${v[temp_c]}C" "$level_of"
     [ -n "$level_of" ] && problem "$level_of" "temperature is ${v[temp_c]} C"
   else
-    put "$i" 11 "-" g
+    put "$i" 13 "-" g
   fi
   # power (Raspberry Pi)
   if [ -z "${v[thr_now]+x}" ]; then
-    put "$i" 12 "-" g
+    put "$i" 14 "-" g
   elif [ "${v[thr_now]}" = "?" ]; then
-    put "$i" 12 "?" g
+    put "$i" 14 "?" g
   elif [ -n "${v[thr_now]}" ]; then
-    put "$i" 12 "now" r
+    put "$i" 14 "now" r
     problem r "power supply, now: ${v[thr_now]//,/, }"
     [ "${v[thr_boot]}" != "${v[thr_now]}" ] && [ -n "${v[thr_boot]}" ] && problem y "power supply, since the boot: ${v[thr_boot]//,/, }"
   elif [ -n "${v[thr_boot]}" ]; then
-    put "$i" 12 "since boot" y
+    put "$i" 14 "since boot" y
     problem y "power supply, since the boot: ${v[thr_boot]//,/, }"
   else
-    put "$i" 12 "ok"
+    put "$i" 14 "ok"
   fi
   # NTP
   case "${v[ntp]:-?}" in
-    yes) put "$i" 13 "yes" ;;
-    no)  put "$i" 13 "no" y; problem y "the clock is not synced (NTP)" ;;
-    *)   put "$i" 13 "?" g ;;
+    yes) put "$i" 15 "yes" ;;
+    no)  put "$i" 15 "no" y; problem y "the clock is not synced (NTP)" ;;
+    *)   put "$i" 15 "?" g ;;
   esac
   # the services
-  service_cell "$i" 14 "${v[shiny]:-}" "Shiny Server"
-  service_cell "$i" 15 "${v[apache]:-}" "Apache"
+  service_cell "$i" 16 "${v[shiny]:-}" "Shiny Server"
+  service_cell "$i" 17 "${v[apache]:-}" "Apache"
 }
 
 # the cell of a service: running, "-" where it is not installed, red where it stopped

@@ -44,9 +44,10 @@ foreach ($dir in Get-ChildItem -LiteralPath $Folder -Directory) {
   $path = $dir.FullName
   if (-not (Test-Path -LiteralPath (Join-Path $path '.git'))) { continue }
   $name = $dir.Name
-  # the branch, also in a repository without commits yet
-  $branch = git -C $path symbolic-ref -q --short HEAD 2> $null
-  if (-not $branch) { $branch = 'HEAD' }
+  # the branch, also in a repository without commits yet; without --short, which gives
+  # heads/main when a tag is named main too
+  $branch = git -C $path symbolic-ref -q HEAD 2> $null
+  if ($branch) { $branch = $branch -creplace '^refs/heads/', '' } else { $branch = 'HEAD' }
   Write-Host ''
   Write-Banner "$name  ($branch)"
 

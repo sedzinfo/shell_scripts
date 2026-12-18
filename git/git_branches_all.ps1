@@ -140,7 +140,8 @@ try {
   foreach ($repository in $repositories) {
     $dir = $repository.FullName
     $repo = $repository.Name
-    $current = "$(git -C $dir symbolic-ref -q --short HEAD 2> $null)"
+    # without --short, which gives heads/main when a tag is named main too
+    $current = "$(git -C $dir symbolic-ref -q HEAD 2> $null)" -creplace '^refs/heads/', ''
     if (-not (git -C $dir for-each-ref --count=1 refs/heads)) { continue }
     if ($withOrigin -cnotcontains $dir) { $noOrigin++; continue }
     $note = ''; $stale = $false

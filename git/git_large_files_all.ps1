@@ -151,7 +151,9 @@ try {
   foreach ($repository in $repositories) {
     $dir = $repository.FullName
     $repo = $repository.Name
-    $branch = git -C $dir rev-parse --abbrev-ref HEAD 2> $null
+    # without --abbrev-ref, which gives heads/main when a tag is named main too
+    $branch = git -C $dir symbolic-ref -q HEAD 2> $null
+    if ($branch) { $branch = $branch -creplace '^refs/heads/', '' } else { $branch = 'HEAD' }
     $findings = @(); $hints = @{}; $refused = $false; $warned = $false; $lfs_note = $null; $biggest = @()
     $seen = @{}
     $large = Get-LargeBlobs $dir

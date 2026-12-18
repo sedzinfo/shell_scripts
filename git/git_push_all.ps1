@@ -74,8 +74,10 @@ function Format-Row([string]$repo, [string]$branch, [string]$commits, [string]$r
 $notPushed = @(); $summary = @(); $pushed = 0; $nothing = 0; $toPush = @()
 foreach ($folder in $folders) {
   $dir = $folder.FullName; $repo = $folder.Name
-  # the branch (also in a repository without commits yet) and where it is pushed to
-  $branch = git -C $dir symbolic-ref -q --short HEAD 2> $null
+  # the branch (also in a repository without commits yet) and where it is pushed to; without
+  # --short, which gives heads/main when a tag is named main too
+  $branch = git -C $dir symbolic-ref -q HEAD 2> $null
+  if ($branch) { $branch = $branch -creplace '^refs/heads/', '' }
   $remote = ''; $merge = ''
   if ($branch) {
     $remote = git -C $dir config "branch.$branch.remote"; $merge = git -C $dir config "branch.$branch.merge"

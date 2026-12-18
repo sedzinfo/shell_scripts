@@ -16,6 +16,10 @@
 #               /lib/modules, yellow. "?" where neither can tell
 #   updates     pending, from the last apt update: 20 or more yellow; any for security red
 #   failed      failed systemd units: any red
+#   looping     services that fail and start again and again: systemd started them again 10
+#               times or more a day since the boot, on average (its NRestarts): any red
+#   systemd     its state: a start that has not finished 30 minutes after the boot never will,
+#               and no timer runs until it does: red (yellow in the first 30 minutes)
 #   temp        the hottest sensor: 70 C yellow, 80 C red
 #   power       Raspberry Pi, from vcgencmd get_throttled (the user must be in the video
 #               group): under-voltage or throttling now red, since the boot yellow
@@ -112,6 +116,23 @@ if units=$(systemctl --failed --no-legend --plain 2> /dev/null); then
   echo "failed_units=$(awk '{print $1}' <<< "$units" | tr '\n' ' ' | sed 's/ $//')"
 else
   echo "failed_units=?"
+fi
+# the services that systemd started again by itself (Restart=), as unit:times, without those
+# that gave up (failed) or were stopped
+if list=$(systemctl list-units --type=service --all --no-legend --plain 2> /dev/null); then
+  echo "restarts=$(systemctl show -p Id -p NRestarts -p ActiveState $(awk '{print $1}' <<< "$list") 2> /dev/null |
+    awk -F= '/^Id=/ {id = $2} /^NRestarts=/ {n = $2} /^ActiveState=/ {s = $2}
+      /^$/ {if (n > 0 && s != "failed" && s != "inactive") printf "%s:%s ", id, n; n = 0}
+      END {if (n > 0 && s != "failed" && s != "inactive") printf "%s:%s ", id, n}' | sed 's/ $//')"
+else
+  echo "restarts=?"
+fi
+# the state of systemd: starting until the start of the machine has finished, and then the
+# jobs that are running, which the start waits for
+state=$(systemctl is-system-running 2> /dev/null)
+echo "systemd=${state:-?}"
+if [ "$state" = starting ] || [ "$state" = initializing ]; then
+  echo "systemd_waits=$(systemctl list-jobs --no-legend 2> /dev/null | awk '$4 == "running" {printf "%s ", $2}' | sed 's/ $//')"
 fi
 # the hottest sensor, in whole degrees
 temp=$(cat "$root"/sys/class/thermal/thermal_zone*/temp 2> /dev/null | sort -n | tail -n 1)
@@ -324,8 +345,8 @@ function Format-Gb([long]$kb) {
 
 
 # the columns of the table: title and alignment (l, r); a cell is its text and its level
-$titles = 'machine', 'status', 'up', 'load', 'RAM', 'disk', 'mount', 'reboot', 'updates', 'security', 'failed', 'temp', 'power', 'ntp', 'shiny', 'apache'
-$aligns = 'l', 'l', 'r', 'r', 'r', 'r', 'l', 'l', 'r', 'r', 'r', 'r', 'l', 'l', 'l', 'l'
+$titles = 'machine', 'status', 'up', 'load', 'RAM', 'disk', 'mount', 'reboot', 'updates', 'security', 'failed', 'looping', 'systemd', 'temp', 'power', 'ntp', 'shiny', 'apache'
+$aligns = 'l', 'l', 'r', 'r', 'r', 'r', 'l', 'l', 'r', 'r', 'r', 'r', 'l', 'r', 'l', 'l', 'l', 'l'
 $cells = @{}
 # a cell of the table: row (a machine), column, text and level
 function Set-Cell([int]$row, [int]$column, [string]$text, [string]$level) { $script:cells["$row,$column"] = @($text, $level) }
@@ -430,34 +451,67 @@ function Test-Machine([int]$row, [string]$name, [string]$path) {
     Set-Cell $row 10 "$($units.Count)" $level
     if ($units.Count -gt 0) { Add-Problem 'r' "failed units: $($v.failed_units)" }
   }
+  # services that fail and start again and again: systemd started them again by itself 10
+  # times or more a day since the boot, on average, and they are still at it
+  if (-not $v.ContainsKey('restarts') -or $v.restarts -eq '?') {
+    Set-Cell $row 11 '?' 'g'
+  } else {
+    $days = 1
+    if ((Test-Number $v.up) -and [long]$v.up -ge 172800) { $days = [long][math]::Floor([long]$v.up / 86400) }
+    $looping = @()
+    foreach ($word in @($v.restarts -split ' ' | Where-Object { $_ })) {
+      $times = $word -replace '^.*:', ''
+      if ((Test-Number $times) -and [long]$times -ge $days * 10) {
+        $looping += "$($word -replace ':[^:]*$', '') ($(Format-Count ([int]$times) 'restart'))"
+      }
+    }
+    $level = ''; if ($looping.Count -gt 0) { $level = 'r' }
+    Set-Cell $row 11 "$($looping.Count)" $level
+    if ($looping.Count -gt 0) { Add-Problem 'r' "failing and starting again: $($looping -join ', ')" }
+  }
+  # systemd: whether the start of the machine has finished. One that has not, 30 minutes after
+  # the boot, never will, and no timer runs until it does
+  $state = '?'; if ($v.systemd) { $state = $v.systemd }
+  if ($state -ceq 'running' -or $state -ceq 'degraded') { Set-Cell $row 12 $state '' }
+  elseif ($state -ceq 'starting' -or $state -ceq 'initializing') {
+    if ((Test-Number $v.up) -and [long]$v.up -ge 1800) {
+      Set-Cell $row 12 'stuck' 'r'
+      if ($v.systemd_waits) { $text = "systemd waits for $($v.systemd_waits)" } else { $text = 'systemctl list-jobs shows what systemd waits for' }
+      Add-Problem 'r' "its start never finished, so no timer runs (log rotation, apt, cleanups): $text"
+    } else { Set-Cell $row 12 'starting' 'y'; Add-Problem 'y' 'its start has not finished yet' }
+  }
+  elseif ($state -ceq 'maintenance') { Set-Cell $row 12 'maintenance' 'r'; Add-Problem 'r' 'systemd is in maintenance (the rescue or emergency target)' }
+  elseif ($state -ceq 'stopping') { Set-Cell $row 12 'stopping' 'y'; Add-Problem 'y' 'it is shutting down' }
+  elseif ($state -ceq 'offline') { Set-Cell $row 12 '-' 'g' }
+  else { Set-Cell $row 12 '?' 'g' }
   # temperature
   if (Test-Number $v.temp_c) {
     $level = ''
     if ([long]$v.temp_c -ge 70) { $level = 'y' }
     if ([long]$v.temp_c -ge 80) { $level = 'r' }
-    Set-Cell $row 11 "$($v.temp_c)C" $level
+    Set-Cell $row 13 "$($v.temp_c)C" $level
     if ($level) { Add-Problem $level "temperature is $($v.temp_c) C" }
-  } else { Set-Cell $row 11 '-' 'g' }
+  } else { Set-Cell $row 13 '-' 'g' }
   # power (Raspberry Pi)
   if (-not $v.ContainsKey('thr_now')) {
-    Set-Cell $row 12 '-' 'g'
+    Set-Cell $row 14 '-' 'g'
   } elseif ($v.thr_now -eq '?') {
-    Set-Cell $row 12 '?' 'g'
+    Set-Cell $row 14 '?' 'g'
   } elseif ($v.thr_now) {
-    Set-Cell $row 12 'now' 'r'
+    Set-Cell $row 14 'now' 'r'
     Add-Problem 'r' "power supply, now: $($v.thr_now -replace ',', ', ')"
     if ($v.thr_boot -and $v.thr_boot -ne $v.thr_now) { Add-Problem 'y' "power supply, since the boot: $($v.thr_boot -replace ',', ', ')" }
   } elseif ($v.thr_boot) {
-    Set-Cell $row 12 'since boot' 'y'
+    Set-Cell $row 14 'since boot' 'y'
     Add-Problem 'y' "power supply, since the boot: $($v.thr_boot -replace ',', ', ')"
-  } else { Set-Cell $row 12 'ok' '' }
+  } else { Set-Cell $row 14 'ok' '' }
   # NTP
-  if ($v.ntp -eq 'yes') { Set-Cell $row 13 'yes' '' }
-  elseif ($v.ntp -eq 'no') { Set-Cell $row 13 'no' 'y'; Add-Problem 'y' 'the clock is not synced (NTP)' }
-  else { Set-Cell $row 13 '?' 'g' }
+  if ($v.ntp -eq 'yes') { Set-Cell $row 15 'yes' '' }
+  elseif ($v.ntp -eq 'no') { Set-Cell $row 15 'no' 'y'; Add-Problem 'y' 'the clock is not synced (NTP)' }
+  else { Set-Cell $row 15 '?' 'g' }
   # the services
-  Set-ServiceCell $row 14 $v.shiny 'Shiny Server'
-  Set-ServiceCell $row 15 $v.apache 'Apache'
+  Set-ServiceCell $row 16 $v.shiny 'Shiny Server'
+  Set-ServiceCell $row 17 $v.apache 'Apache'
 }
 
 # what went wrong with the login, from the exit code and what ssh said

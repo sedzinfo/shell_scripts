@@ -105,7 +105,9 @@ inspect() {
   local stale=0 remote_refs="" targets=() rows=() sorted=() colors=("" "$green" "$yellow" "" "$red" "$grey")
   local -A merged_into=()
   repo=$(basename "$dir")
-  current=$(git -C "$dir" symbolic-ref -q --short HEAD) || current=""
+  # without --short, which gives heads/main when a tag is named main too
+  current=$(git -C "$dir" symbolic-ref -q HEAD) || current=""
+  current=${current#refs/heads/}
   if [ -z "$(git -C "$dir" for-each-ref --count=1 refs/heads)" ]; then return 0; fi
   if ! git -C "$dir" remote get-url origin > /dev/null 2>&1; then
     no_origin=$((no_origin + 1)); return 0

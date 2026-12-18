@@ -78,7 +78,8 @@ for dir in "$root"/*; do
   repo=$(basename "$dir")
   wanted "$repo" || continue
   checked=$((checked + 1))
-  branch=$(git -C "$dir" rev-parse --abbrev-ref HEAD 2> /dev/null)
+  # without --abbrev-ref, which gives heads/main when a tag is named main too
+  if branch=$(git -C "$dir" symbolic-ref -q HEAD); then branch=${branch#refs/heads/}; else branch=HEAD; fi
   findings=(); hints=(); refused=0; warned=0; lfs_note=""; biggest=()
   seen=()
 

@@ -6,7 +6,9 @@
 # configuration file you changed is kept (the package's new one is put next to it, ending in
 # .dpkg-dist), and other questions get their default answer. They do not restart the machine.
 # A run that failed is a failed unit, which ssh_health_all.sh shows; what the runs printed:
-# journalctl -u apt-dist-upgrade. It shows what it would change and asks first. On every
+# journalctl -u apt-dist-upgrade. A release whose support ended, whose packages come only from
+# archive.debian.org or old-releases.ubuntu.com, gets no updates, so it gets no timer either:
+# the script says so and changes nothing. It shows what it would change and asks first. On every
 # machine of ~/.ssh/machines.txt, from this computer (each machine asks, and so does sudo where
 # it needs a password):
 #   ssh_run_all.sh --script setup/apt_upgrade_daily.sh
@@ -33,9 +35,9 @@ done
 # The machine has no copy of lib/helpers.sh when ssh_run_all.sh sends this script there, so
 # it has its own colors and question
 if [ -t 1 ]; then
-  red=$'\e[31m'; green=$'\e[32m'; reset=$'\e[0m'
+  red=$'\e[31m'; green=$'\e[32m'; yellow=$'\e[33m'; reset=$'\e[0m'
 else
-  red=''; green=''; reset=''
+  red=''; green=''; yellow=''; reset=''
 fi
 yes_no() {
   local answer
@@ -84,6 +86,25 @@ Persistent=true
 
 [Install]
 WantedBy=timers.target"
+
+# A release whose support ended moves to one of these archives, where it gets no more updates
+archives="archive.debian.org old-releases.ubuntu.com"
+# the sites apt takes the packages from, one per line
+sites() {
+  # shellcheck disable=SC2016 # $(SITE) is for apt-get, not for the shell
+  apt-get indextargets --format '$(SITE)' 2> /dev/null | sort -u
+}
+# whether every site is such an archive, so that a nightly upgrade could never find anything
+no_more_updates() {
+  local site host archived=1
+  while IFS= read -r site; do
+    [ -z "$site" ] && continue
+    host=${site#*://}; host=${host%%/*}; host=${host##*@}; host=${host%%:*}
+    [[ " $archives " == *" $host "* ]] || return 1
+    archived=0
+  done <<< "$(sites)"
+  return $archived
+}
 
 # the text a unit file of the timer should have
 text_of() {
@@ -147,6 +168,17 @@ if [ $remove -eq 1 ]; then
   fi
   "${as_root[@]}" systemctl reset-failed "$name.service" 2> /dev/null
   echo "${green}Taken away: this machine no longer updates itself${reset}"
+  exit 0
+fi
+
+# a release whose support ended: a timer would find nothing
+if no_more_updates; then
+  release=$(. /etc/os-release 2> /dev/null && echo "$PRETTY_NAME")
+  echo "${yellow}${release:-This release} gets no more updates:${reset} its packages come only from"
+  echo "$(sites | tr '\n' ' ' | sed 's/ $//; s/ /, /g'),"
+  echo "where releases go when their support ends. A nightly upgrade would find nothing, so"
+  echo "nothing was changed. A newer release of the system would get updates again."
+  [ $state != none ] && echo "The timer that is here finds nothing either: --remove takes it away"
   exit 0
 fi
 

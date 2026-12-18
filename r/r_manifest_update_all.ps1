@@ -109,8 +109,10 @@ $manifestCode = @(
 # commits manifest.json alone and pushes it, when that pushes nothing else; says why not
 # otherwise. The manifest stays written either way
 function Push-Manifest([string]$dir) {
-  $branch = git -C $dir symbolic-ref --short -q HEAD 2> $null
+  # without --short, which gives heads/main when a tag is named main too
+  $branch = git -C $dir symbolic-ref -q HEAD 2> $null
   if ($LASTEXITCODE -ne 0 -or -not $branch) { Write-Host '    not pushed: not on a branch'; return $false }
+  $branch = $branch -creplace '^refs/heads/', ''
   $remote = git -C $dir config "branch.$branch.remote"
   $merge = git -C $dir config "branch.$branch.merge"
   if (-not $remote -or -not $merge) { Write-Host "    not pushed: $branch does not track a branch on GitHub"; return $false }

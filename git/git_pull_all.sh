@@ -17,6 +17,13 @@ root="${1:-$HOME/GitHub}"
 ask_folder
 pulled=(); current=0; failed=()
 
+# the branch a repository is on (also without commits yet), or nothing on a detached HEAD;
+# without --short, which gives heads/main when a tag is named main too
+branch_of() {
+  local ref
+  ref=$(git -C "$1" symbolic-ref -q HEAD) && printf '%s\n' "${ref#refs/heads/}"
+}
+
 shopt -s dotglob
 # fetch first, all at once (8 at a time), the repositories the loop below would fetch: so
 # that a reset is offered only when GitHub could be reached
@@ -24,7 +31,7 @@ to_fetch=()
 # * and not */: the / would put sedzinfo after sedzinfo.github.io in the C locale
 for dir in "$root"/*; do
   [ -e "$dir/.git" ] || continue
-  branch=$(git -C "$dir" symbolic-ref -q --short HEAD) || continue
+  branch=$(branch_of "$dir") || continue
   [ -n "$(git -C "$dir" config "branch.$branch.merge")" ] && to_fetch+=("$dir")
 done
 fetch_all "${to_fetch[@]}"
@@ -33,7 +40,7 @@ for dir in "$root"/*; do
   [ -e "$dir/.git" ] || continue
   name=$(basename "$dir")
   # the branch, also in a repository without commits yet
-  branch=$(git -C "$dir" symbolic-ref -q --short HEAD) || branch=HEAD
+  branch=$(branch_of "$dir") || branch=HEAD
   echo
   banner "${bold}$name${reset}  ($branch)"
 

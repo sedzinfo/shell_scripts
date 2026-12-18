@@ -37,7 +37,6 @@ try { . "$PSScriptRoot/../lib/helpers.ps1" } catch { Write-Host $_; exit 1 }
 if ($Clean -and $Accept) { Write-Host 'Either -Clean or -Accept, not both'; exit 1 }
 if ($Clean) { $mode = 'clean' } elseif ($Accept) { $mode = 'accept' } else { $mode = 'report' }
 
-# the first argument that is an existing folder is the folder, the others are packages
 # the folder is given as a path: a plain word is a package, as a package's name may also be a
 # folder here
 $Root = $null; $only = @()

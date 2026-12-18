@@ -36,6 +36,13 @@ done
 ask_folder
 root=$(cd "$root" && pwd)
 
+# the branch a repository is on (also without commits yet), or nothing on a detached HEAD;
+# without --short, which gives heads/main when a tag is named main too
+branch_of() {
+  local ref
+  ref=$(git -C "$1" symbolic-ref -q HEAD) && printf '%s\n' "${ref#refs/heads/}"
+}
+
 # the repositories, and a misspelled name, which would otherwise push nothing, quietly
 folders=(); found=()
 shopt -s dotglob
@@ -60,7 +67,7 @@ fi
 # that a repository behind GitHub is seen
 to_fetch=()
 for dir in "${folders[@]}"; do
-  branch=$(git -C "$dir" symbolic-ref -q --short HEAD)
+  branch=$(branch_of "$dir")
   [ -n "$branch" ] && [ -n "$(git -C "$dir" config "branch.$branch.merge")" ] && to_fetch+=("$dir")
 done
 fetch_all "${to_fetch[@]}"
@@ -75,7 +82,7 @@ dirs=(); repos=(); branches=(); shas=(); upstreams=(); remotes=(); merges=(); ah
 for dir in "${folders[@]}"; do
   repo=$(basename "$dir")
   # the branch (also in a repository without commits yet) and where it is pushed to
-  branch=$(git -C "$dir" symbolic-ref -q --short HEAD); remote=""; merge=""
+  branch=$(branch_of "$dir"); remote=""; merge=""
   if [ -n "$branch" ]; then
     remote=$(git -C "$dir" config "branch.$branch.remote"); merge=$(git -C "$dir" config "branch.$branch.merge")
   fi

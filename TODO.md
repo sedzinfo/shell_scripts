@@ -128,9 +128,6 @@ same day (`systemctl is-system-running`: degraded, from the failed units). Left:
 
 ## Texts and comments
 
-- `r_article_caches_stale_all.ps1`, line 40: "the first argument that is an existing folder is
-  the folder, the others are packages" is an old comment, and the one after it says otherwise.
-  Decide whether to delete it.
 - `setup/machine_new.sh` has `licence` in three texts it shows (American: license).
 
 ## The table at the end

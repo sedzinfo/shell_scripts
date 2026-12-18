@@ -175,7 +175,7 @@ check_folders() {
 
 # repairs and updates one plugin; the arrays above collect what happened to it
 update_plugin() {
-  local dir=$1 name meta path old_mode wrong open repo before behind ahead target resolved
+  local dir=$1 name meta path old_mode wrong open repo before behind ahead target resolved branch
   local links=() submodules=() edits=() repairs=()
   name=$(basename "$dir")
   if [ ! -d "$dir/.git" ]; then
@@ -265,7 +265,9 @@ update_plugin() {
     failed+=("$name"); return
   fi
   if ! git -C "$dir" rev-parse --verify --quiet '@{u}' > /dev/null; then
-    echo "  ${yellow}branch $(git -C "$dir" rev-parse --abbrev-ref HEAD) follows no branch on GitHub (renamed or deleted there?): skipped${reset}"
+    # without --abbrev-ref, which gives heads/main when a tag is named main too
+    branch=$(git -C "$dir" symbolic-ref -q HEAD) || branch=HEAD
+    echo "  ${yellow}branch ${branch#refs/heads/} follows no branch on GitHub (renamed or deleted there?): skipped${reset}"
     skipped+=("$name"); return
   fi
   behind=$(git -C "$dir" rev-list --count 'HEAD..@{u}')

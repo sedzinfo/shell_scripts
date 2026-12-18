@@ -397,7 +397,7 @@ step "RStudio" "RStudio Desktop, newest version, from Posit." rstudio_step
 step "Shiny Server and RStudio Server" "Posit's servers, newest versions, which start with the computer: the Shiny apps in /srv/shiny-server at http://localhost:3838, and RStudio in the browser at http://localhost:8787. Need the R step." servers_step
 step "LaTeX" "${latex[*]}" latex_step
 step "Docker" "${docker[*]}; you go in the docker group, to use it without sudo." docker_step
-step "Apps" "${apps[*]}. The VirtualBox Extension Pack is free only for personal and educational use; the licence of the Microsoft fonts is accepted for you." apps_step
+step "Apps" "${apps[*]}. The VirtualBox Extension Pack is free only for personal and educational use; the license of the Microsoft fonts is accepted for you." apps_step
 step "Games" "Steam from Valve, ${games[*]}" games_step
 step "VS Code and Sublime Text" "VS Code from Microsoft, with your ${#vscode_extensions[@]} extensions (Claude Code, Python, R, Jupyter, LaTeX Workshop, ...), and Sublime Text from Sublime HQ; both update with the system." editors_step
 step "Browsers" "Google Chrome and Microsoft Edge, each from its maker; both update with the system." browsers_step
@@ -407,7 +407,7 @@ step "TeamViewer" "From TeamViewer, which adds its repository." teamviewer_step
 step "PowerShell" "From Microsoft's repository for Ubuntu $ubuntu_version." powershell_step
 step "AWS CLI" "Amazon's command line tool (version 2) and its Session Manager plugin." aws_step
 step "Agent DVR" "iSpy's recorder for IP cameras, at http://localhost:8090; its installer asks its own questions." agentdvr_step
-step "AfterShot Pro 3" "Corel's photo editor (2017), from Corel; asks for a licence key." aftershot_step
+step "AfterShot Pro 3" "Corel's photo editor (2017), from Corel; asks for a license key." aftershot_step
 step "Network tools" "${network[*]}. Wireshark can capture as your user." network_step
 step "Security checks" "${security[*]}: a virus scanner, rootkit checks, and a check of the installed files." security_step
 [ $list -eq 1 ] && exit 0
@@ -422,7 +422,7 @@ if [ $restart -eq 1 ]; then
 elif [ $relogin -eq 1 ]; then
   echo "${yellow}Log out and in again, for the docker, vboxusers and wireshark groups.${reset}"
 fi
-echo "By hand: RealVNC Viewer from realvnc.com (it has no download link for scripts), and Mplus with your licence."
+echo "By hand: RealVNC Viewer from realvnc.com (it has no download link for scripts), and Mplus with your license."
 echo "Next: git_clone_all.sh downloads your repositories, r_install_dependencies.sh the R packages each one needs."
 echo "setup/tmux_setup.sh gives tmux the settings and plugins kept in setup/tmux.conf."
 echo "setup/rstudio_setup.sh gives RStudio the settings kept in setup/rstudio/."
