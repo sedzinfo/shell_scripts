@@ -270,6 +270,7 @@ passes() {
 # and push took, and what happened
 line() { printf '%-32s %-12s %7s %7s %s' "$1" "$2" "$3" "$4" "$5"; }
 
+banner "Repositories"
 echo "Looking for commits not on GitHub yet in $root"
 [ $strict -eq 1 ] && echo "Strict: notes also stop a push"
 [ $dry_run -eq 1 ] && echo "Dry run: nothing is changed or pushed"

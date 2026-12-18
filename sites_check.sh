@@ -33,11 +33,11 @@ check_packages 'Rscript:r-base-core:runs R'
 command -v Rscript > /dev/null || exit 1
 needed=(curl)
 [ "$apps" = apps ] && needed+=(chromote)
-Rscript -e 'missing <- Filter(function(p) !requireNamespace(p, quietly = TRUE), commandArgs(TRUE))
-  if (length(missing)) {
-    cat("The R packages", toString(missing), "are missing; in R: install.packages(", deparse(missing), ")\n")
-    quit(status = 1)
-  }' "${needed[@]}" || exit 1
+# named when missing. Each line is a whole statement, joined with ; into one line: Rscript on
+# Windows (Git Bash) runs only the first line of the code after -e
+check_code='missing <- Filter(function(p) !requireNamespace(p, quietly = TRUE), commandArgs(TRUE))
+if (length(missing)) { cat("The R packages", toString(missing), "are missing; in R: install.packages(", deparse(missing), ")\n"); quit(status = 1) }'
+Rscript -e "${check_code//$'\n'/; }" "${needed[@]}" || exit 1
 
 # the apps need Chrome or Chromium, where chromote looks for them on Linux (on a
 # Mac it finds Chrome by itself); without it the apps are reported as not checked

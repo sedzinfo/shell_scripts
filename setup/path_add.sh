@@ -54,6 +54,7 @@ listed_in() {
 
 files=("$HOME/.bashrc")
 [ -f "$HOME/.zshrc" ] && files+=("$HOME/.zshrc")
+banner "PATH"
 for file in "${files[@]}"; do
   # the folders this file does not put on the PATH yet
   missing=()
@@ -70,6 +71,8 @@ for file in "${files[@]}"; do
   fi
 done
 
+echo
+banner "${bold}Summary${reset}"
 for folder in "${folders[@]}"; do
   case ":$PATH:" in
     *":$folder:"*) ;;

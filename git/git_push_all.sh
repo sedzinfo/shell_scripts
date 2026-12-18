@@ -124,6 +124,7 @@ done
 
 # what is pushed, and the question before anything is
 if [ ${#dirs[@]} -gt 0 ]; then
+  banner "Repositories"
   echo "Commits to push in $root:"
   # the titles of the columns, in grey; "uncommitted" (the files that stay here) only when
   # there are some

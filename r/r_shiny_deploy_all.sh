@@ -199,7 +199,8 @@ read -r server running <<< "$(value server)"
 url=$(value url); public=$(value public)
 read -r -a missing <<< "$(value missing)"
 
-echo "${bold}${host}${reset}: Shiny Server $server ($running), apps in $site$([ "$(value writable)" = 1 ] || echo ", copied with sudo")"
+# the machine is the title of what follows
+banner "${bold}${host}${reset}: Shiny Server $server ($running), apps in $site$([ "$(value writable)" = 1 ] || echo ", copied with sudo")"
 to_copy=()
 for app in "${apps[@]}"; do
   there_hash=$(awk -v app="$app" '$1 == "app" && $2 == app {print $3; exit}' <<< "$state")

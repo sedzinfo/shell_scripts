@@ -190,6 +190,8 @@ foreach ($yml in $ymls) {
   if (-not $name) { continue }
   if ($only.Count -gt 0 -and -not ($only | Where-Object { $_ -ceq $name -or $_ -ceq (Split-Path -Leaf $dir) })) { continue }
   $checked++
+  # the title once, above the first site: none when no site is found
+  if ($checked -eq 1) { Write-Banner 'Sites' }
   # the folder the site is built into: destination in _pkgdown.yml, or docs
   $dest = Select-String -LiteralPath $yml.FullName -Pattern '^destination:\s*["'']?([^"''#\s]+)' | Select-Object -First 1 | ForEach-Object { $_.Matches[0].Groups[1].Value }
   if (-not $dest) { $dest = 'docs' }
@@ -289,8 +291,10 @@ foreach ($yml in $ymls) {
 }
 
 Write-Host ''
+Write-Banner 'Summary'
 if ($checked -eq 0) {
-  Write-Host "No packages with a _pkgdown.yml in $Root"; exit 1
+  if ($only.Count -gt 0) { Write-Host "No packages with a _pkgdown.yml named $($only -join ' ') in $Root" } else { Write-Host "No packages with a _pkgdown.yml in $Root" }
+  exit 1
 } elseif ($attention -eq 0) {
   Write-Host "All $checked site(s) are up to date" -ForegroundColor Green
 } else {

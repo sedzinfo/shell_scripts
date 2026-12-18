@@ -165,6 +165,8 @@ while IFS= read -r yml; do
   [ -n "$name" ] || continue
   wanted "$name" "$(basename "$dir")" || continue
   checked=$((checked + 1))
+  # the title once, above the first site: none when no site is found
+  [ $checked -eq 1 ] && banner "Sites"
   # the folder the site is built into: destination in _pkgdown.yml, or docs
   dest=$(awk -F': *' '/^destination:/ { gsub(/["'\''\r]/, "", $2); sub(/[ \t]+#.*$/, "", $2); print $2; exit }' "$yml")
   dest=${dest:-docs}
@@ -253,6 +255,7 @@ done < <(find "$root" -maxdepth 3 \( -name .git -o -name '*.Rcheck' -o -name ren
            -o -name _pkgdown.yml -type f -print | sort)
 
 echo
+banner "${bold}Summary${reset}"
 if [ $checked -eq 0 ]; then
   echo "No packages with a _pkgdown.yml${only[*]:+ named ${only[*]}} in $root"; exit 1
 elif [ $attention -eq 0 ]; then

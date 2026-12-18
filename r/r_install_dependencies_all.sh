@@ -98,6 +98,7 @@ for package in $(printf '%s\n' "${!needed_by[@]}" | LC_ALL=C sort); do
     wanted+=("$package")
   fi
 done
+banner "Dependencies"
 echo "${#descriptions[@]} $what in $root ($(tr '|' ' ' <<< "$fields")): ${#wanted[@]} R packages"
 if [ ${#own_needed[@]} -gt 0 ]; then
   echo "${grey}Your own, left out (r_install_all.sh installs them): ${own_needed[*]}${reset}"

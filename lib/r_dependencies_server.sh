@@ -62,7 +62,9 @@ lib=/usr/local/lib/R/site-library
 arch=$(dpkg --print-architecture 2> /dev/null || uname -m)
 release=$(. /etc/os-release 2> /dev/null && echo "${UBUNTU_CODENAME:-${VERSION_CODENAME:-}}")
 system=$(. /etc/os-release 2> /dev/null && echo "${PRETTY_NAME:-}")
-echo "${bold}$(hostname)${reset}: ${system:-Linux}, $arch, R $(Rscript -e 'cat(format(getRversion()))' 2> /dev/null)"
+# the machine is the title of what follows, below what the script that sent this part showed
+echo
+banner "${bold}$(hostname)${reset}: ${system:-Linux}, $arch, R $(Rscript -e 'cat(format(getRversion()))' 2> /dev/null)"
 
 # pak knows Ubuntu and Debian but not the systems built on them (Linux Mint, Pop!_OS, ...),
 # so those are given as the Ubuntu version they are built on (as in r_install_dependencies.sh)

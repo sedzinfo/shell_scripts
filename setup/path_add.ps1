@@ -47,6 +47,7 @@ $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment')
 $path = [string]$key.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
 $kind = if ($null -ne $key.GetValue('Path')) { $key.GetValueKind('Path') } else { [Microsoft.Win32.RegistryValueKind]::ExpandString }
 $missing = @($folders | Where-Object { -not (Test-Listed $path $_) })
+Write-Banner 'PATH'
 $folders | Where-Object { $missing -notcontains $_ } | ForEach-Object { Write-Host "Already on your PATH: $_" }
 if ($missing.Count -gt 0) {
   $key.SetValue('Path', (Add-Missing $path), $kind)
@@ -65,6 +66,8 @@ $key.Close()
 
 # this window too: the PATH of a window is its own, taken when it opened
 $env:Path = Add-Missing $env:Path
+Write-Host ''
+Write-Banner 'Summary'
 Write-Host 'Their scripts now run by name, such as git_status_all.ps1 and hw_watch.ps1, in this window and in new ones'
 Write-Host '(in VS Code and its terminals once VS Code is started again)'
 exit 0

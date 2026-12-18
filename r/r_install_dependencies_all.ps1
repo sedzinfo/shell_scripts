@@ -134,6 +134,7 @@ $names = [string[]]@($needed.Keys)
 [Array]::Sort($names, [StringComparer]::Ordinal)
 $wanted = @($names | Where-Object { -not $own.ContainsKey($_) })
 $ownNeeded = @($names | Where-Object { $own.ContainsKey($_) })
+Write-Banner 'Dependencies'
 Write-Host "$($descriptions.Count) $what in $Root ($($fields -replace '\|', ' ')): $($wanted.Count) R packages"
 if ($ownNeeded.Count -gt 0) {
   Write-Host "Your own, left out (r_install_all installs them): $($ownNeeded -join ' ')" -ForegroundColor DarkGray

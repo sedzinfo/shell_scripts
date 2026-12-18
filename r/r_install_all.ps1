@@ -98,6 +98,7 @@ if ($LASTEXITCODE -ne 0 -or -not $lib) { Write-Host 'R could not tell its librar
 $lib = [IO.Path]::GetFullPath("$lib")
 
 $packages = $dirs | ForEach-Object { Get-Field (Join-Path $_ 'DESCRIPTION') 'Package' }
+Write-Banner 'Packages'
 Write-Host "$($dirs.Count) package(s) in $Root, to install into ${lib}:"
 Write-Host "  $($packages -join ' ')"
 foreach ($line in $skipped) { Write-Host "Skipped: $line" }

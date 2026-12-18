@@ -250,7 +250,8 @@ $missing = @((Get-Value 'missing') -split ' ' | Where-Object { $_ })
 
 $sudoNote = ''
 if ((Get-Value 'writable') -ne '1') { $sudoNote = ', copied with sudo' }
-Write-Host "${hostName}: Shiny Server $server ($running), apps in $site$sudoNote"
+# the machine is the title of what follows
+Write-Banner "${hostName}: Shiny Server $server ($running), apps in $site$sudoNote"
 $toCopy = @()
 foreach ($app in $apps) {
   $thereHash = ''

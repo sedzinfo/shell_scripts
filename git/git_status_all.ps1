@@ -42,6 +42,7 @@ if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
 
 $attention = 0
 
+Write-Banner 'Repositories'
 # the repositories; unless -NoFetch, all fetched first, 8 at a time
 $repos = @(Get-ChildItem -LiteralPath $Folder -Directory |
   Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName '.git') } | ForEach-Object { $_.FullName })
@@ -153,6 +154,7 @@ foreach ($row in $rows) {
 }
 
 Write-Host ''
+Write-Banner 'Summary'
 if ($attention -eq 0) {
   Write-Host 'Everything is on GitHub' -ForegroundColor Green
 } elseif ($attention -eq 1) {

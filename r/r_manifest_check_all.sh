@@ -51,6 +51,8 @@ for dir in "$root"/*; do
   [ -f "$dir/manifest.json" ] || continue
   wanted "$app" || continue
   checked=$((checked + 1))
+  # the title once, above the first app: none when no app is found
+  [ $checked -eq 1 ] && banner "Apps"
   listed=$(jq -r '.files | keys[]' "$dir/manifest.json" | sort)
   # what the app needs: tracked files of R/ and inst/, and the files at the top a golem app runs from
   needed=$(git -C "$dir" ls-files -- R inst app.R DESCRIPTION NAMESPACE 2> /dev/null | sort)
@@ -83,6 +85,7 @@ for dir in "$root"/*; do
 done
 
 echo
+banner "${bold}Summary${reset}"
 if [ $checked -eq 0 ]; then
   echo "No apps with a manifest.json${only[*]:+ named ${only[*]}} in $root"; exit 1
 elif [ $problems -eq 0 ]; then

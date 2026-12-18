@@ -121,18 +121,25 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
 ## Windows
 
 - All the `.ps1` scripts were checked on MS-7D86 in Windows PowerShell 5.1 (2026-12-15). Not
-  tried there: PowerShell 7 (installed 2026-12-18; only the 8 new scripts ran in it); a real run of `speed_disk.ps1` (no fio,
-  only a stand-in for it), of `speed_lan.ps1` (no machine has iperf3) and of the scripts that
-  change a machine (only their `-Check`); and installing a program with winget (only that
-  winget has the eight packages the scripts ask for).
+  tried there: PowerShell 7 (installed 2026-12-18), but for the 8 new scripts, `ssh_run_all`,
+  `ssh_health_all`, `git_status_all`, `r_manifest_check_all`, `r_pkgdown_stale_all`,
+  `r_install_dependencies_all` (`-Check`), `setup/path_add` and `speed_disk -List`; a real run
+  of `speed_disk.ps1` (no fio, only a stand-in for it), of `speed_lan.ps1` (no machine has
+  iperf3) and of the scripts that change a machine (only their `-Check`); and installing a
+  program with winget (only that winget has the eight packages the scripts ask for).
+- The PATH of the user on MS-7D86 lacks the `pdf` and `xlsx` folders (2026-12-18), so their
+  scripts (`pdf_info.ps1`, `xlsx_compare.ps1` and the others) do not run there by name.
+  `setup\path_add.ps1` adds them. Its banners (2026-12-18) were tried with a test registry key,
+  not on the real PATH.
 - `speed_disk.ps1` takes its drives from `Get-PhysicalDisk` since 2026-12-18, as `hw_disks.ps1`
   does, so it now sees the two Intel SSDs of MS-7D86 (drives 0 and 1): they are dynamic disks,
   which `Get-Disk` leaves out. A dynamic drive has no volume of its own, so it is only read,
   straight from the drive. Only `-List` ran (5.1 and 7); a real run on them needs fio and
   PowerShell run as administrator.
-- `git_pull_all.ps1` and `git_push_all.ps1` still fetch one repository at a time; their bash
-  versions fetch 8 at a time. `Invoke-FetchAll` in `lib/helpers.ps1` could do it for them, as
-  `fetch_all` does for the bash scripts.
+- When a fetch that needed a password, a passphrase or a new host key fails again on its second
+  try, `git_pull_all.ps1` shows what git said on the first try and `git_pull_all.sh` what it
+  said on the second: `Invoke-FetchAll` sends the errors of the second try to `$null`
+  (2026-12-18). Both say then that the fetch failed.
 - `pdf_comments.ps1` and `pdf_compare.ps1` (2026-12-17) have run only in PowerShell 7 on Linux,
   with mutool 1.23. Not tried on Windows: Windows PowerShell 5.1, Greek file names and text in
   its console, and the programs winget installs: typst, poppler, and mutool 1.28, whose
@@ -158,24 +165,19 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
   wrong then: `r_pkgdown_all` and `r_document_all` end with 1 when they find nothing to do. All the
   packages have both now. Decide whether those two should count them as "nothing done" instead.
 
-## Banners
-
-- These print no banner at all, against the rule that every part starts with one, as
-  `r_actions_all` did until 2026-12-18 (found then): `git_status_all`,
-  `r_install_dependencies_all`, `r_manifest_check_all`, `r_pkgdown_stale_all`,
-  `setup/path_add` and `history_dedup.sh`. `speed_disk --list` prints its rows with none
-  either (a real run starts each drive with a line of `#`). Left out on purpose:
-  `hw_traffic.sh`, which shows speedometer's screen, and `setup/apt_upgrade_daily.sh`, which
-  prints under the banner `ssh_run_all` gives each machine.
-
 ## The bash scripts in Git Bash
 
-- On Windows the `.ps1` versions do this right, so it matters only for running the `.sh` ones
-  there (2026-12-16):
-  - `r_document_all.sh` says "up to date" for packages whose help pages are out of date:
-    `changed_files` expects two spaces after the checksum, and `md5sum` writes ` *` there.
-  - `r_manifest_update_all.sh` fails for every app: `Rscript` on Windows runs only the first line
-    of the code after `-e`, and crashes when that line is empty, as it is there.
+- On Windows the `.ps1` versions are the ones to use; these notes matter only for running the
+  `.sh` ones there. The R installer does not put R's `bin` folder on the PATH, so in Git Bash
+  the R scripts stop with "Missing: Rscript" until it is added (the `.ps1` versions find R
+  themselves).
+- `r_pkgdown_all.sh`, `r_screenshots_all.sh` and `sites_check.sh` have not run as a whole in Git
+  Bash: only the `Rscript -e` lines that were made one line on 2026-12-18.
+- `r_install_dependencies.sh` (fixed 2026-12-18) gave the same output in Git Bash as the `.ps1`,
+  on a package, a package with a missing dependency and a folder of `.R` files, up to the
+  question before installing; on Linux (gigabyte) the same output as before. Not tried: an
+  install from Git Bash, and macOS, where it now leaves out the compilers and the system
+  packages too.
 
 ## tmux_setup
 
@@ -379,12 +381,21 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
 - A 404 for a universe (seen once, while R-universe was rebuilding) shows as "No R-universe for
   the owner" and is not tried again. Decide whether it should be.
 
-## r_actions_all
+## r_prepare_all
 
-- In a .ps1 that loads lib, a variable named `status`, `token`, `apiError` or `apiStop` is the
-  same variable as lib's, so `Get-GitHub` overwrites it: `r_universe_all.ps1` had this bug
-  (fixed). Check `r_actions_all.ps1`, `r_pkgdown_stale_all.ps1` and the other scripts that call
-  `Get-GitHub`.
+- Its install step is its own copy of `r_install_all`, with less in it (2026-12-18): a package
+  in two folders is installed twice, and the last one wins; `R CMD INSTALL` gets no `-l`, so
+  there is no other library when R's first one cannot be written to; and a failure for a
+  missing package gets no hint to `r_install_dependencies`. Its other steps run the script of
+  this folder that does them: this one could run `r_install_all.sh` too.
+
+## r_pkgdown_all
+
+- It does not look for stale article caches, and neither do `r_prepare_all` and
+  `git_push_prepared_all`, which build the sites with it (2026-12-18). A build reuses a stale
+  cache, so these can build, and commit, articles that show what old code printed. Running
+  `r_article_caches_stale_all --clean --yes` for the packages it builds, before the build,
+  would prevent it.
 
 ## Copies of the lib helpers
 
@@ -403,18 +414,30 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
   (in `ssh_run_all.ps1` and `ssh_health_all.ps1`). `ddns_check.ps1` and `lan_devices.ps1` each
   build their own runspace pool: an `Invoke-Parallel` in lib, the counterpart of `in_parallel`,
   could serve both.
+- `branch_of` / `Get-Branch` (the branch, read without `--short`) is copied in `git_pull_all`,
+  `git_push_all` and `git_push_prepared_all`, bash and PowerShell (2026-12-18). It could move
+  into lib, which takes the copy of `git_push_prepared_all` out: decide.
 - The packing of a script for ssh (gzip, then base64, without the `\r`) is copied in
-  `setup/shiny_server_install` and, since 2026-12-18, in `ssh_run_all`, bash and PowerShell.
-  `shiny_server_install.sh` cannot load lib, as it runs on the machine too.
+  `setup/shiny_server_install`, `setup/shiny_server_https`, `r_install_dependencies_all`,
+  `r_shiny_deploy_all` and, since 2026-12-18, `ssh_run_all`, bash and PowerShell
+  (`ssh_health_all` packs with base64 only). `shiny_server_install.sh` and
+  `shiny_server_https.sh` cannot load lib, as they run on the machine too.
+- PowerShell has no counterpart in lib of `ask_folder` and of `package_files` /
+  `package_name` / `wanted` (2026-12-18): 24 `.ps1` files ask for the folder with a loop of
+  their own, and 11 search for the DESCRIPTION files with code of their own. These are the
+  lines the scripts repeat most; two functions in `lib/helpers.ps1` could take them.
+- Also copied (2026-12-18): `Install-Missing`, the same 23 lines in `git_clone_all.ps1` and
+  `r_actions_all.ps1` (the counterpart of `check_packages`, which lib has for bash only);
+  `Protect-Argument` and `Read-Output` in `ssh_run_all.ps1` and `setup/ssh_setup_keys.ps1`;
+  `Get-PageCount` in `pdf_compare.ps1` and `pdf_compress.ps1`; `Split-Nul` in
+  `git_emails_all.ps1` and `git_large_files_all.ps1`; `uses_lfs` in `git_large_files_all.sh`
+  and `r_universe_all.sh` (two versions). A size in bytes is written by 11 functions of their
+  own, not all in the same way: `Format-Size` and `Format-Bytes` in six `.ps1` files, and
+  `mb`, `size`, `gb`, `human` and `size_text` in five `.sh` files (`size` in units of 1000,
+  as git lfs writes them).
 - `pdf_compare` lists the PDFs of a folder with its own code. Its bash twin leaves out links
   (`find -type f`) and its PowerShell twin keeps them (`Get-ChildItem -File`), so the two
   disagree on a linked PDF. `pdf_names` / `Get-PdfNames` would give them the same list.
-
-## ssh_setup_keys
-
-- In `ssh_setup_keys.sh`, a "cannot reach it" line ends with the `\r` that ssh puts at the end
-  of some messages: nothing shows in a terminal, but a file or the mail of cron gets a `^M`.
-  The `.ps1` has none (2026-12-16).
 
 ## r_install_dependencies
 
@@ -427,11 +450,22 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
 
 - There are 54 scripts, and it is hard to tell them apart (2026-12-17). The README's table
   "Which script does what" lists them, and each one answers `--help` (`-?` on Windows).
-  Decide whether these become options of another script, which would leave 52:
+  Decide whether these become options of another script, which would leave 51:
   - `r_manifest_check_all` as `r_manifest_update_all --check`, the way `--check` means
     "only shows what it would do" in the other scripts.
   - `r_pkgdown_stale_all` as `r_pkgdown_all --stale`, which would build only the sites
     that are out of date.
+  - `git_push_all` as an option of `git_push_prepared_all` that skips the preparing and the
+    check (2026-12-18). 54 of the substantial lines of `git_push_all.sh` are in
+    `git_push_prepared_all.sh` too, and for commits that change no R package
+    `git_push_prepared_all` already pushes as `git_push_all` does. The option would keep the
+    one thing only `git_push_all` does: push a repository whose packages have uncommitted
+    changes.
+- `shiny_server_install` and `shiny_server_https` send themselves over ssh, and their `.ps1`
+  versions only send the `.sh` there (2026-12-18). `ssh_run_all --script` does the same for
+  `apt_upgrade_daily`, but it cannot pick one machine of the list (`ssh_health_all` can, by
+  name). With that, both could run the way `apt_upgrade_daily` does, without ssh code of
+  their own and without the two `.ps1` files.
 - `git_actions_all` and `r_actions_all` both read GitHub Actions: the first lists every
   workflow of every repository, the second only the build and check of each R package.
 
@@ -494,6 +528,12 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
   `~/GitHub/golemcrypto/.Renviron`, which the user `shiny` does not have. Decide how the key
   gets there: for example, a `.Renviron` in the app's folder, readable by `shiny` (R reads
   the one in the folder it starts in).
+- It installs the packages the apps need with `install.packages()` in
+  `lib/shiny_deploy_server.sh`, without the system packages (apt) they need (2026-12-18).
+  `r_install_dependencies_all --apps` installs the same list (Imports and Depends of the apps,
+  and pkgload) into the same library, with them, through `lib/r_dependencies_server.sh` and
+  pak. Decide whether the deploy should install through that part too, so that there is one
+  way to do it.
 
 ## r_install_dependencies_all
 

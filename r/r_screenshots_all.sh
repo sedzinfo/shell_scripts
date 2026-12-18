@@ -50,11 +50,11 @@ case "$to" in /*) ;; *) to="$PWD/$to" ;; esac
 # R is needed, so without it it stops
 check_packages 'Rscript:r-base-core:runs R'
 command -v Rscript > /dev/null || exit 1
-Rscript -e 'missing <- Filter(function(p) !requireNamespace(p, quietly = TRUE), commandArgs(TRUE))
-  if (length(missing)) {
-    cat("The R packages", toString(missing), "are missing; in R: install.packages(", deparse(missing), ")\n")
-    quit(status = 1)
-  }' chromote curl httpuv jsonlite pkgload processx || exit 1
+# the R packages it needs, named when missing. Each line is a whole statement, joined with ;
+# into one line: Rscript on Windows (Git Bash) runs only the first line of the code after -e
+check_code='missing <- Filter(function(p) !requireNamespace(p, quietly = TRUE), commandArgs(TRUE))
+if (length(missing)) { cat("The R packages", toString(missing), "are missing; in R: install.packages(", deparse(missing), ")\n"); quit(status = 1) }'
+Rscript -e "${check_code//$'\n'/; }" chromote curl httpuv jsonlite pkgload processx || exit 1
 # the apps need Chrome or Chromium, where chromote looks for them on Linux (on a Mac it finds
 # Chrome by itself)
 if [ "$(uname)" = Linux ] && [ -z "${CHROMOTE_CHROME:-}" ]; then

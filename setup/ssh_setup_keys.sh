@@ -154,6 +154,9 @@ copy_args() {
 logs_in() {
   login_error=$(ssh -o BatchMode=yes -o ConnectTimeout=10 -o ControlPath=none "${login_args[@]}" "$destination" true 2>&1 < /dev/null)
 }
+# the last line of what ssh said, without the \r that ends some of its messages, which a file
+# or the mail of cron would show as ^M (as Get-LastLine in the .ps1)
+last_line() { tr -d '\r' <<< "$1" | grep . | tail -n 1; }
 
 done_machines=(); asks=(); unreachable=(); already=0; set_up=0; line_number=0
 declare -A seen=()
@@ -185,7 +188,7 @@ while IFS= read -r line <&3 || [ -n "$line" ]; do
   case "$login_error" in
     *"Permission denied"*|*"Host key verification failed"*|*"No more authentication methods"*) ;;
     *)
-      echo "  ${red}cannot reach it: $(tail -n 1 <<< "$login_error")${reset}"
+      echo "  ${red}cannot reach it: $(last_line "$login_error")${reset}"
       unreachable+=("$machine"); continue ;;
   esac
   if [ $check -eq 1 ]; then
@@ -207,7 +210,7 @@ while IFS= read -r line <&3 || [ -n "$line" ]; do
     echo "  ${green}logs in without a password now${reset}"
     set_up=$((set_up + 1)); done_machines+=("$machine")
   else
-    echo "  ${red}still asks for a password: $(tail -n 1 <<< "$login_error")${reset}"
+    echo "  ${red}still asks for a password: $(last_line "$login_error")${reset}"
     echo "    the machine may not accept keys (PubkeyAuthentication no in /etc/ssh/sshd_config)"
     asks+=("$machine")
   fi

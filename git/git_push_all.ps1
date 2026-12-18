@@ -129,6 +129,7 @@ foreach ($folder in $folders) {
 
 # what is pushed, and the question before anything is
 if ($toPush.Count -gt 0) {
+  Write-Banner 'Repositories'
   Write-Host "Commits to push in ${Root}:"
   # the titles of the columns, in gray; "uncommitted" (the files that stay here) only when
   # there are some

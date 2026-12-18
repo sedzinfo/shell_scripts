@@ -47,8 +47,8 @@ command -v Rscript > /dev/null || exit 1
 if ! Rscript -e 'quit(status = as.integer(!requireNamespace("roxygen2", quietly = TRUE)))' 2> /dev/null; then
   echo "The R package roxygen2 is not installed."
   yes_no "Install it now, into your R library?" || exit 1
-  Rscript -e 'lib <- Sys.getenv("R_LIBS_USER"); dir.create(lib, recursive = TRUE, showWarnings = FALSE)
-              install.packages("roxygen2", lib = lib, repos = "https://cloud.r-project.org")' || exit 1
+  # on one line: Rscript on Windows (Git Bash) runs only the first line of the code after -e
+  Rscript -e 'lib <- Sys.getenv("R_LIBS_USER"); dir.create(lib, recursive = TRUE, showWarnings = FALSE); install.packages("roxygen2", lib = lib, repos = "https://cloud.r-project.org")' || exit 1
 fi
 installed=$(Rscript -e 'cat(as.character(packageVersion("roxygen2")))' 2> /dev/null)
 
@@ -105,9 +105,11 @@ snapshot() {
    fi)
 }
 
-# the files whose checksum differs between two snapshots: changed, new or removed
+# the files whose checksum differs between two snapshots: changed, new or removed. md5sum
+# writes two spaces between the checksum and the name, and on Windows (Git Bash) a space and
+# a * that marks the file as read as binary
 changed_files() {
-  diff <(printf '%s\n' "$1") <(printf '%s\n' "$2") | sed -n 's/^[<>] [0-9a-f]\{32\}  //p' | sort -u
+  diff <(printf '%s\n' "$1") <(printf '%s\n' "$2") | sed -n 's/^[<>] [0-9a-f]\{32\} [ *]//p' | sort -u
 }
 
 # a copy of a package for --check: what roxygen writes (man/, NAMESPACE,

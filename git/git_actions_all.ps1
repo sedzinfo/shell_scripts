@@ -30,6 +30,7 @@ foreach ($arg in $Owners) {
 }
 if ($names.Count -eq 0) { $names = @('sedzinfo') }
 
+Write-Banner 'Repositories'
 $token = Get-GitHubToken
 $me = ''
 if ($token) {

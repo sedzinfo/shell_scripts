@@ -225,7 +225,9 @@ function Get-GitHubToken {
 # reason in $script:apiError. After a token GitHub refuses, its limit of requests, or when it
 # cannot be reached, the questions that follow are not asked. A fault of GitHub's (500 and up)
 # or of the connection is tried again twice. It sends the token that the script puts in
-# $token, as $token = Get-GitHubToken.
+# $token, as $token = Get-GitHubToken. Once a script loads this file, $token, $status,
+# $apiError and $apiStop are the script's own variables too, so a script that asks GitHub uses
+# these names for nothing else (r_universe_all.ps1 once lost its $status to this function).
 # GitHub redirects the old name of a renamed repository to the new one. PowerShell itself
 # would follow without the token (curl keeps it), and a private repository then seemed not
 # to exist; so the redirect is followed here, with the token

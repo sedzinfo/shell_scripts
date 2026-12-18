@@ -381,6 +381,7 @@ function Format-Line([string]$repo, [string]$branch, [string]$commits, [string]$
   return '{0,-32} {1,-12} {2,7} {3,7} {4}' -f $repo, $branch, $commits, $time, $result
 }
 
+Write-Banner 'Repositories'
 Write-Host "Looking for commits not on GitHub yet in $Root"
 if ($Strict) { Write-Host 'Strict: notes also stop a push' }
 if ($DryRun) { Write-Host 'Dry run: nothing is changed or pushed' }

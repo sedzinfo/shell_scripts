@@ -64,6 +64,7 @@ fi
 lib=$(Rscript -e 'lib<-.libPaths()[1]; if(file.access(lib,2)!=0) lib<-Sys.getenv("R_LIBS_USER"); cat(lib)')
 [ -n "$lib" ] || { echo "R could not tell its library"; exit 1; }
 
+banner "Packages"
 echo "${#dirs[@]} package(s) in $root, to install into $lib:"
 echo "  $(for dir in "${dirs[@]}"; do printf '%s ' "$(field "$dir" Package)"; done)"
 [ ${#skipped[@]} -gt 0 ] && printf 'Skipped: %s\n' "${skipped[@]}"

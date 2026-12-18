@@ -112,6 +112,7 @@ plan() {
 }
 
 if [ "$list" -eq 1 ]; then
+	banner "Drives"
 	for name in "${drives[@]}"; do
 		row "$name" "$(lsblk -dn -o SIZE "/dev/$name" | tr -d ' ')" "$(describe "$name")"
 		row "" "" "$(plan "$name")"

@@ -33,6 +33,7 @@ done
 check_packages 'curl:curl:asks GitHub for the runs' 'jq:jq:reads the answers'
 command -v curl > /dev/null && command -v jq > /dev/null || exit 1
 
+banner "Repositories"
 token=$(github_token)
 me=""
 if [ -n "$token" ]; then

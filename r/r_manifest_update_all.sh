@@ -69,15 +69,17 @@ fi
 
 # the files of the app as rsconnect lists them, without the ones git ignores (such
 # as .Renviron, which would be deployed with its secrets); and a stop when a
-# package they use is not installed, which writeManifest would quietly leave out
-manifest_code='
-files <- rsconnect::listDeploymentFiles(".")
+# package they use is not installed, which writeManifest would quietly leave out.
+# One statement per line, joined with ; into one line: Rscript on Windows (Git Bash)
+# runs only the first line of the code after -e, and crashes when that line is empty
+manifest_code='files <- rsconnect::listDeploymentFiles(".")
 git <- suppressWarnings(system2("git", c("ls-files", "-co", "--exclude-standard"), stdout = TRUE, stderr = FALSE))
 if (is.null(attr(git, "status"))) files <- intersect(files, git)
 used <- unique(renv::dependencies(files, quiet = TRUE, progress = FALSE)$Package)
 missing <- setdiff(used, rownames(installed.packages()))
 if (length(missing)) stop("not installed here, so the manifest would leave them out: ", toString(missing), call. = FALSE)
 rsconnect::writeManifest(appDir = ".", appFiles = files, appPrimaryDoc = "app.R")'
+manifest_code=${manifest_code//$'\n'/; }
 
 # commits manifest.json alone and pushes it, when that pushes nothing else; says
 # why not otherwise. The manifest stays written either way

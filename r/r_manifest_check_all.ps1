@@ -48,6 +48,8 @@ foreach ($dir in Get-ChildItem -LiteralPath $Root -Directory | Sort-Object Name)
   if (-not (Test-Path -LiteralPath $manifest)) { continue }
   if ($only.Count -gt 0 -and $dir.Name -notin $only) { continue }
   $checked++
+  # the title once, above the first app: none when no app is found
+  if ($checked -eq 1) { Write-Banner 'Apps' }
   $listed = @((Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json).files.PSObject.Properties.Name | Sort-Object)
   # what the app needs: tracked files of R/ and inst/, and the files at the top a golem app runs from
   $needed = @(git -C $dir.FullName ls-files -- R inst app.R DESCRIPTION NAMESPACE 2> $null)
@@ -80,6 +82,7 @@ foreach ($dir in Get-ChildItem -LiteralPath $Root -Directory | Sort-Object Name)
 }
 
 Write-Host ''
+Write-Banner 'Summary'
 if ($checked -eq 0) {
   if ($only.Count -gt 0) { Write-Host "No apps with a manifest.json named $($only -join ' ') in $Root" } else { Write-Host "No apps with a manifest.json in $Root" }
   exit 1

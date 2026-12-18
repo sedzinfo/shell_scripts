@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Installs everything the R code of a repository needs: first the system
 # packages (apt) that the R packages need to compile, then the R packages.
+# On Windows (Git Bash) and macOS, R packages come ready built from CRAN, so
+# there it installs only those.
 # For an R package (a DESCRIPTION file) these are its Depends, Imports,
 # LinkingTo and Suggests; for other repositories (analyses, Quarto sites) the
 # packages that the .R/.Rmd/.qmd files load. It shows what is missing and asks
@@ -30,8 +32,14 @@ while [ ! -d "$repo" ]; do
 done
 repo=$(cd "$repo" && pwd)
 
-# R itself, with the compilers that R packages need on Linux; without R it stops
-check_packages 'Rscript:r-base-dev:runs R and compiles packages' 'gcc:build-essential:C and C++ compiler' 'gfortran:gfortran:Fortran compiler'
+# R itself, with the compilers that R packages need on Linux; without R it stops. Elsewhere
+# only R: there R finds its compilers itself (Rtools on Windows), if it needs them at all
+linux=0; [ "$(uname)" = Linux ] && linux=1
+if [ $linux -eq 1 ]; then
+  check_packages 'Rscript:r-base-dev:runs R and compiles packages' 'gcc:build-essential:C and C++ compiler' 'gfortran:gfortran:Fortran compiler'
+else
+  check_packages 'Rscript:r-base-dev:runs R'
+fi
 command -v Rscript > /dev/null || exit 1
 
 # R's own library in the home folder, so no sudo is needed for R packages
@@ -77,7 +85,9 @@ list="$tmp/list"
 #   R <package>                an R package that is not installed
 #   APT <package>              a system package the R packages need
 #   POST <command>             a command to run after the system packages (e.g. R CMD javareconf)
-REPO="$repo" DESCRIPTION_FILE="$description" OUT="$list" PLATFORM="$platform" Rscript -e '
+# The code runs from a file: Rscript on Windows (Git Bash) runs only the first line of the code
+# after -e
+cat > "$tmp/needs.R" << 'EOF'
   repo <- Sys.getenv("REPO"); description <- Sys.getenv("DESCRIPTION_FILE"); platform <- Sys.getenv("PLATFORM")
   if (nzchar(description)) {
     fields <- c("Depends", "Imports", "LinkingTo", "Suggests")
@@ -101,22 +111,26 @@ REPO="$repo" DESCRIPTION_FILE="$description" OUT="$list" PLATFORM="$platform" Rs
   missing <- wanted[!vapply(wanted, function(p) nzchar(system.file(package = p)), logical(1))]
   cat(length(wanted), "R packages needed,", length(missing), "not installed\n")
   out <- if (length(missing)) paste("R", missing) else character()
-  # the system packages, for all wanted packages and what they depend on
-  s <- tryCatch(
-    if (nzchar(platform)) pak::pkg_sysreqs(wanted, dependencies = NA, sysreqs_platform = platform)
-    else pak::pkg_sysreqs(wanted, dependencies = NA),
-    error = function(e) { cat("Could not work out the system packages for this system:", conditionMessage(e), "\n"); NULL })
-  if (is.null(s)) out <- c(out, "UNKNOWN system packages")
-  if (!is.null(s)) {
-    apt <- unlist(strsplit(sub(".*install\\s+", "", grep("install", s$install_scripts, value = TRUE)), "\\s+"))
-    # paste() of nothing would still give "APT ", a line without a package
-    apt <- apt[nzchar(apt)]
-    out <- c(out, if (length(apt)) paste("APT", apt), if (length(s$post_install)) paste("POST", s$post_install))
+  # the system packages, for all wanted packages and what they depend on: only on Linux, the
+  # only system pak knows them for (R packages for Windows and macOS come ready built)
+  if (Sys.info()[["sysname"]] == "Linux") {
+    s <- tryCatch(
+      if (nzchar(platform)) pak::pkg_sysreqs(wanted, dependencies = NA, sysreqs_platform = platform)
+      else pak::pkg_sysreqs(wanted, dependencies = NA),
+      error = function(e) { cat("Could not work out the system packages for this system:", conditionMessage(e), "\n"); NULL })
+    if (is.null(s)) out <- c(out, "UNKNOWN system packages")
+    if (!is.null(s)) {
+      apt <- unlist(strsplit(sub(".*install\\s+", "", grep("install", s$install_scripts, value = TRUE)), "\\s+"))
+      # paste() of nothing would still give "APT ", a line without a package
+      apt <- apt[nzchar(apt)]
+      out <- c(out, if (length(apt)) paste("APT", apt), if (length(s$post_install)) paste("POST", s$post_install))
+    }
   }
   writeLines(out, Sys.getenv("OUT"))
-' || exit 1
+EOF
+REPO="$repo" DESCRIPTION_FILE="$description" OUT="$list" PLATFORM="$platform" Rscript "$tmp/needs.R" || exit 1
 
-# 1. system packages: only the ones not installed yet
+# 1. system packages: only the ones not installed yet, and only on Linux (see above)
 missing_apt=()
 while read -r kind name; do
   [ "$kind" = "APT" ] && [ -n "$name" ] || continue
@@ -127,7 +141,10 @@ while read -r kind name; do
   [ "$name" = "default-jdk" ] && command -v javac > /dev/null && continue
   missing_apt+=("$name")
 done < "$list"
-if grep -q '^UNKNOWN ' "$list"; then
+if [ $linux -eq 0 ]; then
+  # none on Windows and macOS, and nothing said about them, as in r_install_dependencies.ps1
+  :
+elif grep -q '^UNKNOWN ' "$list"; then
   echo "System packages: not known (see above), so none are installed"
 elif [ ${#missing_apt[@]} -eq 0 ]; then
   echo "System packages: all installed"

@@ -108,6 +108,7 @@ try {
     exit 1
   }
 
+  Write-Banner 'Repositories'
   Write-Host "Old Git LFS versions in the repositories of $Root"
   Write-Host '(the local copies in .git\lfs, which git lfs prune deletes; GitHub keeps every version)'
   Write-Host ''

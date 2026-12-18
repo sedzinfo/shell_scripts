@@ -64,6 +64,7 @@ if ! command -v git-lfs > /dev/null; then
   echo "git lfs is needed to prune"; exit 1
 fi
 
+banner "Repositories"
 echo "Old Git LFS versions in the repositories of $root"
 echo "(the local copies in .git/lfs, which git lfs prune deletes; GitHub keeps every version)"
 echo

@@ -23,6 +23,7 @@ ask_folder
 attention=0
 
 shopt -s dotglob
+banner "Repositories"
 # the repositories; unless --no-fetch, all fetched first, 8 at a time
 repos=()
 # * and not */: the / would put sedzinfo after sedzinfo.github.io in the C locale
@@ -134,6 +135,7 @@ for i in "${!names[@]}"; do
 done
 
 echo
+banner "${bold}Summary${reset}"
 if [ $attention -eq 0 ]; then
   echo "${green}Everything is on GitHub${reset}"
 elif [ $attention -eq 1 ]; then

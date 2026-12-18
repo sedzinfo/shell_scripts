@@ -609,6 +609,8 @@ first (8 at a time, as in `git_status_all.sh`), then lists the
 repositories with commits to push, with their commits, and asks:
 
 ```text
+################################################################################
+Repositories
 Commits to push in /home/dimitrios/GitHub:
   repository                       branch       commits uncommitted
   golemcrypto                      main               1
@@ -661,6 +663,8 @@ repositories with commits to push and asks before it changes anything (`--yes` d
 and without a terminal to ask in, it does nothing unless given `--yes`):
 
 ```text
+################################################################################
+Repositories
 Looking for commits not on GitHub yet in /home/dimitrios/GitHub
 
 Not pushed: their help pages, website or manifest would be made from uncommitted files
@@ -782,11 +786,16 @@ are compared exactly as typed: `ssh pi` and `ssh pi ` (with a space at the end) 
 commands. It shows the counts and asks before it changes anything (`--dry-run` stops there):
 
 ```text
+################################################################################
+Bash history
 History:        /home/dimitrios/.bash_history
 Entries before: 1873
 Entries after:  1461
 Duplicates:     412
 Remove the duplicates? [y/N]: y
+
+################################################################################
+Summary
 Backup:         /home/dimitrios/.bash_history.2026-11-28_203015.bak
 Done: the duplicates are removed
 Open terminals keep the old list in memory (closing them adds only their new commands).
@@ -1103,7 +1112,7 @@ their scripts run by name from any folder: `git_status_all.sh` instead of
 `~/.bashrc`, which every new terminal reads (and to `~/.zshrc`, if there is one):
 
 ```bash
-export PATH="$HOME/GitHub/shell_scripts:$HOME/GitHub/shell_scripts/git:$HOME/GitHub/shell_scripts/r:$HOME/GitHub/shell_scripts/monitor:$HOME/GitHub/shell_scripts/pdf:$PATH"
+export PATH="$HOME/GitHub/shell_scripts:$HOME/GitHub/shell_scripts/git:$HOME/GitHub/shell_scripts/r:$HOME/GitHub/shell_scripts/monitor:$HOME/GitHub/shell_scripts/pdf:$HOME/GitHub/shell_scripts/xlsx:$PATH"
 ```
 
 It adds the folder above `setup/`, wherever that is, and running it again changes nothing;
@@ -1739,6 +1748,8 @@ already installed is installed again, so after a change in its code,
 committed. It lists the packages and asks first (`--yes` does not ask):
 
 ```text
+################################################################################
+Packages
 2 package(s) in /home/dimitrios/GitHub, to install into /home/dimitrios/R/x86_64-pc-linux-gnu-library/4.5:
   golemmarkets rghcard
   golemmarkets                         installed 0.1.0 (0m04s)
@@ -1770,14 +1781,16 @@ each one listed first and asked (`y`) before anything is installed:
    `libcurl4-openssl-dev`, `libxml2-dev` or `default-jdk` (for rJava).
    Worked out by the R package `pak`; on Linux Mint it uses the Ubuntu version
    Mint is built on. A Java or pandoc that is already there counts as installed.
+   Only on Linux: on Windows (Git Bash) and macOS, R packages come ready built
+   from CRAN, so this step is left out.
 2. **R packages** not installed yet, into your own R library (no sudo):
    - for an R package (a `DESCRIPTION`, also one folder down as in `rwf/rwf`):
      its Depends, Imports, LinkingTo and Suggests
    - otherwise (analyses, Quarto sites such as `vignettes`): the packages the
      `.R`, `.Rmd` and `.qmd` files load
 
-Packages already installed are not touched or upgraded. If R, the compilers or
-`pak` are missing, it offers to install them first. The repository's own
+Packages already installed are not touched or upgraded. If R, the compilers (on
+Linux) or `pak` are missing, it offers to install them first. The repository's own
 package (for example rwf itself) is not installed here: at the end it says to
 run `r_install_all.sh rwf`, which installs it, and again after each change. The
 exit code is 1 if a package could not be installed.
@@ -1803,7 +1816,11 @@ another machine it reads the DESCRIPTION files here and sends the list there, so
 needs no copy of the repositories. It shows what is missing and asks before installing:
 
 ```text
+################################################################################
+Dependencies
 14 R packages in /home/dimitrios/GitHub (Depends Imports LinkingTo Suggests): 94 R packages
+
+################################################################################
 gigabyte: Linux Mint 22.2, amd64, R 4.6.2
 Working out what is missing and what it needs (this takes a minute) ...
 94 R packages needed, 11 not installed for all users
@@ -2110,6 +2127,7 @@ them. The machine is written as after `ssh` (a line of `~/.ssh/machines.txt` wor
 do, and asks:
 
 ```text
+################################################################################
 gigabyte: Shiny Server 1.5.20.1002-2build1 (active), apps in /opt/shiny-server/samples/sample-apps
   golemcat             unchanged
   golemcrypto          changed (its .Renviron is not copied)

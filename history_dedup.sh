@@ -112,6 +112,7 @@ if ! counts=$(dedup "${snapshot:-$real}" "${tmp:-/dev/null}"); then
   echo "${red}Could not read $shown, or write its cleaned copy: nothing was changed${reset}"; exit 1
 fi
 read -r before after written <<< "$counts"
+banner "Bash history"
 printf '%-16s%s\n' "History:" "$shown" "Entries before:" "$before" "Entries after:" "$after" \
   "Duplicates:" "$((before - after))"
 if [ "$before" -eq "$after" ]; then
@@ -127,6 +128,10 @@ if [ $yes -eq 0 ]; then
   yes_no "Remove the duplicates?" || { echo "Nothing was changed"; exit 0; }
 fi
 
+# what happens to the file comes under the summary; after a no, or when there is nothing to
+# remove, the line that says so ends the first part
+echo
+banner "${bold}Summary${reset}"
 # the cleaned copy is checked before it takes the place of the history: each command once,
 # and every line there (on a full disk, some versions of awk stop writing without an error)
 if [ "$(dedup "$tmp" /dev/null)" != "$after $after $written" ]; then

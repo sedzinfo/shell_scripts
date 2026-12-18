@@ -44,8 +44,8 @@ command -v Rscript > /dev/null || exit 1
 if ! Rscript -e 'quit(status = as.integer(!requireNamespace("pkgdown", quietly = TRUE)))' 2> /dev/null; then
   echo "The R package pkgdown is not installed."
   yes_no "Install it now, into your R library?" || exit 1
-  Rscript -e 'lib <- Sys.getenv("R_LIBS_USER"); dir.create(lib, recursive = TRUE, showWarnings = FALSE)
-              install.packages("pkgdown", lib = lib, repos = "https://cloud.r-project.org")' || exit 1
+  # on one line: Rscript on Windows (Git Bash) runs only the first line of the code after -e
+  Rscript -e 'lib <- Sys.getenv("R_LIBS_USER"); dir.create(lib, recursive = TRUE, showWarnings = FALSE); install.packages("pkgdown", lib = lib, repos = "https://cloud.r-project.org")' || exit 1
 fi
 
 # the packages: every folder with a DESCRIPTION, by folder, as each repository

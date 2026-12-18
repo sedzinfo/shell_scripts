@@ -131,6 +131,7 @@ function Get-Plan($disk) {
 }
 
 if ($List) {
+  Write-Banner 'Drives'
   foreach ($disk in $disks) {
     Write-Row "$($disk.Number)" (Format-Bytes $disk.Size) (Get-Description $disk)
     Write-Row '' '' (Get-Plan $disk)
