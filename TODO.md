@@ -24,6 +24,11 @@ are in the README section Checks. Set `SHELL_SCRIPTS_NO_PAUSE=1` (in PowerShell
 
 ## apt_upgrade_daily and ssh_run_all --script (2026-12-18)
 
+- `setup/apt_upgrade_daily.sh` is still 100644 in git, so a clone on Linux cannot run it by
+  name, and the lint workflow fails. GitHub Desktop drops a change of mode when it commits (as
+  in 5b1b8b7), so it takes a commit from PowerShell. This one commits the mode alone, also
+  while the file has other changes:
+  `git update-index --cacheinfo "100755,$(git rev-parse HEAD:setup/apt_upgrade_daily.sh),setup/apt_upgrade_daily.sh"; git commit -m "Make apt_upgrade_daily.sh executable"`
 - The timer is on the five Raspberry Pis (.17 to .21) since 2026-12-18. Left: both Mint machines
   (gigabyte and Z390M), from a terminal, as sudo asks for a password there (on 2026-12-18 it got
   none, and nothing changed): `ssh_run_all.ps1 -Script setup\apt_upgrade_daily.sh` (a machine
@@ -130,8 +135,10 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
 
 - All the `.ps1` scripts were checked on MS-7D86 in Windows PowerShell 5.1 (2026-12-15). Not
   tried there: PowerShell 7 (installed 2026-12-18), but for the 8 new scripts, `ssh_run_all`,
-  `ssh_health_all`, `git_status_all`, `r_manifest_check_all`, `r_pkgdown_stale_all`,
-  `r_install_dependencies_all` (`-Check`), `setup/path_add` and `speed_disk -List`; a real run
+  `ssh_health_all`, `git_status_all`, `git_actions_all`, `git_push_prepared_all`,
+  `r_manifest_check_all`, `r_pkgdown_stale_all`, `r_pkgdown_all`, `r_article_caches_stale_all`,
+  `r_prepare_all` (`-Only pkgdown`), `r_install_dependencies_all` (`-Check`), `setup/path_add`
+  and `speed_disk -List`; a real run
   of `speed_disk.ps1` (no fio, only a stand-in for it), of `speed_lan.ps1` (no machine has
   iperf3) and of the scripts that change a machine (only their `-Check`); and installing a
   program with winget, but for mutool (`pdf_compress`) and smartmontools (`hw_disks`,
@@ -176,8 +183,8 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
   `.sh` ones there. The R installer does not put R's `bin` folder on the PATH, so in Git Bash
   the R scripts stop with "Missing: Rscript" until it is added (the `.ps1` versions find R
   themselves).
-- `r_pkgdown_all.sh`, `r_screenshots_all.sh` and `sites_check.sh` have not run as a whole in Git
-  Bash: only the `Rscript -e` lines that were made one line on 2026-12-18.
+- `r_screenshots_all.sh` and `sites_check.sh` have not run as a whole in Git Bash: only the
+  `Rscript -e` lines that were made one line on 2026-12-18.
 - `r_install_dependencies.sh` (fixed 2026-12-18) gave the same output in Git Bash as the `.ps1`,
   on a package, a package with a missing dependency and a folder of `.R` files, up to the
   question before installing; on Linux (gigabyte) the same output as before. Not tried: an
@@ -408,14 +415,6 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
   missing package gets no hint to `r_install_dependencies`. Its other steps run the script of
   this folder that does them: this one could run `r_install_all.sh` too.
 
-## r_pkgdown_all
-
-- It does not look for stale article caches, and neither do `r_prepare_all` and
-  `git_push_prepared_all`, which build the sites with it (2026-12-18). A build reuses a stale
-  cache, so these can build, and commit, articles that show what old code printed. Running
-  `r_article_caches_stale_all --clean --yes` for the packages it builds, before the build,
-  would prevent it.
-
 ## Copies of the lib helpers
 
 - On 2026-12-17 these moved into lib from the new scripts: `pad`, `cell` / `Write-Cell`,
@@ -487,12 +486,6 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
   their own and without the two `.ps1` files.
 - `git_actions_all` and `r_actions_all` both read GitHub Actions: the first lists every
   workflow of every repository, the second only the build and check of each R package.
-
-## git_actions_all
-
-- When it cannot read the runs of a repository, it lists it with the reason, but then still
-  says "No problems" and ends with exit code 0, so cron does not notice (2026-12-15).
-  `r_actions_all` ends with 1 then. Decide whether this one should too.
 
 ## r_pkgdown_stale_all
 
