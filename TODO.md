@@ -4,8 +4,8 @@
 
 `r_universe_all`, `pdf_info`, `pdf_fonts`, `hw_disks`, `ssh_health_all`, `ddns_check` and
 `xlsx_compare` ran in Windows PowerShell 5.1 on MS-7D86 on 2026-12-17, on real files and
-machines, and `pdf_compress` on 2026-12-18. None of the 8 ran in PowerShell 7 on Windows. Their
-sections below say what was not tried.
+machines, and `pdf_compress` on 2026-12-18. All 8 ran in PowerShell 7.7.1 too (2026-12-18),
+with the same output and exit codes. Their sections below say what was not tried.
 
 For whoever picks this up: the rules for these scripts are in `AGENTS.md`
 of the sedzinfo repository (github.com/sedzinfo/sedzinfo, section shell_scripts), as this
@@ -13,9 +13,7 @@ repository has no `AGENTS.md` of its own. The checks that CI runs, and how to ru
 are in the README section Checks. Set `SHELL_SCRIPTS_NO_PAUSE=1` (in PowerShell
 `$env:SHELL_SCRIPTS_NO_PAUSE = '1'`) so that a script run by an agent does not wait for Enter.
 
-- Run in Windows PowerShell 5.1:
-  - `monitor\hw_disks.ps1` in a window run as administrator (it installs smartctl with winget)
-- Run all 8 in PowerShell 7 on Windows, which is not installed on MS-7D86.
+- Run `monitor\hw_disks.ps1` in a window run as administrator (it installs smartctl with winget).
 - Decide:
   - `pdf_page_size`: keep it or delete it, now that `pdf_info` shows the same (Fewer scripts).
   - `pdf_fonts.ps1`: a file name that starts with a dash needs `./` (PowerShell takes `--` for
@@ -54,7 +52,7 @@ are in the README section Checks. Set `SHELL_SCRIPTS_NO_PAUSE=1` (in PowerShell
 ## Windows
 
 - All the `.ps1` scripts were checked on MS-7D86 in Windows PowerShell 5.1 (2026-12-15). Not
-  tried there: PowerShell 7, which is not installed; a real run of `speed_disk.ps1` (no fio,
+  tried there: PowerShell 7 (installed 2026-12-18; only the 8 new scripts ran in it); a real run of `speed_disk.ps1` (no fio,
   only a stand-in for it), of `speed_lan.ps1` (no machine has iperf3) and of the scripts that
   change a machine (only their `-Check`); and installing a program with winget (only that
   winget has the eight packages the scripts ask for).
@@ -224,10 +222,6 @@ are in the README section Checks. Set `SHELL_SCRIPTS_NO_PAUSE=1` (in PowerShell
   the mutool 1.28.5 of winget, on 8 PDFs, a Greek name and a broken file among them. Not tried:
   the Poppler of winget (the pdfinfo of MiKTeX was used), and the question before a copy is
   replaced, in a real terminal.
-- Ghostscript breaks the text of some PDFs, and the check then keeps no copy: in `cv_v0.pdf`
-  (LuaTeX) "Officer" became "OfÏcer" (the ffi ligature), and in `golemcat.pdf` the sum sign
-  became "P". So these files cannot be made smaller. Decide whether to look for a Ghostscript
-  option that keeps the text.
 - Not tried on a scanned PDF (only images), an encrypted PDF or a tagged (accessible) one.
   Ghostscript drops the tags of an accessible PDF, and the script does not check for them.
 

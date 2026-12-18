@@ -1238,7 +1238,9 @@ real reports, and made one file bigger.
 Every copy is checked against the original: the same number of pages, the same words (so the
 text can still be searched, in Greek too: the words are compared, not their order), the same
 number of comments, links and form fields, and no more fonts left out of the file than before.
-A copy that fails a check is not kept and counts as failed (with the reason). A copy is also
+A copy that fails a check is not kept and counts as failed (with the reason). Ghostscript
+breaks the text of some PDFs, such as letters drawn together ("ffi") or math signs in files made
+by LaTeX, and no option of it prevents that: these fail the text check every time. A copy is also
 kept only when it is at least 10% smaller than the original: otherwise the file counts as
 nothing done ("only 4% smaller: not kept"). With one file there is no banner and no Summary;
 with several, each gets a banner and the Summary comes last. The PDFs of a folder are those
