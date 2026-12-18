@@ -38,7 +38,8 @@ are in the README section Checks. Set `SHELL_SCRIPTS_NO_PAUSE=1` (in PowerShell
 
 - Put the timer on the machines from a terminal, as each machine asks first and sudo asks for
   a password on .20 and both Mint machines: `ssh_run_all.ps1 -Script setup\apt_upgrade_daily.sh`.
-  Leave out linaro until its start is fixed (see linaro below). .18 could not be reached on
+  Answer no on linaro: Debian 10 gets no more updates, and putting the timer in reloads
+  systemd, which loses watches there (see linaro below). .18 could not be reached on
   2026-12-18.
 - `setup/apt_upgrade_daily.sh` is new, so a commit from Windows makes it 100644. Once it is
   committed, from PowerShell:
@@ -63,15 +64,19 @@ are in the README section Checks. Set `SHELL_SCRIPTS_NO_PAUSE=1` (in PowerShell
 
 ## linaro (192.168.2.24, ASUS Tinker Board, Debian 10)
 
-Found on 2026-12-18, while trying `apt_upgrade_daily` there. Nothing was changed for these:
+Found on 2026-12-18, while trying `apt_upgrade_daily` there. Its start had not finished since
+the boot (no timer ran there after 2025-09-15), as `systemd-time-wait-sync.service` waited for
+a clock sync that it does not notice with ntpd: it is disabled now, and the start finished the
+same day (`systemctl is-system-running`: degraded, from the failed units). Left:
 
-- Its start never finishes (`systemctl is-system-running` says `starting`):
-  `systemd-time-wait-sync.service` has waited since the boot for a clock sync that it does not
-  notice, though ntpd keeps the clock right (the board starts with its clock in 2019). So no
-  timer runs there: logrotate last ran on 2025-09-15, and `/var/log` has 29 GB (19 of the 59 GB
-  were free). To decide: `sudo systemctl disable --now systemd-time-wait-sync.service`, after
-  which the waiting timers start and anacron runs the daily jobs (logrotate then works through
-  the 29 GB).
+- `hostapd.service` is enabled but has no `/etc/hostapd/hostapd.conf`, so it fails and starts
+  again every 2 seconds (1,615,847 times in 42 days), and its lines filled `syslog` and
+  `daemon.log` with 26 GB since 2025-09-15. linaro uses no Wi-Fi (`wlan0` disconnected). To
+  decide: `sudo systemctl stop hostapd; sudo systemctl disable --no-reload hostapd`
+  (`--no-reload`, as a reload of systemd loses watches there; see the next point).
+- logrotate made the two big files `syslog.1` (14 GB) and `daemon.log.1` (12 GB); it compresses
+  them at its next turns (syslog daily, daemon.log weekly), so `/var/log` (29 GB) should be
+  small by 2026-12-26. Check then.
 - `dmprovider.service` (Asus Cloud Linux Provider Service) holds 8054 of the 8192 inotify
   watches that root may have. At each `systemctl daemon-reload`, systemd loses some of its own:
   the two of the `apt_upgrade_daily` test (10:17 and 10:23) left `acpid.path`,
@@ -318,7 +323,8 @@ Found on 2026-12-18, while trying `apt_upgrade_daily` there. Nothing was changed
 - `SSH_HEALTH_ROOT`, in the script sent to the machines, exists only for the tests (it stands
   for `/`); it is empty in real use.
 - It does not show a machine whose start never finished (`systemctl is-system-running` says
-  `starting`), where no timer runs, as on linaro (see linaro).
+  `starting`), where no timer runs, as on linaro until 2026-12-18 (see linaro). Nor a service
+  that keeps failing and starting again, which is not a failed unit (linaro's hostapd).
 - The reading of the list of machines (`ssh -G`, the labels, the duplicates) is copied in
   `ssh_run_all`, `ssh_health_all`, `ddns_check` and `setup/ssh_setup_keys`, bash and
   PowerShell. The lib move of 2026-12-17 took only `parse_line` (see Copies of the lib
