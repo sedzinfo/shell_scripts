@@ -35,6 +35,19 @@ jobs:
           shellcheck --version
           git ls-files -z '*.sh' | xargs -0 shellcheck -x --severity=warning
 
+      - name: The .sh files are executable
+        run: |
+          missing=$(git ls-files -s '*.sh' ':!lib/' ':!.github/' | grep '^100644' | cut -f2)
+          if [ -n "$missing" ]; then
+            echo "These scripts are not executable in git, so on Linux they do not run by name:"
+            echo "$missing" | sed 's/^/  /'
+            echo "Fix it from a terminal (GitHub Desktop drops a change of mode when it commits),"
+            echo "once these files have no other uncommitted changes:"
+            echo "$missing" | sed "s/.*/  git update-index --chmod=+x '&'/"
+            echo '  git commit -m "Make the scripts executable"'
+            exit 1
+          fi
+
       - name: The .ps1 files are plain ASCII
         run: |
           if git ls-files -z '*.ps1' | xargs -0 grep -n -P '[^\x00-\x7F]'; then

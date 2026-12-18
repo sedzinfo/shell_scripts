@@ -3132,18 +3132,21 @@ What is different on Windows:
 ## Checks
 
 On every push that changes a script, the workflow [`lint`](.github/workflows/lint.yml) checks
-them on GitHub: ShellCheck reads the `.sh` files; the `.ps1` files must be plain ASCII, be
-read by Windows PowerShell 5.1, and pass PSScriptAnalyzer with the settings in
+them on GitHub: ShellCheck reads the `.sh` files, and those outside `lib/` and `.github/`
+must be executable in git, so that they run by name on Linux; the `.ps1` files must be plain
+ASCII, be read by Windows PowerShell 5.1, and pass PSScriptAnalyzer with the settings in
 [`PSScriptAnalyzerSettings.psd1`](PSScriptAnalyzerSettings.psd1), which also say which of its
 rules are left out and why. Warnings and errors fail the run; style notes do not. The same
 checks on a computer, in this folder:
 
 ```bash
 shellcheck -x --severity=warning $(git ls-files '*.sh')
+git ls-files -s '*.sh' ':!lib/' ':!.github/' | grep '^100644'    # the scripts that are not executable
 ```
 
 ```powershell
 Invoke-ScriptAnalyzer -Path . -Recurse -Settings ./PSScriptAnalyzerSettings.psd1
+git ls-files -s '*.sh' ':!lib/' ':!.github/' | Select-String '^100644'    # the scripts that are not executable
 ```
 
 ## New computer
