@@ -110,6 +110,10 @@ relative() {
   if [ "$1" = "$root" ]; then basename "$1"; else printf '%s\n' "${1#"$root"/}"; fi
 }
 
+# the top folder of the repository that a folder is in, or the folder itself when it is in
+# none. Not --show-toplevel: in Git Bash that gives C:/..., which relative cannot shorten
+top_of() { (cd "$1" && cd "./$(git rev-parse --show-cdup 2> /dev/null)" && pwd); }
+
 # the DESCRIPTION files of the R packages in a folder, one per line and sorted: three
 # levels deep at most, and not inside .git, renv, venv, .venv, node_modules or *.Rcheck
 package_files() {

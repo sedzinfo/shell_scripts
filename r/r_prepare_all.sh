@@ -77,7 +77,6 @@ done < <(package_files "$root")
 if [ ${#dirs[@]} -eq 0 ]; then
   echo "No R packages${only[*]:+ named ${only[*]}} in $root"; exit 1
 fi
-top_of() { git -C "$1" rev-parse --show-toplevel 2> /dev/null || echo "$1"; }
 
 # the Shiny apps whose manifest is updated: those named that already have a manifest.json
 # (without names, r_manifest_update_all.sh finds them all)

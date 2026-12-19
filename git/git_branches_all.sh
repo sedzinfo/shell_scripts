@@ -58,6 +58,7 @@ if [ -e "$root/.git" ]; then
   # the folder is itself a repository (such as /var/www/html)
   wanted "$(basename "$root")" && candidates+=("$root")
 else
+  shopt -s dotglob   # also a repository such as .github
   # * and not */: the / would put sedzinfo after sedzinfo.github.io in the C locale
   for dir in "$root"/*; do
     [ -e "$dir/.git" ] || continue

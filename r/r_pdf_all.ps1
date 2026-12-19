@@ -110,9 +110,7 @@ foreach ($dir in $dirs) {
   if ($To) {
     $pdf = Join-Path $To "$name.pdf"
   } else {
-    $top = git -C $dir rev-parse --show-toplevel 2> $null
-    $top = if ($top) { [IO.Path]::GetFullPath($top) } else { $dir }
-    $pdf = Join-Path $top "$name.pdf"
+    $pdf = Join-Path (Get-Top $dir) "$name.pdf"
   }
   Write-Host ''
   Write-Banner "$name  ($label -> $(Get-Relative $pdf))"

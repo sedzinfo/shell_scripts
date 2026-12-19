@@ -69,7 +69,11 @@ function Get-Short([string]$path) {
 function Read-Settings([string]$path) {
   $text = [IO.File]::ReadAllText($path, $utf8)
   if ($text -notmatch '\S') { return [pscustomobject]@{} }
-  try { $object = ConvertFrom-Json -InputObject $text -ErrorAction Stop } catch { return $null }
+  try {
+    # ConvertFrom-Json of PowerShell 7 also takes a comma after the last setting, and comments
+    if ($PSVersionTable.PSVersion.Major -ge 7) { $null = [Text.Json.JsonDocument]::Parse($text) }
+    $object = ConvertFrom-Json -InputObject $text -ErrorAction Stop
+  } catch { return $null }
   if ($null -eq $object -or $object.GetType().FullName -ne 'System.Management.Automation.PSCustomObject') { return $null }
   return $object
 }

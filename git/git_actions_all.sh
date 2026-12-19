@@ -129,7 +129,8 @@ for line in "${lines[@]}"; do
   IFS=$'\t' read -r rank result repo workflow branch date link <<< "$line"
   [ "$rank" = 1 ] && failed_repos+=("$repo")
   $problems_only && [ "$rank" = 3 ] && continue
-  printf '%-12s %-40s %-30s %-16s %s  %s\n' "$result" "$repo" "$workflow" "$branch" "$date" "$link"
+  printf '%-12s %-40s ' "$result" "$repo"
+  pad "$workflow" 30; echo -n ' '; pad "$branch" 16; echo " $date  $link"
 done
 [ ${#lines[@]} -eq 0 ] && echo "No workflow runs found"
 

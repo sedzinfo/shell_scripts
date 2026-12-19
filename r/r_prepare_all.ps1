@@ -65,12 +65,6 @@ if (-not $rscript) { Write-Host 'R is needed: winget install RProject.R'; exit 1
 $r = Join-Path (Split-Path -Parent $rscript) 'R.exe'
 if (-not (Test-Path -LiteralPath $r)) { $r = Join-Path (Split-Path -Parent $rscript) 'R' }
 
-# the top of the repository a package is in
-function Get-Top([string]$dir) {
-  $top = git -C $dir rev-parse --show-toplevel 2> $null
-  if ($top) { return [IO.Path]::GetFullPath($top) } else { return $dir }
-}
-
 # the packages: every folder with a DESCRIPTION, as the step scripts find them
 $dirs = @(Get-RPackage $onlyNames | ForEach-Object { $_.Dir })
 if ($dirs.Count -eq 0) {

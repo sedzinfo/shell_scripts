@@ -100,7 +100,7 @@ for dir in "${dirs[@]}"; do
   if [ -n "$to" ]; then
     pdf="$to/$name.pdf"
   else
-    pdf="$(git -C "$dir" rev-parse --show-toplevel 2> /dev/null || echo "$dir")/$name.pdf"
+    pdf="$(top_of "$dir")/$name.pdf"
   fi
   echo
   banner "${bold}$name${reset}  ($label -> $(relative "$pdf"))"

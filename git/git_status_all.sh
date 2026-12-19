@@ -129,7 +129,8 @@ for i in "${!names[@]}"; do
   # the number right-aligned and red: colored after the padding, which would count the colors
   printf -v number '%5s' "${numbers[$i]}"
   [ -n "${numbers[$i]}" ] && number="${red}${number}${reset}"
-  printf '%-32s %-12s %s %s' "${names[$i]}" "${branches[$i]}" "$number" "${texts[$i]}"
+  pad "${names[$i]}" 32; echo -n ' '; pad "${branches[$i]}" 12
+  echo -n " $number ${texts[$i]}"
   [ -n "${days[$i]}" ] && printf '%*s  %s  %s' $((width - ${#plains[$i]})) '' "${days[$i]}" "${clocks[$i]}"
   echo
 done

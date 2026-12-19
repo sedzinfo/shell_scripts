@@ -89,6 +89,7 @@ fi
 repos=(); skipped=(); checked=0
 # the account after the host (a login, a port or a www. may come first), never a credential
 github='^([a-z][a-z0-9+.-]*://)?([^/@]*@)?(www\.)?github\.com(:[0-9]+)?[:/]+([^/@:]+)/'
+shopt -s dotglob   # also a repository such as .github
 for dir in "$root"/*; do
   [ -e "$dir/.git" ] || continue
   repo=${dir##*/}

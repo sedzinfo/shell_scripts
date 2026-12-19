@@ -116,10 +116,7 @@ foreach ($dir in $dirs) {
     Write-Host ", the end of ${log}:"
     @($output) | Select-Object -Last 8 | ForEach-Object { Write-Host "    $_" }
     # a package that it needs is not installed
-    if (@($output) -match 'not available for package') {
-      $top = git -C $dir rev-parse --show-toplevel 2> $null
-      $needs += if ($top) { [IO.Path]::GetFullPath($top) } else { $dir }
-    }
+    if (@($output) -match 'not available for package') { $needs += Get-Top $dir }
     # the old version could not be removed: an R session has loaded its DLL
     if (@($output) -match 'cannot remove prior installation|Permission denied') { $locked = $true }
   }

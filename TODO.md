@@ -170,8 +170,6 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
   without it was seen (2026-12-17).
 - Only `git@github.com`, `git@gitlab.com` and `git@bitbucket.org` are left out as logins.
   Decide whether `git@` of any other host (Codeberg, Azure DevOps) should be too.
-- It takes about 14 s for 24 repositories (the `.ps1` 22 s), one after the other;
-  `in_parallel` could look at several at a time.
 
 ## pdf_grep
 
@@ -183,9 +181,6 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
   old against new timing, the `.ps1` on the real reports, and the review's written findings.
 - `|` separates patterns, so a `|` itself cannot be searched for. Decide whether that needs an
   option.
-- Files are read one at a time: the 293 final BoC reports took 22 s with the `.sh` and 111 s
-  with the `.ps1` (2026-12-17). `in_parallel` could read 8 at a time, and the `.ps1` is the one
-  that needs it.
 
 ## pdf_compare
 
@@ -200,7 +195,6 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
   `COINMARKETCAP_APIKEY`), golemenviro (its `run_app()` has an argument without a default,
   `prometheus_url`, so it stops with "did not start"), golemworldbank, golemeurostat and
   golemstockindices (they download data).
-- An app whose `run_app()` needs an argument cannot start: there is no option to pass one.
 - An app with no navigation bar (a single page) is skipped and gets no picture. Decide whether
   it should get one desktop and one phone picture of the page as it is.
 - Only the visible part of the page is saved, so a long phone page is cut. Decide whether a
@@ -312,8 +306,6 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
 
 ## Copies of the lib helpers
 
-- `ddns_check.ps1` and `lan_devices.ps1` each build their own runspace pool: an
-  `Invoke-Parallel` in lib, the counterpart of `in_parallel`, could serve both.
 - `branch_of` / `Get-Branch` (the branch, read without `--short`) is copied in `git_pull_all`
   and `git_push_prepared_all`, bash and PowerShell (2026-12-18). It could move
   into lib, which takes the copy of `git_push_prepared_all` out: decide.

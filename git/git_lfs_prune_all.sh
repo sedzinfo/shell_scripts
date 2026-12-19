@@ -68,6 +68,7 @@ echo
 
 prune_dirs=(); prune_repos=(); prune_media=(); total=0; checked=0; nothing=0
 declare -A seen=()
+shopt -s dotglob   # also a repository such as .github
 # * and not */: the / would put sedzinfo after sedzinfo.github.io in the C locale
 for dir in "$root"/*; do
   [ -e "$dir/.git" ] || continue

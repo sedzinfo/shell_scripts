@@ -98,8 +98,7 @@ for dir in "${dirs[@]}"; do
     echo "${red}failed${reset}, the end of $log:"
     tail -n 8 "$log" | sed 's/^/    /'
     # a package that it needs is not installed
-    grep -q 'not available for package' "$log" &&
-      needs+=("$(git -C "$dir" rev-parse --show-toplevel 2> /dev/null || echo "$dir")")
+    grep -q 'not available for package' "$log" && needs+=("$(top_of "$dir")")
   fi
 done
 

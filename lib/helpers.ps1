@@ -254,6 +254,12 @@ function Get-Relative([string]$path) {
   return $path
 }
 
+# the top folder of the repository that a folder is in, or the folder itself when it is in none
+function Get-Top([string]$dir) {
+  $top = git -C $dir rev-parse --show-toplevel 2> $null
+  if ($top) { return [IO.Path]::GetFullPath($top) } else { return $dir }
+}
+
 # runs the function of the script named $function for each of the items, up to 8 at a time, and
 # returns the last thing that each of them returned ($null for none), in the order of the items
 # and each as soon as it is ready, so a pipe can show them as they come. They run on threads of

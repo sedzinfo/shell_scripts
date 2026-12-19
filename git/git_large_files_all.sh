@@ -45,13 +45,22 @@ root=$(cd "$root" && pwd)
 limit=$((100 * 1048576))
 
 # one finding: its size first, so the findings can be sorted by it, then the line shown
-finding() { printf '%s\t  %10s  %-44s %s' "$1" "$(size_text "$1")" "$2" "$3"; }
+finding() { printf '%s\t  %10s  %s %s' "$1" "$(size_text "$1")" "$(pad "$2" 44)" "$3"; }
+
+shopt -s dotglob   # also a repository such as .github
+# * and not */: the / would put sedzinfo after sedzinfo.github.io in the C locale
+repositories=()
+for dir in "$root"/*; do
+  [ -e "$dir/.git" ] && wanted "$(basename "$dir")" && repositories+=("$dir")
+done
+if [ ${#repositories[@]} -eq 0 ]; then
+  echo "No git repositories${only[*]:+ named ${only[*]}} in $root"; exit 1
+fi
 
 # git lfs is needed only where a repository uses LFS; without it the LFS files
 # that were never downloaded are not looked for
-# * and not */: the / would put sedzinfo after sedzinfo.github.io in the C locale
-for dir in "$root"/*; do
-  if [ -e "$dir/.git" ] && uses_lfs "$dir"; then
+for dir in "${repositories[@]}"; do
+  if uses_lfs "$dir"; then
     check_packages 'git-lfs:git-lfs:Git LFS files'; break
   fi
 done
@@ -59,13 +68,10 @@ done
 echo "Files over $(size_text "$min") in the repositories of $root"
 echo "(GitHub warns about a file over 50 MB and refuses a push with one over 100 MB)"
 
-refused_repos=(); warned_repos=(); pointer_repos=(); clean=0; checked=0
+refused_repos=(); warned_repos=(); pointer_repos=(); clean=0
 declare -A seen=() blob_size=()
-for dir in "$root"/*; do
-  [ -e "$dir/.git" ] || continue
+for dir in "${repositories[@]}"; do
   repo=$(basename "$dir")
-  wanted "$repo" || continue
-  checked=$((checked + 1))
   # without --abbrev-ref, which gives heads/main when a tag is named main too
   if branch=$(git -C "$dir" symbolic-ref -q HEAD); then branch=${branch#refs/heads/}; else branch=HEAD; fi
   findings=(); hints=(); refused=0; warned=0; lfs_note=""; biggest=()
@@ -193,13 +199,10 @@ for dir in "$root"/*; do
   [ -n "$prune_note" ] && echo "    $prune_note"
 done
 
-if [ $checked -eq 0 ]; then
-  echo "No git repositories${only[*]:+ named ${only[*]}} in $root"; exit 1
-fi
 echo
 banner "${bold}Summary${reset}"
 [ ${#refused_repos[@]} -gt 0 ] && echo "${red}GitHub would refuse: ${refused_repos[*]}${reset}"
 [ ${#warned_repos[@]} -gt 0 ] && echo "${yellow}Files over $(size_text "$min") without LFS: ${warned_repos[*]}${reset}"
 [ ${#pointer_repos[@]} -gt 0 ] && echo "LFS files not downloaded: ${pointer_repos[*]}"
-[ "$clean" -gt 0 ] && echo "${green}No large files in $clean of $(count "$checked" repository)${reset}"
+[ "$clean" -gt 0 ] && echo "${green}No large files in $clean of $(count "${#repositories[@]}" repository)${reset}"
 [ ${#refused_repos[@]} -eq 0 ]

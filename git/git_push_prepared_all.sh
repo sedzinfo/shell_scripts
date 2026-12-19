@@ -277,7 +277,7 @@ passes() {
 
 # a row of the summary: repository, branch, number of commits, the time its preparing, check
 # and push took, and what happened
-line() { printf '%-32s %-12s %7s %7s %s' "$1" "$2" "$3" "$4" "$5"; }
+line() { pad "$1" 32; echo -n ' '; pad "$2" 12; printf ' %7s %7s %s' "$3" "$4" "$5"; }
 
 banner "Repositories"
 echo "Looking for commits not on GitHub yet in $root"
@@ -361,7 +361,7 @@ for dir in "${folders[@]}"; do
   [ $as_is -eq 0 ] && prep=$(changed_packages "$dir" "$upstream" "$sha" prepare)
   sources=$(uncommitted_sources "$dir" "$prep")
   if [ -n "$sources" ]; then
-    not_pushed+=("$repo"); blocked+=("$(printf '%-32s %s' "$repo" "$(on_one_line "$sources")")")
+    not_pushed+=("$repo"); blocked+=("$(pad "$repo" 32) $(on_one_line "$sources")")
     summary+=("$(line "$repo" "$branch" "$ahead" "" "not pushed: uncommitted in its package: $(on_one_line "$sources")")")
     continue
   fi
@@ -398,7 +398,8 @@ if [ ${#dirs[@]} -gt 0 ]; then
   done
   echo "  ${grey}${titles}${reset}"
   for i in "${!dirs[@]}"; do
-    printf '  %-32s %-12s %7s' "${repos[$i]}" "${branches[$i]}" "${aheads[$i]}"
+    echo -n '  '; pad "${repos[$i]}" 32; echo -n ' '; pad "${branches[$i]}" 12
+    printf ' %7s' "${aheads[$i]}"
     [ "${uncommitted[$i]}" -gt 0 ] && printf ' %s%11s%s' "$grey" "${uncommitted[$i]}" "$reset"
     echo
     # the commits are shown here with --as-is, as no part for each repository follows
