@@ -50,20 +50,7 @@ foreach ($arg in $Names) {
 }
 
 # the folder given, or Documents\GitHub (where GitHub Desktop puts the repositories), or ~\GitHub
-if (-not $Root) {
-  $Root = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'GitHub'
-  if (-not (Test-Path -LiteralPath $Root -PathType Container)) { $Root = Join-Path $HOME 'GitHub' }
-}
-# ask for the folder until one that exists is given (~ works, and the quotes of "Copy as path")
-while (-not (Test-Path -LiteralPath $Root -PathType Container)) {
-  Write-Host "Folder not found: $Root"
-  # without a terminal nothing can be asked (and with -NonInteractive Read-Host fails)
-  if ([Console]::IsInputRedirected) { exit 1 }
-  try { $Root = Read-Host 'Folder with the repositories (empty to quit)' } catch { exit 1 }
-  if (-not $Root) { exit 1 }
-  $Root = $Root.Trim().Trim('"') -replace '^~', $HOME
-}
-$Root = (Resolve-Path -LiteralPath $Root).ProviderPath.TrimEnd('\', '/')
+$Root = Request-Folder $Root
 
 # git is needed, so without it it stops
 if (-not (Get-Command git -ErrorAction SilentlyContinue)) { Install-Program 'Git.Git' }
@@ -115,20 +102,10 @@ try {
     $LASTEXITCODE -eq 0
   } | ForEach-Object { $_.FullName })
 
-  # all fetched first, 8 at a time; git deletes the local copy of the branches that were
-  # deleted on GitHub (fetch.prune), which "upstream gone" needs
+  # all fetched first, 8 at a time; with --prune git deletes the local copy of the branches that
+  # were deleted on GitHub, which "upstream gone" needs
   $unfetchedFolders = @()
-  if (-not $NoFetch) {
-    # added after the git settings the environment may already hold, which are put back after
-    $oldCount = $env:GIT_CONFIG_COUNT
-    $n = if ($oldCount) { [int]$oldCount } else { 0 }
-    $env:GIT_CONFIG_COUNT = "$($n + 1)"
-    Set-Item "Env:GIT_CONFIG_KEY_$n" 'fetch.prune'; Set-Item "Env:GIT_CONFIG_VALUE_$n" 'true'
-    try { $unfetchedFolders = @(Invoke-FetchAll $withOrigin) } finally {
-      Remove-Item "Env:GIT_CONFIG_KEY_$n", "Env:GIT_CONFIG_VALUE_$n" -ErrorAction SilentlyContinue
-      if ($null -ne $oldCount) { $env:GIT_CONFIG_COUNT = $oldCount } else { Remove-Item Env:GIT_CONFIG_COUNT -ErrorAction SilentlyContinue }
-    }
-  }
+  if (-not $NoFetch) { $unfetchedFolders = @(Invoke-FetchAll $withOrigin '--prune') }
 
   # by rank: merged, upstream gone, on GitHub, only here, in worktree
   $titles = @('', 'merged', 'upstream gone', 'on GitHub', 'only here', 'in worktree')
@@ -287,7 +264,7 @@ try {
   }
   Write-Host ''
   # what was kept: all the others, and the merged ones that were not deleted
-  Write-Totals 'branches' $deleted $failed ($listed - $deleted - $failed)
+  Write-Totals 'branches' $deleted $failed ($listed - $deleted - $failed) 'deleted' 'kept'
 } finally {
   try { [Console]::OutputEncoding = $encoding } catch { }
 }

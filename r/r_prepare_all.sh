@@ -3,15 +3,15 @@
 # (or the folder given), step by step: the help pages, the installation, R CMD check,
 # the pkgdown website, the manifest.json of the Shiny apps, the PDF manual and the
 # source tarball. Each step is the script of this folder that does it, so it does the
-# same and reports the same; install and tarball are done here. It lists the packages
-# and the steps and asks once, first. Nothing is committed or pushed.
+# same and reports the same; only the tarballs are made here. It lists the packages and
+# the steps and asks once, first. Nothing is committed or pushed.
 #   r_prepare_all.sh [folder] [package ...]   every step, for every package or only the ones named
 #   r_prepare_all.sh --skip check,pdf         without these steps
 #   r_prepare_all.sh --only pkgdown,tarball   only these steps
 #   r_prepare_all.sh --yes                    without asking first
 # The steps, in this order:
 #   document   help pages (man/) and NAMESPACE from roxygen     r_document_all.sh
-#   install    the package installed in the R library            R CMD INSTALL
+#   install    the package installed in the R library            r_install_all.sh
 #   check      R CMD check: the tests and the examples           r_cmd_check_all.sh
 #   pkgdown    the website, for packages with a _pkgdown.yml     r_pkgdown_all.sh
 #   manifests  manifest.json, for apps that already have one     r_manifest_update_all.sh
@@ -77,7 +77,6 @@ done < <(package_files "$root")
 if [ ${#dirs[@]} -eq 0 ]; then
   echo "No R packages${only[*]:+ named ${only[*]}} in $root"; exit 1
 fi
-field() { awk -F': *' -v f="$2" '$1 == f { sub(/[ \t\r]+$/, "", $2); print $2; exit }' "$1/DESCRIPTION"; }
 top_of() { git -C "$1" rev-parse --show-toplevel 2> /dev/null || echo "$1"; }
 
 # the Shiny apps whose manifest is updated: those named that already have a manifest.json
@@ -118,6 +117,7 @@ for step in "${steps[@]}"; do
   case "$step" in
     # with bash, so that a step runs also where git left out the executable bit of its script
     document)  bash "$here/r_document_all.sh" "${pass[@]}" --yes ;;
+    install)   bash "$here/r_install_all.sh" "${pass[@]}" --yes ;;
     check)     bash "$here/r_cmd_check_all.sh" "${pass[@]}" ;;
     pkgdown)   bash "$here/r_pkgdown_all.sh" "${pass[@]}" --yes ;;
     pdf)       bash "$here/r_pdf_all.sh" "${pass[@]}" --yes ;;
@@ -130,30 +130,21 @@ for step in "${steps[@]}"; do
         # written only: without --no-push it would commit and push each manifest
         ROOT="$root" bash "$here/r_manifest_update_all.sh" "${apps[@]}" --yes --no-push
       fi ;;
-    install|tarball)
+    tarball)
       good=0; bad=0
       for dir in "${dirs[@]}"; do
-        name=$(field "$dir" Package); label="$(relative "$dir")"
-        log="$out/${step}_${label//\//_}.log"
-        if [ "$step" = install ]; then
-          printf '  %-32s ' "$label"
-          if R CMD INSTALL "$dir" > "$log" 2>&1; then
-            echo "${green}installed $(field "$dir" Version)${reset}"; good=$((good + 1))
-          else
-            echo "${red}failed${reset}, the end of $log:"; tail -n 8 "$log" | sed 's/^/    /'; bad=$((bad + 1))
-          fi
+        name=$(package_name "$dir/DESCRIPTION"); label=$(relative "$dir")
+        log="$out/tarball_${label//\//_}.log"
+        # at the top of the repository, as generate_package.R and the build-tarball
+        # workflows put it, replacing the tarballs of older versions
+        top=$(top_of "$dir")
+        printf '  %-32s ' "$label"
+        rm -f "$top/${name}"_*.tar.gz
+        if (cd "$top" && R CMD build --resave-data "$dir") > "$log" 2>&1; then
+          tarball=$(ls "$top/${name}"_*.tar.gz 2> /dev/null | head -n 1)
+          echo "${green}$(relative "$tarball")${reset} ($(size_text "$(stat -c %s "$tarball")"))"; good=$((good + 1))
         else
-          # at the top of the repository, as generate_package.R and the build-tarball
-          # workflows put it, replacing the tarballs of older versions
-          top=$(top_of "$dir")
-          printf '  %-32s ' "$label"
-          rm -f "$top/${name}"_*.tar.gz
-          if (cd "$top" && R CMD build --resave-data "$dir") > "$log" 2>&1; then
-            tarball=$(ls "$top/${name}"_*.tar.gz 2> /dev/null | head -n 1)
-            echo "${green}$(relative "$tarball")${reset} ($(du -h "$tarball" | cut -f1))"; good=$((good + 1))
-          else
-            echo "${red}failed${reset}, the end of $log:"; tail -n 8 "$log" | sed 's/^/    /'; bad=$((bad + 1))
-          fi
+          echo "${red}failed${reset}, the end of $log:"; tail -n 8 "$log" | sed 's/^/    /'; bad=$((bad + 1))
         fi
       done
       echo
@@ -173,7 +164,7 @@ for dir in "${dirs[@]}"; do
   changed=$(git -C "$top" status --porcelain 2> /dev/null | wc -l)
   [ "$changed" -gt 0 ] && echo "  ${yellow}$(relative "$top")${reset}: $changed changed file(s) to commit"
 done
-echo "Logs of install and tarball in $out"
+[[ " ${steps[*]} " == *" tarball "* ]] && echo "Logs of the tarballs in $out"
 echo
 # the table of totals, with a line for each step
 printf '  %sstep        packages   succeeded   failed   nothing done%s\n' "$grey" "$reset"

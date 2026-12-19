@@ -81,12 +81,6 @@ if [ ${#dirs[@]} -eq 0 ]; then
   echo "No R packages${only[*]:+ named ${only[*]}} in $root"; exit 1
 fi
 
-# whether a package (its folder) has files in Git LFS: the files of the folder whose filter
-# attribute, from the .gitattributes of the repository, is lfs
-uses_lfs() {
-  git -C "$1" ls-files 2> /dev/null | git -C "$1" check-attr --stdin filter 2> /dev/null | grep -q ': filter: lfs$'
-}
-
 # asks for an address: puts the answer in body and the code in code. A fault of the server
 # (500 and up) or of the connection is tried again twice
 body=""; code=000

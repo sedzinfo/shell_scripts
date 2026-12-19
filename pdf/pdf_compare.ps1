@@ -43,7 +43,6 @@ param(
 # the functions that several scripts share
 try { . "$PSScriptRoot/../lib/helpers.ps1" } catch { Write-Host $_; exit 1 }
 
-$sep = [IO.Path]::DirectorySeparatorChar
 $onlyChanged = $ChangedOnly.IsPresent; $assumeYes = $Yes.IsPresent; $showText = $Text.IsPresent
 $pathArgs = @()
 foreach ($arg in $Paths) {
@@ -162,18 +161,6 @@ $typstCode = @'
   })
 }
 '@
-
-# a full path, for what the rest of the script does after it moves to another folder
-function Get-FullPath([string]$path) {
-  return $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($path)
-}
-
-# the number of pages of a PDF; 0 when pdfinfo cannot read it
-function Get-PageCount([string]$file) {
-  $line = pdfinfo $file 2> $null | Where-Object { $_ -match '^Pages:\s+\d+' } | Select-Object -First 1
-  if ($line -match '^Pages:\s+(\d+)') { return [int]$Matches[1] }
-  return 0
-}
 
 # the width and height of each page in points, as pdfinfo prints them (index 1 is the first page)
 function Get-PageSizes([string]$file, [int]$n) {
@@ -461,13 +448,6 @@ function Compare-Pair([string]$before, [string]$after, [string]$output) {
 # the output file of a pair, from the name of the second file: NAME_compare.pdf
 function Get-OutputName([string]$file) {
   return ((Split-Path $file -Leaf) -replace '\.[Pp][Dd][Ff]$', '') + '_compare.pdf'
-}
-
-# a path made of a folder and a name, without a second slash after a folder such as /
-function Join-Name([string]$folder, [string]$name) {
-  if (-not $folder) { return $name }
-  if ($folder.EndsWith('/') -or $folder.EndsWith('\')) { return "$folder$name" }
-  return "$folder$sep$name"
 }
 
 function Compare-All {

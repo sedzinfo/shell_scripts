@@ -3,15 +3,15 @@
 # (or the folder given), step by step: the help pages, the installation, R CMD check, the
 # pkgdown website, the manifest.json of the Shiny apps, the PDF manual and the source
 # tarball. Each step is the script of this folder that does it, so it does the same and
-# reports the same; install and tarball are done here. It lists the packages and the steps
-# and asks once, first. Nothing is committed or pushed.
+# reports the same; only the tarballs are made here. It lists the packages and the steps and
+# asks once, first. Nothing is committed or pushed.
 #   r_prepare_all.ps1 [folder] [package ...]   every step, for every package or only the ones named
 #   r_prepare_all.ps1 -Skip check,pdf          without these steps
 #   r_prepare_all.ps1 -Only pkgdown,tarball    only these steps
 #   r_prepare_all.ps1 -Yes                     without asking first
 # The steps, in this order:
 #   document   help pages (man\) and NAMESPACE from roxygen     r_document_all.ps1
-#   install    the package installed in the R library            R CMD INSTALL
+#   install    the package installed in the R library            r_install_all.ps1
 #   check      R CMD check: the tests and the examples           r_cmd_check_all.ps1
 #   pkgdown    the website, for packages with a _pkgdown.yml     r_pkgdown_all.ps1
 #   manifests  manifest.json, for apps that already have one     r_manifest_update_all.ps1
@@ -57,19 +57,7 @@ foreach ($arg in $Names) {
 $rootGiven = [bool]$Root
 
 # the folder given, or Documents\GitHub (where GitHub Desktop puts the repositories), or ~\GitHub
-if (-not $Root) {
-  $Root = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'GitHub'
-  if (-not (Test-Path -LiteralPath $Root -PathType Container)) { $Root = Join-Path $HOME 'GitHub' }
-}
-# ask for the folder until one that exists is given (~ works, and the quotes of "Copy as path")
-while (-not (Test-Path -LiteralPath $Root -PathType Container)) {
-  Write-Host "Folder not found: $Root"
-  # with -NonInteractive Read-Host fails: that quits too, instead of asking forever
-  try { $Root = Read-Host 'Folder with the repositories (empty to quit)' } catch { exit 1 }
-  if (-not $Root) { exit 1 }
-  $Root = $Root.Trim().Trim('"') -replace '^~', $HOME
-}
-$Root = (Resolve-Path -LiteralPath $Root).ProviderPath.TrimEnd('\', '/')
+$Root = Request-Folder $Root
 
 $rscript = Find-Rscript
 if (-not $rscript) { Write-Host 'R is needed: winget install RProject.R'; exit 1 }
@@ -84,21 +72,7 @@ function Get-Top([string]$dir) {
 }
 
 # the packages: every folder with a DESCRIPTION, as the step scripts find them
-$dirs = @()
-$skipDirs = '^(\.git|renv|venv|\.venv|node_modules|.*\.Rcheck)$'
-$descriptions = Get-ChildItem -LiteralPath $Root -Recurse -Depth 2 -Filter DESCRIPTION -File -ErrorAction SilentlyContinue |
-  Where-Object { -not ((Get-Relative $_.DirectoryName) -split '[\\/]' | Where-Object { $_ -match $skipDirs }) } |
-  Sort-Object FullName
-foreach ($description in $descriptions) {
-  $dir = $description.DirectoryName
-  $name = Get-Field (Join-Path $dir 'DESCRIPTION') 'Package'
-  if (-not $name) { continue }
-  if ($onlyNames.Count -gt 0) {
-    $folder = Split-Path -Leaf $dir
-    if (-not ($onlyNames | Where-Object { $_ -ceq $name -or $_ -ceq $folder })) { continue }
-  }
-  $dirs += $dir
-}
+$dirs = @(Get-RPackage $onlyNames | ForEach-Object { $_.Dir })
 if ($dirs.Count -eq 0) {
   if ($onlyNames.Count -gt 0) { Write-Host "No R packages named $($onlyNames -join ' ') in $Root" } else { Write-Host "No R packages in $Root" }
   exit 1
@@ -163,6 +137,7 @@ try {
     $status = 0
     switch ($step) {
       'document' { & (Join-Path $PSScriptRoot 'r_document_all.ps1') @pass -Yes; $status = $LASTEXITCODE }
+      'install' { & (Join-Path $PSScriptRoot 'r_install_all.ps1') @pass -Yes; $status = $LASTEXITCODE }
       'check' { & (Join-Path $PSScriptRoot 'r_cmd_check_all.ps1') @pass; $status = $LASTEXITCODE }
       'pkgdown' { & (Join-Path $PSScriptRoot 'r_pkgdown_all.ps1') @pass -Yes; $status = $LASTEXITCODE }
       'pdf' { & (Join-Path $PSScriptRoot 'r_pdf_all.ps1') @pass -Yes; $status = $LASTEXITCODE }
@@ -175,22 +150,6 @@ try {
           # written only: without -NoPush it would commit and push each manifest
           & (Join-Path $PSScriptRoot 'r_manifest_update_all.ps1') @apps -Root $Root -Yes -NoPush; $status = $LASTEXITCODE
         }
-      }
-      'install' {
-        $good = 0; $bad = 0
-        foreach ($dir in $dirs) {
-          $label = Get-Relative $dir
-          $log = Join-Path $out ('install_' + ($label -replace '[\\/]', '_') + '.log')
-          Write-Host ('  {0,-32}' -f $label) -NoNewline
-          if ((Invoke-RCmd $log @('INSTALL', $dir)) -eq 0) {
-            Write-Host " installed $(Get-Field (Join-Path $dir 'DESCRIPTION') 'Version')" -ForegroundColor Green; $good++
-          } else {
-            Show-LogEnd $log; $bad++
-          }
-        }
-        Write-Host ''
-        Write-Totals 'packages' $good $bad 0
-        $status = $bad
       }
       'tarball' {
         $good = 0; $bad = 0
@@ -207,7 +166,8 @@ try {
           try { $code = Invoke-RCmd $log @('build', '--resave-data', $dir) } finally { Pop-Location }
           $tarball = Get-ChildItem -LiteralPath $top -Filter "${name}_*.tar.gz" -File -ErrorAction SilentlyContinue | Select-Object -First 1
           if ($code -eq 0 -and $tarball) {
-            Write-Host (' {0} ({1:0}K)' -f (Get-Relative $tarball.FullName), ($tarball.Length / 1KB)) -ForegroundColor Green; $good++
+            Write-Host " $(Get-Relative $tarball.FullName)" -ForegroundColor Green -NoNewline
+            Write-Host " ($(Format-Size $tarball.Length))"; $good++
           } else {
             Show-LogEnd $log; $bad++
           }
@@ -235,7 +195,7 @@ foreach ($dir in $dirs) {
   $changed = @(git -C $top status --porcelain 2> $null).Count
   if ($changed -gt 0) { Write-Host "  $(Get-Relative $top): $changed changed file(s) to commit" -ForegroundColor Yellow }
 }
-Write-Host "Logs of install and tarball in $out"
+if ($steps -contains 'tarball') { Write-Host "Logs of the tarballs in $out" }
 Write-Host ''
 # the table of totals, with a line for each step
 Write-Host '  step        packages   succeeded   failed   nothing done' -ForegroundColor DarkGray

@@ -223,9 +223,6 @@ not_searched() {
   echo "${joined//,/, }"
 }
 
-# an address padded to a width, for a table: the text first, then the color
-pad() { local n=$(($2 - ${#1})); printf '%s%*s' "$1" $((n > 0 ? n : 0)) ''; }
-
 # the length of the longest of the lines (up to the tab) in $1
 widest() {
   local line w=0

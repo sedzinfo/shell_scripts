@@ -43,19 +43,6 @@ if (-not (Get-Command Get-PhysicalDisk -ErrorAction SilentlyContinue)) {
   Write-Host 'This needs Windows 8 or later (Get-PhysicalDisk).'; exit 1
 }
 
-$units = @{ 'T' = 1TB; 'G' = 1GB; 'M' = 1MB; 'K' = 1KB }
-$invariant = [Globalization.CultureInfo]::InvariantCulture
-
-# a size as lsblk shows it: 931.5G, 256M
-function Format-Bytes([double]$bytes) {
-  foreach ($unit in 'T', 'G', 'M', 'K') {
-    if ($bytes -ge $units[$unit]) {
-      return ([math]::Floor($bytes / $units[$unit] * 10 + 0.5) / 10).ToString('0.#', $invariant) + $unit
-    }
-  }
-  return "${bytes}B"
-}
-
 # whole drives, not their partitions; no empty card readers or virtual disks (VHD files). Not
 # from Get-Disk, which leaves out dynamic disks and those of a storage pool. The DeviceId is the
 # number N of \\.\PhysicalDriveN
@@ -384,7 +371,7 @@ foreach ($disk in $disks) {
   $kind = Get-Kind $disk
   $model = "$($disk.FriendlyName)".Trim()
   if (-not $model) { $model = '-' }
-  $size = Format-Bytes $disk.Size
+  $size = Format-DriveSize $disk.Size
   if ($kind -eq 'SD card') { $f = New-Fields 'no' }
   elseif ($smartctl_ok) { $f = Get-SmartctlFields $disk $kind }
   else { $f = Get-WindowsFields $disk }

@@ -66,20 +66,7 @@ if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
 }
 
 # the folder given, or Documents\GitHub (where GitHub Desktop puts the repositories), or ~\GitHub
-if (-not $Root) {
-  $Root = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'GitHub'
-  if (-not (Test-Path -LiteralPath $Root -PathType Container)) { $Root = Join-Path $HOME 'GitHub' }
-}
-$Root = $Root.Trim().Trim('"') -replace '^~', $HOME
-# ask for the folder until one that exists is given (~ works, and the quotes of "Copy as path")
-while (-not (Test-Path -LiteralPath $Root -PathType Container)) {
-  Write-Host "Folder not found: $Root"
-  # with -NonInteractive Read-Host fails: that quits too, instead of asking forever
-  try { $Root = Read-Host 'Folder with the repositories (empty to quit)' } catch { exit 1 }
-  if (-not $Root) { exit 1 }
-  $Root = $Root.Trim().Trim('"') -replace '^~', $HOME
-}
-$Root = (Resolve-Path -LiteralPath $Root).ProviderPath
+$Root = Request-Folder $Root
 
 $target = ConvertFrom-MachineName $Machine[0]
 if (-not $target.Destination) {
@@ -264,7 +251,7 @@ try {
     & $tar -czf (Join-Path $tmp 'apps.tar.gz') -C $Root -T (Join-Path $tmp 'files')
     if ($LASTEXITCODE -ne 0) { Write-Host 'The apps could not be packed' -ForegroundColor Red; exit 1 }
     $bundle = Join-Path $tmp 'apps.tar.gz'
-    $size = '{0:N1} MB' -f ((Get-Item -LiteralPath $bundle).Length / 1MB)
+    $size = Format-Size (Get-Item -LiteralPath $bundle).Length
   }
 
   if ($Check) {

@@ -36,19 +36,7 @@ foreach ($arg in $Names) {
 }
 
 # the folder given, or Documents\GitHub (where GitHub Desktop puts the repositories), or ~\GitHub
-if (-not $Root) {
-  $Root = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'GitHub'
-  if (-not (Test-Path -LiteralPath $Root -PathType Container)) { $Root = Join-Path $HOME 'GitHub' }
-}
-# ask for the folder until one that exists is given (~ works, and the quotes of "Copy as path")
-while (-not (Test-Path -LiteralPath $Root -PathType Container)) {
-  Write-Host "Folder not found: $Root"
-  # with -NonInteractive Read-Host fails: that quits too, instead of asking forever
-  try { $Root = Read-Host 'Folder with the repositories (empty to quit)' } catch { exit 1 }
-  if (-not $Root) { exit 1 }
-  $Root = $Root.Trim().Trim('"') -replace '^~', $HOME
-}
-$Root = (Resolve-Path -LiteralPath $Root).ProviderPath.TrimEnd('\', '/')
+$Root = Request-Folder $Root
 if ($To) {
   $To = $To.Trim().Trim('"') -replace '^~', $HOME
   New-Item -ItemType Directory -Path $To -Force -ErrorAction Stop | Out-Null
@@ -84,29 +72,8 @@ if ((Get-Command kpsewhich -ErrorAction SilentlyContinue) -and -not (kpsewhich i
   }
 }
 
-# a file size as du -h shows it: 640K, 1.2M
-function Format-Size([long]$bytes) {
-  if ($bytes -ge 1MB) { return '{0:0.0}M' -f ($bytes / 1MB) }
-  if ($bytes -ge 1KB) { return '{0:0}K' -f [math]::Ceiling($bytes / 1KB) }
-  return "${bytes}B"
-}
-
 # the packages: every folder with a DESCRIPTION, by folder, as each repository keeps its own PDF
-$dirs = @()
-$skip = '^(\.git|renv|venv|\.venv|node_modules|.*\.Rcheck)$'
-$descriptions = Get-ChildItem -LiteralPath $Root -Recurse -Depth 2 -Filter DESCRIPTION -File -ErrorAction SilentlyContinue |
-  Where-Object { -not ((Get-Relative $_.DirectoryName) -split '[\\/]' | Where-Object { $_ -match $skip }) } |
-  Sort-Object FullName
-foreach ($description in $descriptions) {
-  $dir = $description.DirectoryName
-  $name = Get-Field $description.FullName 'Package'
-  if (-not $name) { continue }
-  if ($only.Count -gt 0) {
-    $folder = Split-Path -Leaf $dir
-    if (-not ($only | Where-Object { $_ -ceq $name -or $_ -ceq $folder })) { continue }
-  }
-  $dirs += $dir
-}
+$dirs = @(Get-RPackage $only | ForEach-Object { $_.Dir })
 if ($dirs.Count -eq 0) {
   if ($only.Count -gt 0) { Write-Host "No R packages named $($only -join ' ') in $Root" } else { Write-Host "No R packages in $Root" }
   exit 1

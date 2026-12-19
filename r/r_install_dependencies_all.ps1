@@ -66,20 +66,7 @@ if (-not (Get-Command ssh -ErrorAction SilentlyContinue)) {
 }
 
 # the folder given, or Documents\GitHub (where GitHub Desktop puts the repositories), or ~\GitHub
-if (-not $Root) {
-  $Root = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'GitHub'
-  if (-not (Test-Path -LiteralPath $Root -PathType Container)) { $Root = Join-Path $HOME 'GitHub' }
-}
-$Root = $Root.Trim().Trim('"') -replace '^~', $HOME
-# ask for the folder until one that exists is given (~ works, and the quotes of "Copy as path")
-while (-not (Test-Path -LiteralPath $Root -PathType Container)) {
-  Write-Host "Folder not found: $Root"
-  # with -NonInteractive Read-Host fails: that quits too, instead of asking forever
-  try { $Root = Read-Host 'Folder with the repositories (empty to quit)' } catch { exit 1 }
-  if (-not $Root) { exit 1 }
-  $Root = $Root.Trim().Trim('"') -replace '^~', $HOME
-}
-$Root = (Resolve-Path -LiteralPath $Root).ProviderPath
+$Root = Request-Folder $Root
 
 # the R packages that a DESCRIPTION names in some fields, without R and the versions; each line
 # on its own, as Depends: R (>= 4.1) has no comma at its end
@@ -107,10 +94,7 @@ if ($Apps) {
   $fields = 'Depends|Imports'
   $what = 'Shiny apps'
 } else {
-  $skipDirs = '^(\.git|renv|venv|\.venv|node_modules|.*\.Rcheck)$'
-  $descriptions = @(Get-ChildItem -LiteralPath $Root -Recurse -Depth 2 -Filter DESCRIPTION -File -ErrorAction SilentlyContinue |
-      Where-Object { -not ((Get-Relative $_.DirectoryName) -split '[\\/]' | Where-Object { $_ -match $skipDirs }) } |
-      Sort-Object FullName | ForEach-Object { $_.FullName })
+  $descriptions = @(Get-PackageFile)
   $fields = 'Depends|Imports|LinkingTo|Suggests'
   $what = 'R packages'
 }

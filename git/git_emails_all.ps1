@@ -54,19 +54,7 @@ foreach ($arg in $Names) {
 }
 
 # the folder given, or Documents\GitHub (where GitHub Desktop puts the repositories), or ~\GitHub
-if (-not $Root) {
-  $Root = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'GitHub'
-  if (-not (Test-Path -LiteralPath $Root -PathType Container)) { $Root = Join-Path $HOME 'GitHub' }
-}
-# ask for the folder until one that exists is given (~ works, and the quotes of "Copy as path")
-while (-not (Test-Path -LiteralPath $Root -PathType Container)) {
-  Write-Host "Folder not found: $Root"
-  # with -NonInteractive Read-Host fails: that quits too, instead of asking forever
-  try { $Root = Read-Host 'Folder with the repositories (empty to quit)' } catch { exit 1 }
-  if (-not $Root) { exit 1 }
-  $Root = $Root.Trim().Trim('"') -replace '^~', $HOME
-}
-$Root = (Resolve-Path -LiteralPath $Root).ProviderPath.TrimEnd('\', '/')
+$Root = Request-Folder $Root
 
 # git is needed, so without it it stops
 if (-not (Get-Command git -ErrorAction SilentlyContinue)) { Install-Program 'Git.Git' }
@@ -132,11 +120,6 @@ foreach ($repository in Get-ChildItem -LiteralPath $Root -Directory | Sort-Objec
 if ($checked -eq 0) {
   if ($only.Count -gt 0) { Write-Host "No git repositories named $($only -join ' ') in $Root" } else { Write-Host "No git repositories in $Root" }
   exit 1
-}
-
-# the output of git with -z: its entries, which end in a NUL character
-function Split-Nul($output) {
-  return @((@($output) -join "`n") -split "`0" | Where-Object { $_ })
 }
 
 # mutool reads the PDF files; without it they are skipped. It is installed when missing

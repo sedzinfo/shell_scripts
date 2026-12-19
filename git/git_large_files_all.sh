@@ -44,20 +44,8 @@ root=$(cd "$root" && pwd)
 # GitHub refuses a push with a file over 100 MB (100 MiB)
 limit=$((100 * 1048576))
 
-# a size in MB, as GitHub gives its limits (130.2 MB), or in KB below 1 MB
-mb() { awk -v b="$1" 'BEGIN { if (b < 1048576) printf "%d KB", (b + 1023) / 1024; else printf "%.1f MB", b / 1048576 }'; }
-
 # one finding: its size first, so the findings can be sorted by it, then the line shown
-finding() { printf '%s\t  %10s  %-44s %s' "$1" "$(mb "$1")" "$2" "$3"; }
-
-# whether a repository puts files in LFS: a .gitattributes of it has filter=lfs
-uses_lfs() {
-  local file
-  while IFS= read -r -d '' file; do
-    grep -qs 'filter=lfs' "$1/$file" && return 0
-  done < <(git -C "$1" ls-files -z -- '*.gitattributes' 2> /dev/null)
-  return 1
-}
+finding() { printf '%s\t  %10s  %-44s %s' "$1" "$(size_text "$1")" "$2" "$3"; }
 
 # git lfs is needed only where a repository uses LFS; without it the LFS files
 # that were never downloaded are not looked for
@@ -68,7 +56,7 @@ for dir in "$root"/*; do
   fi
 done
 
-echo "Files over $(mb "$min") in the repositories of $root"
+echo "Files over $(size_text "$min") in the repositories of $root"
 echo "(GitHub warns about a file over 50 MB and refuses a push with one over 100 MB)"
 
 refused_repos=(); warned_repos=(); pointer_repos=(); clean=0; checked=0
@@ -186,15 +174,19 @@ for dir in "$root"/*; do
   [ -n "$lfs_note" ] && echo "  $lfs_note"
   for hint in "${hints[@]}"; do echo "    $hint"; done
   if [ ${#biggest[@]} -gt 0 ] || [ -n "$prune_note" ]; then
-    lfs_cache=$(du -sh "$dir/.git/lfs" 2> /dev/null | cut -f 1)
-    echo "  .git is $(du -sh "$dir/.git" 2> /dev/null | cut -f 1): $(du -sh "$dir/.git/objects" 2> /dev/null | cut -f 1) of commits${lfs_cache:+, $lfs_cache of LFS copies}"
+    # in another worktree .git is a file, and the folder is that of the repository
+    git_dir=$(cd "$dir" && cd "$(git rev-parse --git-common-dir)" && pwd)
+    sizes="  .git is $(size_text "$(folder_bytes "$git_dir")"): $(size_text "$(folder_bytes "$git_dir/objects")") of commits"
+    lfs_cache=$(folder_bytes "$git_dir/lfs")
+    [ "${lfs_cache:-0}" -gt 0 ] && sizes+=", $(size_text "$lfs_cache") of LFS copies"
+    echo "$sizes"
   fi
   if [ ${#biggest[@]} -gt 0 ]; then
     echo "  largest files ever committed:"
     for line in "${biggest[@]}"; do
       IFS=$'\t' read -r bytes versions path <<< "$line"
       [ "$versions" -gt 1 ] && path="$path  ($versions versions)"
-      printf '  %10s  %s\n' "$(mb "$bytes")" "$path"
+      printf '  %10s  %s\n' "$(size_text "$bytes")" "$path"
     done
     echo "    taking them out of .git means rewriting the history (git filter-repo), which changes every commit since"
   fi
@@ -207,7 +199,7 @@ fi
 echo
 banner "${bold}Summary${reset}"
 [ ${#refused_repos[@]} -gt 0 ] && echo "${red}GitHub would refuse: ${refused_repos[*]}${reset}"
-[ ${#warned_repos[@]} -gt 0 ] && echo "${yellow}Files over $(mb "$min") without LFS: ${warned_repos[*]}${reset}"
+[ ${#warned_repos[@]} -gt 0 ] && echo "${yellow}Files over $(size_text "$min") without LFS: ${warned_repos[*]}${reset}"
 [ ${#pointer_repos[@]} -gt 0 ] && echo "LFS files not downloaded: ${pointer_repos[*]}"
 [ "$clean" -gt 0 ] && echo "${green}No large files in $clean of $(count "$checked" repository)${reset}"
 [ ${#refused_repos[@]} -eq 0 ]

@@ -35,19 +35,7 @@ foreach ($arg in $Names) {
 }
 
 # the folder given, or Documents\GitHub (where GitHub Desktop puts the repositories), or ~\GitHub
-if (-not $Root) {
-  $Root = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'GitHub'
-  if (-not (Test-Path -LiteralPath $Root -PathType Container)) { $Root = Join-Path $HOME 'GitHub' }
-}
-# ask for the folder until one that exists is given (~ works, and the quotes of "Copy as path")
-while (-not (Test-Path -LiteralPath $Root -PathType Container)) {
-  Write-Host "Folder not found: $Root"
-  # with -NonInteractive Read-Host fails: that quits too, instead of asking forever
-  try { $Root = Read-Host 'Folder with the repositories (empty to quit)' } catch { exit 1 }
-  if (-not $Root) { exit 1 }
-  $Root = $Root.Trim().Trim('"') -replace '^~', $HOME
-}
-$Root = (Resolve-Path -LiteralPath $Root).ProviderPath.TrimEnd('\', '/')
+$Root = Request-Folder $Root
 
 # R is needed, so without it it stops
 $rscript = Find-Rscript
@@ -79,13 +67,8 @@ if ($Manual -and -not (Get-Command pdflatex -ErrorAction SilentlyContinue)) {
 # case-sensitive, so the dictionary is too
 $folder_of = New-Object 'System.Collections.Generic.Dictionary[string,string]'
 $duplicates = @()
-$skip = '^(\.git|renv|venv|\.venv|node_modules|.*\.Rcheck)$'
-$descriptions = Get-ChildItem -LiteralPath $Root -Recurse -Depth 2 -Filter DESCRIPTION -File -ErrorAction SilentlyContinue |
-  Where-Object { -not ((Get-Relative $_.DirectoryName) -split '[\\/]' | Where-Object { $_ -match $skip }) } |
-  Sort-Object FullName
-foreach ($description in $descriptions) {
-  $dir = $description.DirectoryName
-  $name = Get-Field $description.FullName 'Package'
+foreach ($package in Get-RPackage) {
+  $dir = $package.Dir; $name = $package.Name
   # a name R would not take is skipped, as it names the folder that each check deletes
   if ($name -cnotmatch '^[A-Za-z][A-Za-z0-9.]*$') { continue }
   if (-not $folder_of.ContainsKey($name)) {

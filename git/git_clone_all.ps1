@@ -23,48 +23,8 @@ foreach ($arg in @($Folder, $User) + $args) {
 }
 if ($args.Count -gt 0) { Write-Host "Unknown argument: $($args[0]) (help: git_clone_all.ps1 -?)"; exit 1 }
 
-# installs the programs this script needs, when they are missing, with winget and without
-# asking (an installer may ask for administrator approval). Each argument is
-# program:package:what it is for. Where winget is missing it only says what to install
-function Install-Missing {
-  $packages = @(); $lines = @()
-  foreach ($entry in $args) {
-    $program, $package, $purpose = $entry -split ':', 3
-    if (-not (Get-Command $program -ErrorAction SilentlyContinue)) {
-      $packages += $package
-      $lines += '{0,-14} {1,-26} package {2}' -f $program, "($purpose)", $package
-    }
-  }
-  if ($packages.Count -eq 0) { return }
-  Write-Host 'Missing:'
-  $lines | ForEach-Object { Write-Host "  $_" }
-  if (Get-Command winget -ErrorAction SilentlyContinue) {
-    foreach ($package in $packages) {
-      Write-Host "Installing $package with winget ..."
-      winget install --id $package --exact --source winget --silent --accept-package-agreements --accept-source-agreements
-    }
-    # a new program is on the PATH of new windows only: this one gets it too
-    $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
-  } else {
-    Write-Host "Install them with: winget install $($packages -join ' ')"
-  }
-}
-
 # the folder given, or Documents\GitHub (where GitHub Desktop puts the repositories), or ~\GitHub
-if (-not $Folder) {
-  $Folder = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'GitHub'
-  if (-not (Test-Path -LiteralPath $Folder -PathType Container)) { $Folder = Join-Path $HOME 'GitHub' }
-}
-# ask for the folder until one that exists is given (~ works, and the quotes of "Copy as path")
-while (-not (Test-Path -LiteralPath $Folder -PathType Container)) {
-  Write-Host "Folder not found: $Folder"
-  # with -NonInteractive Read-Host fails: that quits too, instead of asking forever
-  try { $Folder = Read-Host 'Folder to clone into (empty to quit)' } catch { exit 1 }
-  if (-not $Folder) { exit 1 }
-  $Folder = $Folder.Trim().Trim('"') -replace '^~', $HOME
-}
-# the full path: git is given paths in the folder, and it takes a ~ in them literally
-$Folder = (Resolve-Path -LiteralPath $Folder).ProviderPath
+$Folder = Request-Folder $Folder 'Folder to clone into'
 
 # git is needed, so without it it stops
 Install-Missing 'git:Git.Git:clones the repositories'

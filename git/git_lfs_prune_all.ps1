@@ -41,19 +41,7 @@ foreach ($arg in $Names) {
 }
 
 # the folder given, or Documents\GitHub (where GitHub Desktop puts the repositories), or ~\GitHub
-if (-not $Root) {
-  $Root = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'GitHub'
-  if (-not (Test-Path -LiteralPath $Root -PathType Container)) { $Root = Join-Path $HOME 'GitHub' }
-}
-# ask for the folder until one that exists is given (~ works, and the quotes of "Copy as path")
-while (-not (Test-Path -LiteralPath $Root -PathType Container)) {
-  Write-Host "Folder not found: $Root"
-  # with -NonInteractive Read-Host fails: that quits too, instead of asking forever
-  try { $Root = Read-Host 'Folder with the repositories (empty to quit)' } catch { exit 1 }
-  if (-not $Root) { exit 1 }
-  $Root = $Root.Trim().Trim('"') -replace '^~', $HOME
-}
-$Root = (Resolve-Path -LiteralPath $Root).ProviderPath.TrimEnd('\', '/')
+$Root = Request-Folder $Root
 
 # git is needed, so without it it stops
 if (-not (Get-Command git -ErrorAction SilentlyContinue)) { Install-Program 'Git.Git' }
@@ -62,7 +50,7 @@ if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
 }
 
 # a size as git lfs gives it, in units of 1000 (126 MB, 5.5 GB)
-function Format-Size([double]$bytes) {
+function Format-LfsSize([double]$bytes) {
   $units = 'B', 'KB', 'MB', 'GB', 'TB'; $i = 0
   while ($bytes -ge 1000 -and $i -lt 4) { $bytes /= 1000; $i++ }
   if ($i -eq 0) { return '{0} B' -f $bytes }
@@ -75,11 +63,6 @@ function ConvertFrom-LfsSize([string]$text) {
   if ($text -notmatch '^([\d.]+) ([KMGT]?)B$') { return 0 }
   $power = @{ '' = 0; 'K' = 1; 'M' = 2; 'G' = 3; 'T' = 4 }[$Matches[2]]
   return [long]([double]$Matches[1] * [math]::Pow(1000, $power))
-}
-
-# the size of a folder and everything in it
-function Get-FolderSize([string]$path) {
-  return [long](Get-ChildItem -LiteralPath $path -Recurse -File -Force -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum
 }
 
 # git lfs writes paths in UTF-8; they are read as such, so that a folder with Greek letters
@@ -154,7 +137,7 @@ try {
     $count = [int]$Matches[1]
     $freed = ConvertFrom-LfsSize $Matches[2]
     $versions = if ($count -eq 1) { 'old version' } else { 'old versions' }
-    Write-Host ('  {0,-24} {1,9} of {2,9}  ({3} {4})' -f $repo, (Format-Size $freed), (Format-Size (Get-FolderSize $media)), $count, $versions)
+    Write-Host ('  {0,-24} {1,9} of {2,9}  ({3} {4})' -f $repo, (Format-LfsSize $freed), (Format-LfsSize (Get-FolderSize $media)), $count, $versions)
     $to_prune += [pscustomobject]@{ Dir = $dir; Repo = $repo; Media = $media }
     $total += $freed
   }
@@ -168,7 +151,7 @@ try {
     exit 0
   }
   Write-Host ''
-  Write-Host "Total: $(Format-Size $total)"
+  Write-Host "Total: $(Format-LfsSize $total)"
   if ($DryRun) {
     Write-Host 'Dry run: nothing is deleted'
     Write-Host ''
@@ -202,14 +185,14 @@ try {
       continue
     }
     $after = Get-FolderSize $item.Media
-    Write-Host "  Freed $(Format-Size ($before - $after)): the LFS copies are now $(Format-Size $after)" -ForegroundColor Green
+    Write-Host "  Freed $(Format-LfsSize ($before - $after)): the LFS copies are now $(Format-LfsSize $after)" -ForegroundColor Green
     $freed_total += $before - $after
     $pruned += $item.Repo
   }
 
   Write-Host ''
   Write-Banner 'Summary'
-  if ($pruned.Count -gt 0) { Write-Host "Freed $(Format-Size $freed_total) in $($pruned -join ' ')" -ForegroundColor Green }
+  if ($pruned.Count -gt 0) { Write-Host "Freed $(Format-LfsSize $freed_total) in $($pruned -join ' ')" -ForegroundColor Green }
   if ($failed.Count -gt 0) { Write-Host "Not pruned: $($failed -join ' ')" -ForegroundColor Red }
   Write-Host ''
   # nothing was done for the ones with nothing to free, and for the ones skipped or kept above

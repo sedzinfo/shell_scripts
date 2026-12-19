@@ -74,20 +74,7 @@ function Get-Fingerprint([string]$pub) {
 }
 
 # the folder given, or Documents\GitHub (where GitHub Desktop puts the repositories), or ~\GitHub
-if (-not $Folder) {
-  $Folder = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'GitHub'
-  if (-not (Test-Path -LiteralPath $Folder -PathType Container)) { $Folder = Join-Path $HOME 'GitHub' }
-}
-$Folder = $Folder.Trim().Trim('"') -replace '^~', $HOME
-# ask for the folder until one that exists is given (~ works, and the quotes of "Copy as path")
-while (-not (Test-Path -LiteralPath $Folder -PathType Container)) {
-  Write-Host "Folder not found: $Folder"
-  # with -NonInteractive Read-Host fails: that quits too, instead of asking forever
-  try { $Folder = Read-Host 'Folder with the repositories (empty to quit)' } catch { exit 1 }
-  if (-not $Folder) { exit 1 }
-  $Folder = $Folder.Trim().Trim('"') -replace '^~', $HOME
-}
-$Folder = (Resolve-Path -LiteralPath $Folder).ProviderPath
+$Folder = Request-Folder $Folder
 
 # git is needed, so without it it stops
 if (-not (Get-Command git -ErrorAction SilentlyContinue)) { Install-Program 'Git.Git' }

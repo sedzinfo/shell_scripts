@@ -138,15 +138,6 @@ for (var i = 0; i < doc.countPages(); i++) {
 print(comments + " " + links + " " + fields);
 EOF
 
-# a size in bytes as KB or MB: 512 KB, 4.8 MB
-size_text() {
-  awk -v b="$1" 'BEGIN {
-    if (b >= 1048576) printf "%.1f MB", b / 1048576
-    else if (b >= 1024) printf "%.0f KB", b / 1024
-    else printf "%d B", b
-  }'
-}
-
 # the change from the first size to the second, in percent: -77%, +3%
 percent_text() {
   awk -v a="$1" -v b="$2" 'BEGIN {

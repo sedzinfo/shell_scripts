@@ -36,19 +36,7 @@ foreach ($arg in $Names) {
 }
 
 # the folder given, or Documents\GitHub (where GitHub Desktop puts the repositories), or ~\GitHub
-if (-not $Root) {
-  $Root = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'GitHub'
-  if (-not (Test-Path -LiteralPath $Root -PathType Container)) { $Root = Join-Path $HOME 'GitHub' }
-}
-# ask for the folder until one that exists is given (~ works, and the quotes of "Copy as path")
-while (-not (Test-Path -LiteralPath $Root -PathType Container)) {
-  Write-Host "Folder not found: $Root"
-  # with -NonInteractive Read-Host fails: that quits too, instead of asking forever
-  try { $Root = Read-Host 'Folder with the repositories (empty to quit)' } catch { exit 1 }
-  if (-not $Root) { exit 1 }
-  $Root = $Root.Trim().Trim('"') -replace '^~', $HOME
-}
-$Root = (Resolve-Path -LiteralPath $Root).ProviderPath.TrimEnd('\', '/')
+$Root = Request-Folder $Root
 
 # R is needed, so without it it stops
 $rscript = Find-Rscript
@@ -68,18 +56,8 @@ if (-not (Test-Path -LiteralPath $r)) { $r = Join-Path (Split-Path -Parent $rscr
 # the packages: every folder with a DESCRIPTION; a package already found in a folder before
 # is skipped, as installing it twice would leave the copy installed last
 $dirs = @(); $skipped = @(); $from = @{}
-$skipDirs = '^(\.git|renv|venv|\.venv|node_modules|.*\.Rcheck)$'
-$descriptions = Get-ChildItem -LiteralPath $Root -Recurse -Depth 2 -Filter DESCRIPTION -File -ErrorAction SilentlyContinue |
-  Where-Object { -not ((Get-Relative $_.DirectoryName) -split '[\\/]' | Where-Object { $_ -match $skipDirs }) } |
-  Sort-Object FullName
-foreach ($description in $descriptions) {
-  $dir = $description.DirectoryName
-  $name = Get-Field $description.FullName 'Package'
-  if (-not $name) { continue }
-  if ($only.Count -gt 0) {
-    $folder = Split-Path -Leaf $dir
-    if (-not ($only | Where-Object { $_ -ceq $name -or $_ -ceq $folder })) { continue }
-  }
+foreach ($package in Get-RPackage $only) {
+  $dir = $package.Dir; $name = $package.Name
   if ($from.ContainsKey($name)) {
     $skipped += "$(Get-Relative $dir) (the same package as $($from[$name]))"; continue
   }

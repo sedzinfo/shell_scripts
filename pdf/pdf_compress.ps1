@@ -58,24 +58,19 @@ if ($Folder -and (Test-Path -LiteralPath $Folder) -and -not (Test-Path -LiteralP
 # the files to compress: the files given, and the PDFs directly in the folders given
 $files = @()
 foreach ($arg in $pathArgs) {
-  if (Test-Path -LiteralPath $arg -PathType Container) {
-    $names = @(Get-PdfNames $arg | Where-Object { $_ -notlike '*_compressed.pdf' })
-    foreach ($name in $names) {
-      # links are left out, as in the bash script: a link and its file would give two copies
-      $path = Join-Name $arg $name
-      if ((Get-Item -LiteralPath $path -Force).LinkType -ne 'SymbolicLink') { $files += $path }
+  # PowerShell does not expand *.pdf for a script, as the shell does for pdf_compress.sh
+  foreach ($path in Expand-Wildcard $arg) {
+    if (Test-Path -LiteralPath $path -PathType Container) {
+      foreach ($name in Get-PdfNames $path | Where-Object { $_ -notlike '*_compressed.pdf' }) {
+        # links are left out, as in the bash script: a link and its file would give two copies
+        $file = Join-Name $path $name
+        if ((Get-Item -LiteralPath $file -Force).LinkType -ne 'SymbolicLink') { $files += $file }
+      }
+    } elseif (Test-Path -LiteralPath $path -PathType Leaf) {
+      $files += $path
+    } else {
+      Write-Host "Error: '$path' not found."; exit 1
     }
-  } elseif (Test-Path -LiteralPath $arg -PathType Leaf) {
-    $files += $arg
-  } elseif ($arg -match '[*?]') {
-    # PowerShell does not expand *.pdf for a script, as the shell does for pdf_compress.sh
-    $parent = Split-Path $arg -Parent
-    $found = [string[]]@(Get-ChildItem -Path $arg -File -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
-    if ($found.Count -eq 0) { Write-Host "Error: '$arg' not found."; exit 1 }
-    [Array]::Sort($found, [StringComparer]::Ordinal)
-    foreach ($name in $found) { $files += Join-Name $parent $name }
-  } else {
-    Write-Host "Error: '$arg' not found."; exit 1
   }
 }
 if ($files.Count -eq 0) { Write-Host 'No PDF file found.'; exit 1 }
@@ -162,30 +157,12 @@ print(comments + " " + links + " " + fields);
 '@
 [IO.File]::WriteAllText((Join-Path $tmpRoot 'count.js'), $counterCode, $utf8)
 
-# a size in bytes as KB or MB: 512 KB, 4.8 MB
-function Get-SizeText([double]$bytes) {
-  $invariant = [Globalization.CultureInfo]::InvariantCulture
-  # ties round to even, as printf does in the .sh (these divisions and the times 10 are exact)
-  if ($bytes -ge 1048576) {
-    return ([math]::Round($bytes / 1048576 * 10, 0, [MidpointRounding]::ToEven) / 10).ToString('0.0', $invariant) + ' MB'
-  }
-  if ($bytes -ge 1024) { return [math]::Round($bytes / 1024, 0, [MidpointRounding]::ToEven).ToString('0', $invariant) + ' KB' }
-  return ([int]$bytes).ToString($invariant) + ' B'
-}
-
 # the change from the first size to the second, in percent: -77%, +3%
 function Get-PercentText([double]$first, [double]$second) {
   $p = [int][math]::Truncate(($second - $first) / $first * 100)
   if ($p -eq 0) { return '0%' }
   if ($p -gt 0) { return "+$p%" }
   return "-$(-$p)%"
-}
-
-# the number of pages of a PDF; 0 when pdfinfo cannot read it
-function Get-PageCount([string]$file) {
-  $line = pdfinfo $file 2> $null | Where-Object { $_ -match '^Pages:\s+\d+' } | Select-Object -First 1
-  if ($line -match '^Pages:\s+(\d+)') { return [int]$Matches[1] }
-  return 0
 }
 
 # the words of a PDF, sorted: the order they are read in can change when the file is written
@@ -260,7 +237,7 @@ function Compress-One([string]$file, [string]$output) {
 
     $before = (Get-Item -LiteralPath 'in.pdf').Length; $after = (Get-Item -LiteralPath 'out.pdf').Length
     $result.Before = $before; $result.After = $after
-    $change = "$(Get-SizeText $before) -> $(Get-SizeText $after) ($(Get-PercentText $before $after))"
+    $change = "$(Format-Size $before) -> $(Format-Size $after) ($(Get-PercentText $before $after))"
     # a copy is kept only when it is at least 10% smaller
     if ($after * 10 -gt $before * 9) {
       Write-Host "  Size:          $change"
@@ -370,7 +347,7 @@ function Compress-All {
   Write-Host ''
   Write-Banner 'Summary'
   if ($made -gt 0) {
-    Write-Host ('  {0,-9}{1}' -f 'Sizes:', "$(Get-SizeText $savedBefore) -> $(Get-SizeText $savedAfter) ($(Get-PercentText $savedBefore $savedAfter))")
+    Write-Host ('  {0,-9}{1}' -f 'Sizes:', "$(Format-Size $savedBefore) -> $(Format-Size $savedAfter) ($(Get-PercentText $savedBefore $savedAfter))")
   }
   if ($failed -gt 0) { Write-Host ('  {0,-9}{1}' -f 'Failed:', ($failedNames -join ', ')) -ForegroundColor Red }
   if ($made -gt 0 -or $failed -gt 0) { Write-Host '' }

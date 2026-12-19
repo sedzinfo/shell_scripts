@@ -81,16 +81,9 @@ for dir in "${repos[@]}"; do
   git -C "$dir" remote get-url origin > /dev/null 2>&1 && with_origin+=("$dir")
 done
 
-# all fetched first, 8 at a time; git deletes the local copy of the branches that were
-# deleted on GitHub (fetch.prune), which "upstream gone" needs
-if [ $fetch -eq 1 ]; then
-  # added after the git settings the environment may already hold, which are put back after
-  n=${GIT_CONFIG_COUNT:-0}; had_count=${GIT_CONFIG_COUNT+1}; old_count=${GIT_CONFIG_COUNT:-}
-  export GIT_CONFIG_COUNT=$((n + 1)) "GIT_CONFIG_KEY_$n=fetch.prune" "GIT_CONFIG_VALUE_$n=true"
-  fetch_all "${with_origin[@]}"
-  unset "GIT_CONFIG_KEY_$n" "GIT_CONFIG_VALUE_$n"
-  if [ -n "$had_count" ]; then export GIT_CONFIG_COUNT=$old_count; else unset GIT_CONFIG_COUNT; fi
-fi
+# all fetched first, 8 at a time; with --prune git deletes the local copy of the branches that
+# were deleted on GitHub, which "upstream gone" needs
+if [ $fetch -eq 1 ]; then fetch_all --prune "${with_origin[@]}"; fi
 
 # one repository: the table of its branches, and the merged ones put on the lists for deleting
 # (delete_dirs, delete_repos, delete_branches, delete_targets, delete_shas), with the numbers
@@ -255,5 +248,5 @@ if [ $delete -eq 0 ]; then
 fi
 echo
 # what was kept: all the others, and the merged ones that were not deleted
-totals branches $deleted $failed $((listed - deleted - failed))
+totals branches $deleted $failed $((listed - deleted - failed)) deleted kept
 [ $failed -eq 0 ]

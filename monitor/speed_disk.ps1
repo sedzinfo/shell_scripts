@@ -48,14 +48,6 @@ function Write-Row([string]$name, [string]$value, [string]$details) {
   Write-Host ('{0,-15} {1,10}   {2}' -f $name, $value, $details)
 }
 
-# a size as lsblk shows it: 931.5G, 256M
-function Format-Bytes([double]$bytes) {
-  foreach ($unit in 'T', 'G', 'M', 'K') {
-    if ($bytes -ge $units[$unit]) { return ('{0:0.#}' -f ($bytes / $units[$unit])) + $unit }
-  }
-  return "${bytes}B"
-}
-
 # whole drives, not their partitions; no empty card readers or virtual disks (VHD files). Not
 # from Get-Disk, which leaves out dynamic disks and those of a storage pool. The DeviceId is the
 # number N of \\.\PhysicalDriveN. Basic is the drive as Get-Disk has it, with its partitions and
@@ -133,7 +125,7 @@ function Get-Plan($disk) {
 if ($List) {
   Write-Banner 'Drives'
   foreach ($disk in $disks) {
-    Write-Row "$($disk.Number)" (Format-Bytes $disk.Size) (Get-Description $disk)
+    Write-Row "$($disk.Number)" (Format-DriveSize $disk.Size) (Get-Description $disk)
     Write-Row '' '' (Get-Plan $disk)
   }
   exit 0
@@ -200,7 +192,7 @@ function New-TestFile {
 function Test-Drive($disk) {
   Write-Host ''
   Write-Separator
-  Write-Row "$($disk.Number)" (Format-Bytes $disk.Size) (Get-Description $disk)
+  Write-Row "$($disk.Number)" (Format-DriveSize $disk.Size) (Get-Description $disk)
   $place = if ($ReadOnly) { $null } else { Get-TestPlace $disk }
   if ($place) {
     if ($place.Folder -eq $place.Volume) {

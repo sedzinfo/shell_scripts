@@ -342,7 +342,7 @@ last commit and their state:
 The ones that can go come first, the oldest first within each state. A repository with no
 other branch is not shown. The remote branches are fetched first, 8 repositories at a time
 as in `git_status_all.sh`, and the local copies of the branches deleted on GitHub are pruned
-(`fetch.prune`), so that *upstream gone* shows. A folder that is another worktree of a
+(`git fetch --prune`), so that *upstream gone* shows. A folder that is another worktree of a
 repository in the same folder is left out, as its branches are the same.
 
 ```text
@@ -374,10 +374,9 @@ origin branch (`git branch -d` refuses a branch that is merged into `origin/deve
 into the branch you are on). It never deletes anything on GitHub, the current branch, a branch
 in a worktree, a branch with commits that are not on GitHub, or anything in a repository that
 could not be fetched; with `--no-fetch` it compares with the last fetch. A branch with no
-commits of its own yet (the same commit as the target) counts as merged. It ends with the
-table, where *succeeded* are the deleted branches and *nothing done* the ones kept; without
-`--delete-merged` it only reports, and has no table. The exit code is 1 if a branch could not
-be deleted.
+commits of its own yet (the same commit as the target) counts as merged. It ends with a
+table of how many branches were deleted, failed or were kept; without `--delete-merged` it
+only reports, and has no table. The exit code is 1 if a branch could not be deleted.
 
 A branch merged on GitHub with *Squash and merge* or *Rebase and merge* does not show as
 merged, as its commits are not in the target: it shows as *upstream gone* (when the branch was
@@ -522,7 +521,7 @@ old LFS versions, which `git lfs prune` deletes (GitHub keeps them):
 
 ```text
 golemworldbank  (main)
-  .git is 6,0G: 252M of commits, 5,8G of LFS copies
+  .git is 6.0 GB: 252.0 MB of commits, 5.8 GB of LFS copies
   largest files ever committed:
     282.9 MB  worldbankmodular_0.0.1.tar.gz  (4 versions)
     taking them out of .git means rewriting the history (git filter-repo), which changes every commit since
@@ -1301,12 +1300,12 @@ reports/ετήσια έκθεση.pdf
 
 ################################################################################
 reports/memo.pdf
-  Size:          0.3 MB -> 0.3 MB (-4%)
+  Size:          312 KB -> 299 KB (-4%)
   Output:        none (only 4% smaller: not kept)
 
 ################################################################################
 reports/scan.pdf
-  Size:          3.1 MB -> 0.9 MB (-70%)
+  Size:          3.1 MB -> 952 KB (-70%)
   Failed:        links: 25 before, 0 after
   Output:        none (a check failed)
 
@@ -2013,17 +2012,17 @@ by step:
 | Step | What it makes | By |
 |---|---|---|
 | `document` | the help pages (`man/`) and `NAMESPACE`, from roxygen | `r_document_all.sh` |
-| `install` | the package, installed in the R library | `R CMD INSTALL` |
+| `install` | the package, installed in the R library | `r_install_all.sh` |
 | `check` | R CMD check: the tests and the examples | `r_cmd_check_all.sh` |
 | `pkgdown` | the website, for packages with a `_pkgdown.yml`, after deleting the stale caches of its articles | `r_pkgdown_all.sh` |
 | `manifests` | `manifest.json`, for the Shiny apps that already have one | `r_manifest_update_all.sh` |
 | `pdf` | the PDF manual, `<package>.pdf` | `r_pdf_all.sh` |
 | `tarball` | `<package>_<version>.tar.gz` at the top of the repository, replacing an older one | `R CMD build --resave-data` |
 
-Each step is the script that does it, so it does the same and reports the same. It lists the
-packages and the steps and asks once, first; the steps then run with `--yes`, and `manifests`
-also with `--no-push`, so the manifests are written but not committed. With package
-names, only the named apps that already have a `manifest.json` get a new one (a first
+Each step is the script that does it, so it does the same and reports the same; only the
+tarballs are made here. It lists the packages and the steps and asks once, first; the steps
+then run with `--yes`, and `manifests` also with `--no-push`, so the manifests are written but
+not committed. With package names, only the named apps that already have a `manifest.json` get a new one (a first
 manifest is made with `r_manifest_update_all.sh <app>`). A step that fails does not stop
 the others. At the end it lists the repositories with changes to commit, and the table has a
 row for each step; the exit code is 1 if any step failed:
@@ -2035,7 +2034,8 @@ row for each step; the exit code is 1 if any step failed:
   check              6           4        1              1
 ```
 
-The logs of install and tarball are in `~/.cache/r_prepare_all`. Not done here: the packages a
+The logs of the tarballs are in `~/.cache/r_prepare_all`, and those of the other steps where
+their scripts say. Not done here: the packages a
 repository needs (`r_install_dependencies.sh`), and committing and pushing
 (`git_push_prepared_all.sh` prepares only the packages its commits change, commits what that
 changed, and pushes once R CMD check passes).

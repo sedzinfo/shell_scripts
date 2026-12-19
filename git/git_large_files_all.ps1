@@ -42,19 +42,7 @@ if ($Size -notmatch '^\s*(\d+(?:\.\d+)?)\s*([KMGTkmgt]?)(i?B)?\s*$' -or
 }
 
 # the folder given, or Documents\GitHub (where GitHub Desktop puts the repositories), or ~\GitHub
-if (-not $Root) {
-  $Root = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'GitHub'
-  if (-not (Test-Path -LiteralPath $Root -PathType Container)) { $Root = Join-Path $HOME 'GitHub' }
-}
-# ask for the folder until one that exists is given (~ works, and the quotes of "Copy as path")
-while (-not (Test-Path -LiteralPath $Root -PathType Container)) {
-  Write-Host "Folder not found: $Root"
-  # with -NonInteractive Read-Host fails: that quits too, instead of asking forever
-  try { $Root = Read-Host 'Folder with the repositories (empty to quit)' } catch { exit 1 }
-  if (-not $Root) { exit 1 }
-  $Root = $Root.Trim().Trim('"') -replace '^~', $HOME
-}
-$Root = (Resolve-Path -LiteralPath $Root).ProviderPath.TrimEnd('\', '/')
+$Root = Request-Folder $Root
 
 # git is needed, so without it it stops
 if (-not (Get-Command git -ErrorAction SilentlyContinue)) { Install-Program 'Git.Git' }
@@ -64,33 +52,6 @@ if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
 
 # GitHub refuses a push with a file over 100 MB (100 MiB)
 $limit = 100MB
-
-# a size in MB, as GitHub gives its limits (130.2 MB), or in KB below 1 MB, or in GB
-function Format-Size([double]$bytes) {
-  if ($bytes -lt 1MB) { return '{0} KB' -f [math]::Ceiling($bytes / 1KB) }
-  if ($bytes -ge 1GB) { return '{0:0.0} GB' -f ($bytes / 1GB) }
-  return '{0:0.0} MB' -f ($bytes / 1MB)
-}
-
-# the size of a folder and everything in it; nothing when there is no such folder
-function Get-FolderSize([string]$path) {
-  if (-not (Test-Path -LiteralPath $path -PathType Container)) { return $null }
-  return (Get-ChildItem -LiteralPath $path -Recurse -File -Force -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum
-}
-
-# the output of git with -z: its entries, which end in a NUL character
-function Split-Nul($output) {
-  return @((@($output) -join "`n") -split "`0" | Where-Object { $_ })
-}
-
-# whether a repository puts files in LFS: a .gitattributes of it has filter=lfs
-function Test-UsesLfs([string]$dir) {
-  foreach ($file in Split-Nul (git -C $dir ls-files -z -- '*.gitattributes' 2> $null)) {
-    $path = [IO.Path]::Combine($dir, $file)
-    if ((Test-Path -LiteralPath $path) -and (Select-String -LiteralPath $path -Pattern 'filter=lfs' -SimpleMatch -Quiet)) { return $true }
-  }
-  return $false
-}
 
 # the files of a list that .gitattributes puts in LFS, asked of git 100 at a time (a
 # command line has a length limit)
@@ -266,7 +227,8 @@ try {
     if ($lfs_note) { Write-Host "  $lfs_note" }
     foreach ($key in $hints.Keys | Sort-Object) { Write-Host "    $($hints[$key])" }
     if ($biggest.Count -gt 0 -or $prune_note) {
-      $git_dir = Join-Path $dir '.git'
+      # in another worktree .git is a file, and the folder is that of the repository
+      $git_dir = git -C $dir rev-parse --path-format=absolute --git-common-dir
       $lfs_cache = Get-FolderSize (Join-Path $git_dir 'lfs')
       $sizes = "  .git is $(Format-Size (Get-FolderSize $git_dir)): $(Format-Size (Get-FolderSize (Join-Path $git_dir 'objects'))) of commits"
       if ($lfs_cache) { $sizes += ", $(Format-Size $lfs_cache) of LFS copies" }

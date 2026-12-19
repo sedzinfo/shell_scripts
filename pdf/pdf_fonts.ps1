@@ -60,25 +60,13 @@ if (-not (Get-Command pdffonts -ErrorAction SilentlyContinue)) {
 # missing file, which is reported when its turn comes
 $items = @()
 foreach ($arg in $args2) {
-  $path = $arg -replace '^~', $HOME
-  # PowerShell does not expand a wildcard for a script, as bash does: do it here
-  if ($path -match '[*?]' -and -not (Test-Path -LiteralPath $path)) {
-    $dir = [IO.Path]::GetDirectoryName($path)
-    $names = [string[]]@(Get-ChildItem -Path $path -File -ErrorAction SilentlyContinue | ForEach-Object Name)
-    if ($names.Count -gt 0) {
-      [Array]::Sort($names, [StringComparer]::Ordinal)
-      foreach ($name in $names) { if ($dir) { $items += "$dir/$name" } else { $items += $name } }
-      continue
-    }
-  }
-  if (Test-Path -LiteralPath $path -PathType Container) {
-    $found = @(Get-PdfNames $path)
-    if ($found.Count -gt 0) {
-      $dir = $path.TrimEnd('/', '\')
-      foreach ($name in $found) { $items += "$dir/$name" }
-    } else { $items += $path }
-  } else {
-    $items += $path
+  # PowerShell does not expand a wildcard for a script, as bash does
+  foreach ($path in Expand-Wildcard ($arg -replace '^~', $HOME)) {
+    $found = @()
+    if (Test-Path -LiteralPath $path -PathType Container) { $found = @(Get-PdfNames $path) }
+    if ($found.Count -eq 0) { $items += $path; continue }
+    $dir = $path.TrimEnd('/', '\')
+    foreach ($name in $found) { $items += "$dir/$name" }
   }
 }
 

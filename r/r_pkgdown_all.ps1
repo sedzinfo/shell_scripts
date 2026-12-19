@@ -71,36 +71,13 @@ foreach ($arg in $Names) {
 }
 
 # the folder given, or Documents\GitHub (where GitHub Desktop puts the repositories), or ~\GitHub
-if (-not $Root) {
-  $Root = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'GitHub'
-  if (-not (Test-Path -LiteralPath $Root -PathType Container)) { $Root = Join-Path $HOME 'GitHub' }
-}
-# ask for the folder until one that exists is given (~ works, and the quotes of "Copy as path")
-while (-not (Test-Path -LiteralPath $Root -PathType Container)) {
-  Write-Host "Folder not found: $Root"
-  # with -NonInteractive Read-Host fails: that quits too, instead of asking forever
-  try { $Root = Read-Host 'Folder with the repositories (empty to quit)' } catch { exit 1 }
-  if (-not $Root) { exit 1 }
-  $Root = $Root.Trim().Trim('"') -replace '^~', $HOME
-}
-$Root = (Resolve-Path -LiteralPath $Root).ProviderPath.TrimEnd('\', '/')
+$Root = Request-Folder $Root
 
 # the packages: every folder with a DESCRIPTION, by folder, as each repository publishes its
 # own site; Get-PkgdownSite in lib\helpers.ps1 finds its configuration
 $dirs = @(); $no_config = @()
-$skip = '^(\.git|renv|venv|\.venv|node_modules|.*\.Rcheck)$'
-$descriptions = Get-ChildItem -LiteralPath $Root -Recurse -Depth 2 -Filter DESCRIPTION -File -ErrorAction SilentlyContinue |
-  Where-Object { -not ((Get-Relative $_.DirectoryName) -split '[\\/]' | Where-Object { $_ -match $skip }) } |
-  Sort-Object FullName
-foreach ($description in $descriptions) {
-  $dir = $description.DirectoryName
-  $name = Get-Field $description.FullName 'Package'
-  if (-not $name) { continue }
-  if ($only.Count -gt 0) {
-    $folder = Split-Path -Leaf $dir
-    if (-not ($only | Where-Object { $_ -ceq $name -or $_ -ceq $folder })) { continue }
-  }
-  if (Get-PkgdownSite $dir) { $dirs += $dir } else { $no_config += Get-Relative $dir }
+foreach ($package in Get-RPackage $only) {
+  if (Get-PkgdownSite $package.Dir) { $dirs += $package.Dir } else { $no_config += Get-Relative $package.Dir }
 }
 if ($dirs.Count -eq 0) {
   if ($only.Count -gt 0) { Write-Host "No R packages with a _pkgdown.yml named $($only -join ' ') in $Root" } else { Write-Host "No R packages with a _pkgdown.yml in $Root" }

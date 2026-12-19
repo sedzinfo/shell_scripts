@@ -56,9 +56,6 @@ size() {
 # the bytes of a size as git lfs gives it (126 MB is 126000000)
 bytes() { local number=${1% *} unit=${1#* }; LC_ALL=C numfmt --from=si "$number${unit%B}" 2> /dev/null || echo 0; }
 
-# the bytes of the files in a folder
-folder_bytes() { du -sb "$1" 2> /dev/null | cut -f 1; }
-
 check_packages 'git-lfs:git-lfs:Git LFS files'
 if ! command -v git-lfs > /dev/null; then
   echo "git lfs is needed to prune"; exit 1

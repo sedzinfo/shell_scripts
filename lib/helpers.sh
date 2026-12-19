@@ -22,6 +22,23 @@ banner() { separator; printf '%s\n' "$1"; }
 # a number of seconds as minutes and seconds, such as 3m07s
 duration() { printf '%dm%02ds' $(($1 / 60)) $(($1 % 60)); }
 
+# a size in bytes in the unit that fits it, in steps of 1024: 812 B, 85 KB, 4.8 MB, 1.2 GB
+size_text() {
+  local unit=MB tenths
+  if [ "$1" -lt 1024 ]; then echo "$1 B"; return; fi
+  if [ "$1" -lt 1048576 ]; then echo "$((($1 + 512) / 1024)) KB"; return; fi
+  tenths=$((($1 * 10 + 524288) / 1048576))
+  if [ "$1" -ge 1073741824 ]; then unit=GB; tenths=$((($1 * 10 + 536870912) / 1073741824)); fi
+  echo "$((tenths / 10)).$((tenths % 10)) $unit"
+}
+
+# the bytes of the files in a folder and the folders inside it; nothing when there is no such
+# folder
+folder_bytes() {
+  [ -d "$1" ] || return 1
+  find "$1" -type f -printf '%s\n' 2> /dev/null | awk '{ bytes += $1 } END { printf "%.0f\n", bytes }'
+}
+
 # a number with its word, in the plural unless the number is 1: 1 commit, 2 commits; for a
 # word that ends in y, 1 repository, 2 repositories; for one that ends in s, x, z, ch or sh,
 # 1 branch, 2 branches
@@ -39,12 +56,13 @@ number() {
 
 # the table at the end of a script that works through several things, such as repositories:
 # how many there were, how many succeeded, how many failed (they make the exit code 1), and
-# for how many nothing was done, as there was nothing to do. A dry run gives a fifth argument,
-# such as "would push": the title for the ones it would have done something to.
+# for how many nothing was done, as there was nothing to do. A fifth argument is the title for
+# the ones that succeeded, such as "would push" in a dry run; a sixth the title of the last
+# column, "nothing to do" in a dry run unless one is given.
 # r_prepare_all.sh sets TOTALS_FILE, to read the numbers of the scripts it runs
-totals() {  # repositories, succeeded, failed, nothing done, [would push]
+totals() {  # repositories, succeeded, failed, nothing done, [title of the second], [of the last]
   local second=${5:-succeeded} last='nothing done'
-  [ -n "${5:-}" ] && last='nothing to do'
+  [ -n "${5:-}" ] && last=${6:-nothing to do}
   printf '  %s%s   %s   failed   %s%s\n' "$grey" "$1" "$second" "$last" "$reset"
   # each number ends where its title ends
   printf '  %*d   %s   %s   %*d\n' ${#1} $(($2 + $3 + $4)) \
@@ -169,11 +187,13 @@ in_parallel() {
 # fetches the repositories whose folders are given, 8 at a time and without asking
 # anything; then, one at a time, those that needed a password, a passphrase or a new
 # host key, where ssh and git can ask as usual, and the worktrees of one repository that
-# were in each other's way. fetch_result then tells how each went. On a terminal, a line
-# says what is going on meanwhile
-fetch_folders=(); fetch_failed=(); fetch_says=()
+# were in each other's way. Options of git fetch, such as --prune, come before the folders.
+# fetch_result then tells how each went. On a terminal, a line says what is going on meanwhile
+fetch_folders=(); fetch_failed=(); fetch_says=(); fetch_options=()
 fetch_all() {
   local i tmp indices=()
+  fetch_options=()
+  while [[ "${1:-}" == -* ]]; do fetch_options+=("$1"); shift; done
   fetch_folders=("$@"); fetch_failed=(); fetch_says=()
   [ $# -eq 0 ] && return 0
   tmp=$(mktemp -d) || return 1
@@ -186,7 +206,7 @@ fetch_all() {
     if [ -e "$tmp/$i.failed" ] &&
        grep -qE 'cannot lock ref|Permission denied|Host key verification failed|terminal prompts disabled|could not read (Username|Password)' "$tmp/$i"; then
       # again, on its own, where ssh or git can ask
-      git -C "${fetch_folders[i]}" fetch -q 2> "$tmp/$i" && rm -f "$tmp/$i.failed"
+      git -C "${fetch_folders[i]}" fetch -q "${fetch_options[@]}" 2> "$tmp/$i" && rm -f "$tmp/$i.failed"
     fi
     fetch_says[i]=$(cat "$tmp/$i")
     [ -e "$tmp/$i.failed" ] && fetch_failed[i]=1
@@ -198,7 +218,7 @@ fetch_all() {
 # window of the Git Credential Manager
 _fetch_quietly() {
   GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh} -o BatchMode=yes" \
-    git -C "${fetch_folders[$1]}" fetch -q 2> "$_fetch_into/$1" || : > "$_fetch_into/$1.failed"
+    git -C "${fetch_folders[$1]}" fetch -q "${fetch_options[@]}" 2> "$_fetch_into/$1" || : > "$_fetch_into/$1.failed"
 }
 
 # how fetch_all went for a folder: sets fetched (1, or 0 when the fetch failed or the
@@ -213,6 +233,12 @@ fetch_result() {
     [ -n "${fetch_failed[$i]:-}" ] || fetched=1
     return 0
   done
+}
+
+# whether a folder of a git repository, or the whole repository, has files in Git LFS: files whose
+# filter attribute, from the .gitattributes files of the repository, is lfs
+uses_lfs() {
+  git -C "$1" ls-files 2> /dev/null | git -C "$1" check-attr --stdin filter 2> /dev/null | grep -q ': filter: lfs$'
 }
 
 # the token for GitHub: GITHUB_TOKEN, else the GitHub CLI's when it is logged in (gh auth
@@ -299,10 +325,10 @@ join_list() { local text='' item; for item in "$@"; do text+="${text:+, }$item";
 is_number() { [[ "$1" =~ ^[0-9]+$ ]]; }
 
 # the names of the PDF files directly in a folder (not those in the folders inside it; a link
-# to a file counts), one per line, sorted by letter code. Tests for find can follow the
-# folder: ! -type l leaves out the links, ! -iname '*_x.pdf' the files that end so
+# to a file counts, not one to a folder), one per line, sorted by letter code. Tests for find can
+# follow the folder: ! -type l leaves out the links, ! -iname '*_x.pdf' the files that end so
 pdf_names() {
-  find "$1" -maxdepth 1 \( -type f -o -type l \) -iname '*.pdf' "${@:2}" -printf '%f\n' | LC_ALL=C sort
+  find "$1" -maxdepth 1 \( -type f -o -type l \) ! -xtype d -iname '*.pdf' "${@:2}" -printf '%f\n' | LC_ALL=C sort
 }
 
 # the parts of a line of a list of machines (such as ~/.ssh/machines.txt) that matter for

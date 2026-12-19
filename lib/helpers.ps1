@@ -20,10 +20,64 @@ function Test-Yes([string]$question) {
   return $answer -match '^\s*y(es)?\s*$'
 }
 
+# the folder that a script works in: the one given, or Documents\GitHub (where GitHub Desktop puts
+# the repositories), or ~\GitHub. It asks until one that exists is given (~ works, and the quotes
+# of "Copy as path"), and an empty answer ends the script; the question can be given, such as
+# 'Folder to clone into'. Returns its full path, without a slash at the end. The counterpart of
+# ask_folder in helpers.sh
+function Request-Folder([string]$path, [string]$question = 'Folder with the repositories') {
+  if (-not $path) {
+    $path = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'GitHub'
+    if (-not (Test-Path -LiteralPath $path -PathType Container)) { $path = Join-Path $HOME 'GitHub' }
+  }
+  $path = $path.Trim().Trim('"') -replace '^~', $HOME
+  while (-not ($path -and (Test-Path -LiteralPath $path -PathType Container))) {
+    Write-Host "Folder not found: $path"
+    # with -NonInteractive Read-Host fails: that quits too, instead of asking forever
+    try { $path = Read-Host "$question (empty to quit)" } catch { exit 1 }
+    if (-not $path) { exit 1 }
+    $path = $path.Trim().Trim('"') -replace '^~', $HOME
+  }
+  $path = (Resolve-Path -LiteralPath $path).ProviderPath
+  # the top of a drive keeps its slash: C: alone is the current folder there
+  if ($path -match '[^\\/:][\\/]+$') { $path = $path.TrimEnd('\', '/') }
+  return $path
+}
+
 # minutes and seconds since a time
 function Get-Duration([datetime]$since) {
   $seconds = [int]((Get-Date) - $since).TotalSeconds
   return '{0}m{1:00}s' -f [math]::Floor($seconds / 60), ($seconds % 60)
+}
+
+# a size in bytes in the unit that fits it, in steps of 1024: 812 B, 85 KB, 4.8 MB, 1.2 GB. The
+# twin of size_text in helpers.sh
+function Format-Size([long]$bytes) {
+  if ($bytes -lt 1KB) { return "$bytes B" }
+  if ($bytes -lt 1MB) { return "$([math]::Floor(($bytes + 512) / 1KB)) KB" }
+  $unit = 'MB'; $size = 1MB
+  if ($bytes -ge 1GB) { $unit = 'GB'; $size = 1GB }
+  $tenths = [math]::Floor(($bytes * 10 + $size / 2) / $size)
+  # written from whole numbers, so that the decimal mark is a point in every language
+  return "$([math]::Floor($tenths / 10)).$($tenths % 10) $unit"
+}
+
+# the size of a drive as lsblk shows it: 931.5G, 256M
+function Format-DriveSize([double]$bytes) {
+  $units = [ordered]@{ T = 1TB; G = 1GB; M = 1MB; K = 1KB }
+  foreach ($unit in $units.Keys) {
+    if ($bytes -ge $units[$unit]) {
+      return ([math]::Floor($bytes / $units[$unit] * 10 + 0.5) / 10).ToString('0.#', [cultureinfo]::InvariantCulture) + $unit
+    }
+  }
+  return "${bytes}B"
+}
+
+# the bytes of the files in a folder and the folders inside it, as folder_bytes in helpers.sh;
+# $null when there is no such folder
+function Get-FolderSize([string]$path) {
+  if (-not (Test-Path -LiteralPath $path -PathType Container)) { return $null }
+  return [long](Get-ChildItem -LiteralPath $path -Recurse -File -Force -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum
 }
 
 # a number with its word, in the plural unless the number is 1: 1 commit, 2 commits; for a
@@ -53,12 +107,13 @@ function Write-Number([int]$number, [int]$width, [string]$color) {
 
 # the table at the end of a script that works through several things, such as repositories, as
 # totals in helpers.sh: how many there were, how many succeeded, how many failed (they make the
-# exit code 1), and for how many nothing was done, as there was nothing to do. A dry run gives
-# $would, such as 'would push': the title for the ones it would have done something to.
+# exit code 1), and for how many nothing was done, as there was nothing to do. $second is the
+# title for the ones that succeeded, such as 'would push' in a dry run, and $last the title of
+# the last column, 'nothing to do' in a dry run unless one is given.
 # r_prepare_all.ps1 sets TOTALS_FILE, to read the numbers of the scripts it runs
-function Write-Totals([string]$things, [int]$succeeded, [int]$failed, [int]$nothing, [string]$would) {
-  $second = 'succeeded'; $last = 'nothing done'
-  if ($would) { $second = $would; $last = 'nothing to do' }
+function Write-Totals([string]$things, [int]$succeeded, [int]$failed, [int]$nothing, [string]$second, [string]$last) {
+  if (-not $last) { $last = if ($second) { 'nothing to do' } else { 'nothing done' } }
+  if (-not $second) { $second = 'succeeded' }
   Write-Host "  $things   $second   failed   $last" -ForegroundColor DarkGray
   # each number ends where its title ends
   Write-Host ('  ' + "$($succeeded + $failed + $nothing)".PadLeft($things.Length) + '   ') -NoNewline
@@ -77,6 +132,29 @@ function Install-Program([string]$package) {
   Write-Host "Installing $package with winget ..."
   winget install --id $package --exact --source winget --silent --accept-package-agreements --accept-source-agreements
   $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
+}
+
+# installs the programs that a script needs, when they are missing, with winget and without asking
+# (an installer may ask for administrator approval). Each argument is program:package:what it is
+# for. Where winget is missing it only says what to install. The counterpart of check_packages in
+# helpers.sh, which asks
+function Install-Missing {
+  $packages = @(); $lines = @()
+  foreach ($entry in $args) {
+    $program, $package, $purpose = $entry -split ':', 3
+    if (-not (Get-Command $program -ErrorAction SilentlyContinue)) {
+      $packages += $package
+      $lines += '{0,-14} {1,-26} package {2}' -f $program, "($purpose)", $package
+    }
+  }
+  if ($packages.Count -eq 0) { return }
+  Write-Host 'Missing:'
+  $lines | ForEach-Object { Write-Host "  $_" }
+  if (Get-Command winget -ErrorAction SilentlyContinue) {
+    foreach ($package in $packages) { Install-Program $package }
+  } else {
+    Write-Host "Install them with: winget install $($packages -join ' ')"
+  }
 }
 
 # deletes the temporary files and folders of a script. After Ctrl+C the program that was using
@@ -115,6 +193,29 @@ function Get-Field([string]$description, [string[]]$fields) {
   }
 }
 
+# the DESCRIPTION files of the R packages in the folder $Root of the script, sorted, as
+# package_files in helpers.sh: three levels deep at most, and not inside .git, renv, venv, .venv,
+# node_modules or *.Rcheck. Put it in @( ): one file gives a path, not a list
+function Get-PackageFile {
+  $skip = '^(\.git|renv|venv|\.venv|node_modules|.*\.Rcheck)$'
+  Get-ChildItem -LiteralPath $Root -Recurse -Depth 2 -Filter DESCRIPTION -File -ErrorAction SilentlyContinue |
+    Where-Object { -not ((Get-Relative $_.DirectoryName) -split '[\\/]' | Where-Object { $_ -match $skip }) } |
+    Sort-Object FullName | ForEach-Object { $_.FullName }
+}
+
+# the R packages in the folder $Root of the script, sorted by folder: the folder Dir and the Name
+# of each. With $names only those whose name, or the name of whose folder, is one of them, as
+# wanted in helpers.sh. Put it in @( ): one package gives that package, not a list
+function Get-RPackage([string[]]$names) {
+  foreach ($file in Get-PackageFile) {
+    $name = Get-Field $file 'Package'
+    if (-not $name) { continue }
+    $dir = Split-Path -Parent $file
+    if ($names.Count -gt 0 -and $names -cnotcontains $name -and $names -cnotcontains (Split-Path -Leaf $dir)) { continue }
+    [pscustomobject]@{ Dir = $dir; Name = $name }
+  }
+}
+
 # whether an R package (its folder) is documented with roxygen, as uses_roxygen in helpers.sh:
 # its DESCRIPTION names the roxygen2 version, or its NAMESPACE or a help page says roxygen2
 # wrote it
@@ -146,8 +247,10 @@ function Get-PkgdownSite([string]$dir) {
 # the part of a path inside the folder $Root of the script, as rwf\rwf; the folder's own
 # name when the folder itself is the package
 function Get-Relative([string]$path) {
-  if ($path.StartsWith($Root + [IO.Path]::DirectorySeparatorChar)) { return $path.Substring($Root.Length + 1) }
   if ($path -eq $Root) { return Split-Path $path -Leaf }
+  # the top of a drive, such as C:\, has its slash already
+  $inside = $Root.TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
+  if ($path.StartsWith($inside)) { return $path.Substring($inside.Length) }
   return $path
 }
 
@@ -187,10 +290,11 @@ function Invoke-GitAll([string[]]$folders, [string]$arguments, [hashtable]$varia
 # fetches the repositories whose folders are given, 8 at a time and without asking anything;
 # then, one at a time, those that needed a password, a passphrase or a new host key, where ssh
 # and git can ask as usual, and the worktrees of one repository that were in each other's way.
-# Returns the folders of those that could not be fetched; what git said in each folder on its
-# last try (errors, warnings) is then in $script:fetchSaid, by folder
+# $options are options of git fetch, such as '--prune'. Returns the folders of those that could
+# not be fetched; what git said in each folder on its last try (errors, warnings) is then in
+# $script:fetchSaid, by folder
 $script:fetchSaid = @{}
-function Invoke-FetchAll([string[]]$folders) {
+function Invoke-FetchAll([string[]]$folders, [string]$options) {
   $script:fetchSaid = @{}
   if ($folders.Count -eq 0) { return }
   $activity = "Fetching $(Format-Count $folders.Count 'repository')"
@@ -198,7 +302,7 @@ function Invoke-FetchAll([string[]]$folders) {
   # no question from git, from ssh, or in a window of the Git Credential Manager
   $ssh = if ($env:GIT_SSH_COMMAND) { $env:GIT_SSH_COMMAND } else { 'ssh' }
   $quiet = @{ GIT_TERMINAL_PROMPT = '0'; GCM_INTERACTIVE = 'never'; GIT_SSH_COMMAND = "$ssh -o BatchMode=yes" }
-  $fetches = @(Invoke-GitAll $folders 'fetch -q' $quiet)
+  $fetches = @(Invoke-GitAll $folders "fetch -q $options" $quiet)
   Write-Progress -Activity $activity -Completed
   foreach ($fetch in $fetches) {
     $script:fetchSaid[$fetch.Folder] = "$($fetch.Said)".TrimEnd()
@@ -208,7 +312,7 @@ function Invoke-FetchAll([string[]]$folders) {
       # or Git's own ssh, which find the window only when their errors go to it). What it says now,
       # read as UTF-8 as in Invoke-GitAll, replaces what the first try said, also when it works
       $git = (Get-Command git -CommandType Application | Select-Object -First 1).Source
-      $info = New-Object System.Diagnostics.ProcessStartInfo $git, "-C `"$($fetch.Folder)`" fetch -q"
+      $info = New-Object System.Diagnostics.ProcessStartInfo $git, "-C `"$($fetch.Folder)`" fetch -q $options"
       $info.UseShellExecute = $false
       $info.RedirectStandardError = $true; $info.StandardErrorEncoding = [Text.Encoding]::UTF8
       $process = [System.Diagnostics.Process]::Start($info)
@@ -218,6 +322,21 @@ function Invoke-FetchAll([string[]]$folders) {
     }
     $fetch.Folder
   }
+}
+
+# the output of git with -z: its entries, which end in a NUL character. Put it in @( ): one entry
+# gives a text, not a list
+function Split-Nul($output) {
+  return @((@($output) -join "`n") -split "`0" | Where-Object { $_ })
+}
+
+# whether a folder of a git repository, or the whole repository, has files in Git LFS, as uses_lfs
+# in helpers.sh: files whose filter attribute, from the .gitattributes files of the repository, is
+# lfs
+function Test-UsesLfs([string]$dir) {
+  $files = @(git -C $dir ls-files 2> $null)
+  if ($files.Count -eq 0) { return $false }
+  return @($files | git -C $dir check-attr --stdin filter 2> $null | Where-Object { $_ -cmatch ': filter: lfs$' }).Count -gt 0
 }
 
 # the token for GitHub: $env:GITHUB_TOKEN, else the GitHub CLI's when it is logged in (gh auth
@@ -329,6 +448,13 @@ function Get-PdfNames([string]$folder) {
   $names = [string[]]@(Get-ChildItem -LiteralPath $folder -File | Where-Object { $_.Extension -ieq '.pdf' } | ForEach-Object { $_.Name })
   [Array]::Sort($names, [StringComparer]::Ordinal)
   return $names
+}
+
+# the number of pages of a PDF, which pdfinfo tells; 0 when it cannot read it
+function Get-PageCount([string]$file) {
+  $line = pdfinfo $file 2> $null | Where-Object { $_ -match '^Pages:\s+\d+' } | Select-Object -First 1
+  if ($line -match '^Pages:\s+(\d+)') { return [int]$Matches[1] }
+  return 0
 }
 
 # the files that a path with * or ? stands for, such as *.pdf or reports\*.pdf, sorted by letter

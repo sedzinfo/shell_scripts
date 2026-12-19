@@ -113,7 +113,7 @@ for dir in "${dirs[@]}"; do
     written+=("$pdf")
     pages=""
     command -v pdfinfo > /dev/null && pages=$(pdfinfo "$pdf" 2> /dev/null | awk '/^Pages:/ { print $2 }')
-    result="${pages:+$pages pages, }$(du -h "$pdf" | cut -f1)"
+    result="${pages:+$pages pages, }$(size_text "$(stat -c %s "$pdf")")"
     echo "  ${green}$result${reset}"
     # problems in the help files that R warns about but still puts in the manual
     grep -E '^Warning' "$log" | sort -u | head -n 10 | sed "s/^/    ${yellow}/; s/\$/${reset}/"

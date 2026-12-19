@@ -86,15 +86,6 @@ function Format-Ranges([int[]]$list) {
   return $parts -join ', '
 }
 
-# a number of bytes as KB, MB or GB
-function Format-Bytes([double]$b) {
-  $c = [cultureinfo]::InvariantCulture
-  if ($b -lt 1024) { return ('{0} bytes' -f [int64]$b) }
-  if ($b -lt 1048576) { return ($b / 1024).ToString('0.0', $c) + ' KB' }
-  if ($b -lt 1073741824) { return ($b / 1048576).ToString('0.0', $c) + ' MB' }
-  return ($b / 1073741824).ToString('0.0', $c) + ' GB'
-}
-
 # the text after "Name:" in what pdfinfo printed, without the spaces around it
 function Get-InfoField([string[]]$info, [string]$name) {
   foreach ($line in $info) {
@@ -237,7 +228,7 @@ function Read-PdfFile([string]$file) {
 function Write-Card([string]$file, [hashtable]$f, [bool]$several) {
   # with several files the banner has the name
   if (-not $several) { Write-Line 'File:' $file }
-  Write-Line 'Size:' ("$(Format-Bytes $f.bytes) ($($f.bytes) bytes)")
+  Write-Line 'Size:' ("$(Format-Size $f.bytes) ($($f.bytes) bytes)")
   Write-Line 'Pages:' "$($f.pages)"
   $kind = 'Page size:'
   if ($f.sizes.Count -gt 1) { $kind = 'Page sizes:' }
@@ -303,15 +294,9 @@ foreach ($arg in $paths) {
       $failed = $true; $bad += $arg
     }
     foreach ($name in $names) { $files += Join-Path $arg $name }
-  } elseif ($arg -match '[*?]' -and -not (Test-Path -LiteralPath $arg)) {
-    # PowerShell does not expand *.pdf for a script, as the shell does for pdf_info.sh
-    $folder = Split-Path $arg -Parent
-    $found = [string[]]@(Get-ChildItem -Path $arg -File -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
-    [Array]::Sort($found, [StringComparer]::Ordinal)
-    if ($found.Count -eq 0) { $files += $arg }
-    foreach ($name in $found) { $files += Join-Name $folder $name }
   } else {
-    $files += $arg
+    # PowerShell does not expand *.pdf for a script, as the shell does for pdf_info.sh
+    $files += Expand-Wildcard $arg
   }
 }
 

@@ -130,9 +130,6 @@ latest_run() {
   esac
 }
 
-# a list as "a, b, c"
-join_list() { local out="" item; for item in "$@"; do out+="${out:+, }$item"; done; printf '%s' "$out"; }
-
 banner "Packages"
 echo "${#dirs[@]} R package(s) in $root: the latest run on GitHub of their build and check"
 [ -z "$token" ] && echo "No token (GITHUB_TOKEN, or gh auth login): public repositories only, 60 requests an hour"

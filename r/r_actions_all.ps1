@@ -27,33 +27,6 @@ param(
 # the functions that several scripts share
 try { . "$PSScriptRoot/../lib/helpers.ps1" } catch { Write-Host $_; exit 1 }
 
-# installs the programs this script needs, when they are missing, with winget and without
-# asking (an installer may ask for administrator approval). Each argument is
-# program:package:what it is for. Where winget is missing it only says what to install
-function Install-Missing {
-  $packages = @(); $lines = @()
-  foreach ($entry in $args) {
-    $program, $package, $purpose = $entry -split ':', 3
-    if (-not (Get-Command $program -ErrorAction SilentlyContinue)) {
-      $packages += $package
-      $lines += '{0,-14} {1,-26} package {2}' -f $program, "($purpose)", $package
-    }
-  }
-  if ($packages.Count -eq 0) { return }
-  Write-Host 'Missing:'
-  $lines | ForEach-Object { Write-Host "  $_" }
-  if (Get-Command winget -ErrorAction SilentlyContinue) {
-    foreach ($package in $packages) {
-      Write-Host "Installing $package with winget ..."
-      winget install --id $package --exact --source winget --silent --accept-package-agreements --accept-source-agreements
-    }
-    # a new program is on the PATH of new windows only: this one gets it too
-    $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
-  } else {
-    Write-Host "Install them with: winget install $($packages -join ' ')"
-  }
-}
-
 # the folder is given as a path (~\GitHub, ., ..\work, C:\work): a plain word is a package,
 # as a package's name may also be a folder here
 $Root = $null; $only = @()
@@ -63,19 +36,7 @@ foreach ($arg in $Names) {
   if (-not $Root -and ($arg -match '[\\/]|^[A-Za-z]:' -or $arg -in '~', '.', '..')) { $Root = $path } else { $only += $arg }
 }
 # the folder given, or Documents\GitHub (where GitHub Desktop puts the repositories), or ~\GitHub
-if (-not $Root) {
-  $Root = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'GitHub'
-  if (-not (Test-Path -LiteralPath $Root -PathType Container)) { $Root = Join-Path $HOME 'GitHub' }
-}
-# ask for the folder until one that exists is given (~ works, and the quotes of "Copy as path")
-while (-not (Test-Path -LiteralPath $Root -PathType Container)) {
-  Write-Host "Folder not found: $Root"
-  # with -NonInteractive Read-Host fails: that quits too, instead of asking forever
-  try { $Root = Read-Host 'Folder with the repositories (empty to quit)' } catch { exit 1 }
-  if (-not $Root) { exit 1 }
-  $Root = $Root.Trim().Trim('"') -replace '^~', $HOME
-}
-$Root = (Resolve-Path -LiteralPath $Root).ProviderPath.TrimEnd('\', '/')
+$Root = Request-Folder $Root
 
 # git is needed, so without it it stops
 Install-Missing 'git:Git.Git:finds the repositories'
@@ -83,21 +44,11 @@ if (-not (Get-Command git -ErrorAction SilentlyContinue)) { exit 1 }
 
 # the packages: their folders, names and the labels of the table (the folder, and the
 # package's name when it is not the folder's)
-$skip = '^(\.git|renv|venv|\.venv|node_modules|.*\.Rcheck)$'
-$descriptions = Get-ChildItem -LiteralPath $Root -Recurse -Depth 2 -Filter DESCRIPTION -File -ErrorAction SilentlyContinue |
-  Where-Object { -not ((Get-Relative $_.DirectoryName) -split '[\\/]' | Where-Object { $_ -match $skip }) } |
-  Sort-Object FullName
-$packages = @()
-foreach ($description in $descriptions) {
-  $dir = $description.DirectoryName
-  $name = Get-Field $description.FullName 'Package'
-  if (-not $name) { continue }
-  $folder = Split-Path -Leaf $dir
-  if ($only.Count -gt 0 -and -not ($only | Where-Object { $_ -ceq $name -or $_ -ceq $folder })) { continue }
-  $short = if ($dir -eq $Root) { $folder } else { Get-Relative $dir }
-  $label = if ($folder -ceq $name) { $short } else { "$short ($name)" }
-  $packages += [pscustomobject]@{ Dir = $dir; Short = $short; Label = $label }
-}
+$packages = @(foreach ($package in Get-RPackage $only) {
+  $short = Get-Relative $package.Dir
+  $label = if ((Split-Path -Leaf $package.Dir) -ceq $package.Name) { $short } else { "$short ($($package.Name))" }
+  [pscustomobject]@{ Dir = $package.Dir; Short = $short; Label = $label }
+})
 if ($packages.Count -eq 0) {
   if ($only.Count -gt 0) { Write-Host "No R packages named $($only -join ' ') in $Root" } else { Write-Host "No R packages in $Root" }
   exit 1

@@ -60,19 +60,7 @@ foreach ($arg in $Names) {
   }
 }
 # the folder given, or Documents\GitHub (where GitHub Desktop puts the repositories), or ~\GitHub
-if (-not $Root) {
-  $Root = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'GitHub'
-  if (-not (Test-Path -LiteralPath $Root -PathType Container)) { $Root = Join-Path $HOME 'GitHub' }
-}
-# ask for the folder until one that exists is given (~ works, and the quotes of "Copy as path")
-while (-not (Test-Path -LiteralPath $Root -PathType Container)) {
-  Write-Host "Folder not found: $Root"
-  # with -NonInteractive Read-Host fails: that quits too, instead of asking forever
-  try { $Root = Read-Host 'Folder with the repositories (empty to quit)' } catch { exit 1 }
-  if (-not $Root) { exit 1 }
-  $Root = $Root.Trim().Trim('"') -replace '^~', $HOME
-}
-$Root = (Resolve-Path -LiteralPath $Root).ProviderPath.TrimEnd('\', '/')
+$Root = Request-Folder $Root
 
 # git is needed, so without it it stops
 if (-not (Get-Command git -ErrorAction SilentlyContinue)) { Install-Program 'Git.Git' }
@@ -80,26 +68,16 @@ if (-not (Get-Command git -ErrorAction SilentlyContinue)) { exit 1 }
 
 # the packages: their folders, names and the labels of the table (the folder, and the
 # package's name when it is not the folder's)
-$skip = '^(\.git|renv|venv|\.venv|node_modules|.*\.Rcheck)$'
-$descriptions = Get-ChildItem -LiteralPath $Root -Recurse -Depth 2 -Filter DESCRIPTION -File -ErrorAction SilentlyContinue |
-  Where-Object { -not ((Get-Relative $_.DirectoryName) -split '[\\/]' | Where-Object { $_ -match $skip }) } |
-  Sort-Object FullName
-$packages = @()
-foreach ($description in $descriptions) {
-  $dir = $description.DirectoryName
-  $name = Get-Field $description.FullName 'Package'
-  if (-not $name) { continue }
-  $folder = Split-Path -Leaf $dir
-  if ($only.Count -gt 0 -and -not ($only | Where-Object { $_ -ceq $name -or $_ -ceq $folder })) { continue }
-  $short = if ($dir -eq $Root) { $folder } else { Get-Relative $dir }
-  $label = if ($folder -ceq $name) { $short } else { "$short ($name)" }
+$packages = @(foreach ($package in Get-RPackage $only) {
+  $short = Get-Relative $package.Dir
+  $label = if ((Split-Path -Leaf $package.Dir) -ceq $package.Name) { $short } else { "$short ($($package.Name))" }
   if ($label.Length -gt 30) { $label = $label.Substring(0, 27) + '...' }
-  $packages += [pscustomobject]@{
-    Dir = $dir; Name = $name; Short = $short; Label = $label
-    Version = Get-Field $description.FullName 'Version'
+  [pscustomobject]@{
+    Dir = $package.Dir; Name = $package.Name; Short = $short; Label = $label
+    Version = Get-Field (Join-Path $package.Dir 'DESCRIPTION') 'Version'
     Slug = ''; Universe = ''
   }
-}
+})
 if ($packages.Count -eq 0) {
   if ($only.Count -gt 0) { Write-Host "No R packages named $($only -join ' ') in $Root" } else { Write-Host "No R packages in $Root" }
   exit 1
@@ -187,15 +165,6 @@ function Get-CommitTime($package, [string]$sha) {
     $topTimes[$package.Slug] = $when
   }
   return $topTimes[$package.Slug]
-}
-
-# whether a package has files in Git LFS: the files of its folder whose filter attribute, from
-# the .gitattributes of the repository, is lfs
-function Test-Lfs($package) {
-  $files = @(git -C $package.Dir ls-files 2> $null)
-  if ($files.Count -eq 0) { return $false }
-  $found = @($files | git -C $package.Dir check-attr --stdin filter 2> $null | Where-Object { $_ -match ': filter: lfs$' })
-  return ($found.Count -gt 0)
 }
 
 # how bad a check result is: -1 none, 0 OK, 1 NOTE, 2 WARNING, 3 ERROR (and anything else)
@@ -417,7 +386,7 @@ foreach ($universe in @($packages | Where-Object { $_.Universe } | ForEach-Objec
       $notes += 'version'
     }
     # Git LFS: R-universe gets the pointer files, not the data
-    if (Test-Lfs $package) {
+    if (Test-UsesLfs $package.Dir) {
       if ($row.Rank -eq 3) { $row.Rank = 2 }
       $row.Details += 'Uses Git LFS: R-universe gets the pointer files, not the data'
       $notes += 'LFS'

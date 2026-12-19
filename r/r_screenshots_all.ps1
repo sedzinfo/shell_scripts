@@ -42,19 +42,7 @@ foreach ($arg in $Names) {
 }
 
 # the folder given, or Documents\GitHub (where GitHub Desktop puts the repositories), or ~\GitHub
-if (-not $Root) {
-  $Root = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'GitHub'
-  if (-not (Test-Path -LiteralPath $Root -PathType Container)) { $Root = Join-Path $HOME 'GitHub' }
-}
-# ask for the folder until one that exists is given (~ works, and the quotes of "Copy as path")
-while (-not (Test-Path -LiteralPath $Root -PathType Container)) {
-  Write-Host "Folder not found: $Root"
-  # with -NonInteractive Read-Host fails: that quits too, instead of asking forever
-  try { $Root = Read-Host 'Folder with the repositories (empty to quit)' } catch { exit 1 }
-  if (-not $Root) { exit 1 }
-  $Root = $Root.Trim().Trim('"') -replace '^~', $HOME
-}
-$Root = (Resolve-Path -LiteralPath $Root).ProviderPath.TrimEnd('\', '/')
+$Root = Request-Folder $Root
 if (-not $To) {
   $pictures = [Environment]::GetFolderPath('MyPictures')
   if (-not $pictures) { $pictures = Join-Path $HOME 'Pictures' }
@@ -87,25 +75,13 @@ if ($missing.Count -gt 0) {
   if ($LASTEXITCODE -ne 0) { exit 1 }
 }
 
-# the apps: the packages with a run_app(), by folder
-$dirs = @()
-$skip = '^(\.git|renv|venv|\.venv|node_modules|.*\.Rcheck)$'
-$descriptions = @(Get-ChildItem -LiteralPath $Root -Recurse -Depth 2 -Filter DESCRIPTION -File -ErrorAction SilentlyContinue |
-  Where-Object { -not ((Get-Relative $_.DirectoryName) -split '[\\/]' | Where-Object { $_ -match $skip }) })
-# in the order of the bash twin (sort in the C locale), so that the same mirror is skipped
-$descriptions = [System.Collections.Generic.List[object]]$descriptions
-$descriptions.Sort([Comparison[object]]{ param($x, $y) [string]::CompareOrdinal($x.FullName, $y.FullName) })
-foreach ($description in $descriptions) {
-  $dir = $description.DirectoryName
-  $name = Get-Field $description.FullName 'Package'
-  if (-not $name) { continue }
-  if (-not (Select-String -Path (Join-Path $dir 'R/*.R') -Pattern '^run_app <- function' -Quiet -ErrorAction SilentlyContinue)) { continue }
-  if ($only.Count -gt 0) {
-    $folder = Split-Path -Leaf $dir
-    if (-not ($only | Where-Object { $_ -ceq $name -or $_ -ceq $folder })) { continue }
-  }
-  $dirs += $dir
-}
+# the apps: the packages with a run_app(), by folder, in the order of the bash twin (the names by
+# letter code, with / between them), so that the same mirror is skipped
+$packages = New-Object 'System.Collections.Generic.SortedDictionary[string,string]' ([StringComparer]::Ordinal)
+foreach ($package in Get-RPackage $only) { $packages["$($package.Dir)/DESCRIPTION".Replace('\', '/')] = $package.Dir }
+$dirs = @($packages.Values | Where-Object {
+    Select-String -Path (Join-Path $_ 'R/*.R') -Pattern '^run_app <- function' -Quiet -ErrorAction SilentlyContinue
+  })
 if ($dirs.Count -eq 0) {
   if ($only.Count -gt 0) {
     Write-Host "No Shiny apps (packages with a run_app()) named $($only -join ' ') in $Root"

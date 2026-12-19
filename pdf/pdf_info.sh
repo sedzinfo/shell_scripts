@@ -110,15 +110,6 @@ date_text() {
   if [[ $1 =~ ^([0-9]{4}-[0-9]{2}-[0-9]{2})T(.*)$ ]]; then printf '%s %s' "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"; else printf '%s' "$1"; fi
 }
 
-# a number of bytes as KB, MB or GB
-human() {
-  LC_ALL=C awk -v b="$1" 'BEGIN {
-    if (b < 1024) printf "%d bytes", b
-    else if (b < 1048576) printf "%.1f KB", b / 1024
-    else if (b < 1073741824) printf "%.1f MB", b / 1048576
-    else printf "%.1f GB", b / 1073741824 }'
-}
-
 # one line of a card: the title in grey, padded to 15 characters, and the text
 line() { printf '  %s%-15s%s %s\n' "$grey" "$1" "$reset" "$2"; }
 
@@ -175,7 +166,7 @@ card() {
   local file="$1" kind label units where n angle sentence
   # with several files the banner has the name
   [ "$several" -eq 0 ] && line 'File:' "$file"
-  line 'Size:' "$(human "$bytes") ($bytes bytes)"
+  line 'Size:' "$(size_text "$bytes") ($bytes bytes)"
   line 'Pages:' "$n_pages"
   kind='Page size:'
   [ "$(printf '%s\n' "$size_lines" | grep -c '^SIZE')" -gt 1 ] && kind='Page sizes:'
