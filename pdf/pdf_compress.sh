@@ -18,12 +18,14 @@
 # Every result is checked against the original: the same number of pages, the same words (so
 # the text can still be searched, in Greek too), the same number of comments, links and form
 # fields, and no more fonts left out of the file. A copy that fails a check is not kept. A copy
-# is kept only when it is at least 10% smaller than the original: otherwise the file counts
-# as nothing done ("only 4% smaller: not kept"). When a copy exists, it asks before it
-# replaces it (nothing is replaced without a terminal, unless --yes is given). With several
-# files, each gets a banner and the end is a Summary with a table of how many files were made
-# smaller, failed or needed nothing. The exit code is 1 if a file could not be compressed (a
-# file that does not get smaller is not an error).
+# is kept only when it is at least 10% smaller than the original: otherwise the file counts as
+# nothing done ("only 4% smaller: not kept"). Two things ghostscript does not keep, and the
+# line "Lost:" says so: the tags for screen readers of an accessible PDF, and the encryption of
+# a PDF that opens without a password but forbids copying, say. When a copy exists, it asks
+# before it replaces it (nothing is replaced without a terminal, unless --yes is given). With
+# several files, each gets a banner and the end is a Summary with a table of how many files
+# were made smaller, failed or needed nothing. The exit code is 1 if a file could not be
+# compressed (a file that does not get smaller is not an error).
 
 # the functions that several scripts share
 # shellcheck source-path=SCRIPTDIR
@@ -129,9 +131,6 @@ percent_text() {
   }'
 }
 
-# the number of pages of a PDF; 0 when pdfinfo cannot read it
-page_count() { pdfinfo "$1" 2> /dev/null | awk '/^Pages:/ { print $2; exit }'; }
-
 # the words of a PDF into a file, one a line and sorted: the order they are read in can change
 # when the file is written again, the words must not
 words_of() {  # file, words file; returns 1 when pdftotext cannot read the file
@@ -164,7 +163,7 @@ compress_one() (  # file, output
   cd "$work" || exit 1
   export LC_ALL=C
   pages=$(page_count in.pdf)
-  if [ "${pages:-0}" -lt 1 ]; then echo "${red}Error: pdfinfo cannot read '$file' as a PDF.${reset}"; exit 1; fi
+  if [ "${pages:-0}" -lt 1 ]; then echo "${red}Error: $(pdf_problem in.pdf "$file")${reset}"; exit 1; fi
 
   # -dAutoRotatePages=/None keeps every page as it is (ghostscript turns a page by the
   # direction of its text otherwise)
@@ -230,6 +229,12 @@ compress_one() (  # file, output
   [ "$links_before" -gt 0 ] && checked+=", $(count "$links_before" link)"
   [ "$fields_before" -gt 0 ] && checked+=", $(count "$fields_before" 'form field')"
   echo "  Checked:       $checked, same as before"
+  # what ghostscript does not keep is told, and is no failure: the copy is still good to send
+  info_before=$'\n'$(pdfinfo in.pdf 2> /dev/null); info_after=$'\n'$(pdfinfo out.pdf 2> /dev/null)
+  for entry in 'Tagged=the tags for screen readers' 'Encrypted=the encryption (what it forbids is allowed in the copy)'; do
+    yes_line=$'\n'"${entry%%=*}: +yes"
+    if [[ $info_before =~ $yes_line && ! $info_after =~ $yes_line ]]; then echo "  ${yellow}Lost:          ${entry#*=}${reset}"; fi
+  done
   cd - > /dev/null || exit 1
   mkdir -p -- "$(dirname -- "$output")" && mv -f -- "$work/out.pdf" "$output" 2> /dev/null || {
     echo "${red}Error: cannot write '$output'.${reset}"; exit 1; }

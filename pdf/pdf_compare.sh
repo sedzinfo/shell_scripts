@@ -318,10 +318,9 @@ compare_pair() (  # before, after, output
   cp "$typst_code" "$work/compare.typ"
   cd "$work" || exit 1
   export LC_ALL=C
-  nb=$(pdfinfo before.pdf 2> /dev/null | awk '/^Pages:/ { print $2 }')
-  na=$(pdfinfo after.pdf 2> /dev/null | awk '/^Pages:/ { print $2 }')
-  if [ "${nb:-0}" -lt 1 ]; then echo "${red}Error: pdfinfo cannot read '$before' as a PDF.${reset}"; exit 1; fi
-  if [ "${na:-0}" -lt 1 ]; then echo "${red}Error: pdfinfo cannot read '$after' as a PDF.${reset}"; exit 1; fi
+  nb=$(page_count before.pdf); na=$(page_count after.pdf)
+  if [ "${nb:-0}" -lt 1 ]; then echo "${red}Error: $(pdf_problem before.pdf "$before")${reset}"; exit 1; fi
+  if [ "${na:-0}" -lt 1 ]; then echo "${red}Error: $(pdf_problem after.pdf "$after")${reset}"; exit 1; fi
 
   # the texts and the drawings (60 dots to the inch: a thin line and a color still show), of
   # both files at once

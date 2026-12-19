@@ -19,8 +19,8 @@
 # may be apart). A date or a time is what its format shows. An empty cell, a cell with an empty
 # text and a cell that is not there are the same. Text is compared exactly, with its spaces and
 # capitals. A formula has the value that Excel saved with it (a file made by a program that did
-# not calculate has none: use --formulas then). Formats and colors are not compared. Sheets are
-# matched by name, not by place.
+# not calculate has none: use --formulas then). Formats, colors and charts are not compared.
+# Sheets are matched by name, not by place.
 # The report of two files is next to the second one, as NAME_compare.xlsx (NAME is its name
 # without .xlsx), or the output.xlsx given (a folder there gets NAME_compare.xlsx). Two folders
 # are paired by file name (the .xlsx files of the folders, not of the folders inside them): the

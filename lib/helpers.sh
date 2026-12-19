@@ -356,6 +356,14 @@ file_names() {  # ending, folder, [tests]
 }
 pdf_names() { file_names pdf "$@"; }
 
+# the number of pages of a PDF, which pdfinfo tells; nothing when it cannot read it
+page_count() { pdfinfo "$1" 2> /dev/null | awk '/^Pages:/ { print $2; exit }'; }
+
+# why pdfinfo cannot read a PDF, with the name the message gives it
+pdf_problem() {  # file, name
+  if pdfinfo "$1" 2>&1 | grep -q 'Incorrect password'; then echo "'$2' needs a password to open."; else echo "pdfinfo cannot read '$2' as a PDF."; fi
+}
+
 # a folder without the slashes at its end (but / stays)
 no_slash() {
   local path=$1
@@ -627,6 +635,27 @@ remote_script() {
   printf "bash -c 'bash <(echo %s | base64 -d | gunzip) \"\$@\"' bash" \
     "$(tr -d '\r' < "$1" | gzip -9 | base64 | tr -d '\n')"
   for word in "${@:2}"; do printf " '%s'" "${word//\'/\'\\\'\'}"; done
+}
+
+# the last line of what a program said, which for ssh is the reason, without the \r that ends
+# some of its messages, which a file or the mail of cron would show as ^M
+last_line() { tr -d '\r' <<< "$1" | grep . | tail -n 1; }
+
+# why ssh could not log in without asking anything, from what it said: in failure password,
+# changed, unknown or unreachable, and in reason the words for the person who reads it
+# shellcheck disable=SC2034 # failure and reason are for the script that loads this file
+login_failure() {
+  case "$1" in
+    *"Permission denied"*|*"No more authentication methods"*)
+      failure=password; reason="asks for a password" ;;
+    *[Hh]"ost key for "*" has changed"*)
+      failure=changed
+      reason="its host key has changed: it has a new system, or another machine answers (if you know why, ssh-keygen -R its address forgets the old key)" ;;
+    *"Host key verification failed"*)
+      failure=unknown; reason="not known yet: log in once with ssh to confirm its fingerprint" ;;
+    *)
+      failure=unreachable; reason="cannot reach it: $(last_line "$1")" ;;
+  esac
 }
 
 # runs a script of this computer on the machine in login_args and destination (see

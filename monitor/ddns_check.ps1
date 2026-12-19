@@ -141,18 +141,18 @@ $script:expected = ''; $script:expectedFrom = ''
 function Find-PublicAddress {
   if ($From) {
     $command = ($ipServices | ForEach-Object { "curl -4 -fsS --max-time 10 '$_'" }) -join ' || '
-    $errors = [IO.Path]::GetTempFileName()
+    $out = [IO.Path]::GetTempFileName()
     try {
-      $answer = & ssh -o BatchMode=yes -o ConnectTimeout=10 -o LogLevel=ERROR @fromLogin $fromDestination $command 2> $errors
-      $answer = "$answer" -replace '\s', ''
+      $null = Start-Program 'ssh' (@('-n', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10') +
+        $fromLogin + @($fromDestination, $command)) -Output $out -Wait
+      $answer = [IO.File]::ReadAllText($out) -replace '\s', ''
       if (Test-IPv4 $answer) {
         $script:expected = $answer; $script:expectedFrom = "the network of $From, asked over ssh"
       } else {
-        $said = Get-Content -LiteralPath $errors -TotalCount 1
-        $script:expectedFrom = "no answer over ssh from ${From}: $said"
+        $script:expectedFrom = "no answer over ssh from ${From}: $(Get-LastLine ([IO.File]::ReadAllText("$out.err")))"
       }
     } finally {
-      Remove-Item -LiteralPath $errors -ErrorAction SilentlyContinue
+      Remove-Item -LiteralPath $out, "$out.err" -ErrorAction SilentlyContinue
     }
     return
   }

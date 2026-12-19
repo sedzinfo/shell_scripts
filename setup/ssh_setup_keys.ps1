@@ -78,9 +78,6 @@ function Test-Login($machine) {
   }
 }
 
-# the last line of a message
-function Get-LastLine([string]$text) { return @($text -split "`r?`n" | Where-Object { $_ })[-1] }
-
 $sshFolder = Join-Path $HOME '.ssh'
 if (-not $File) { $File = Join-Path $sshFolder 'machines.txt' }
 $File = $File.Trim().Trim('"') -replace '^~', $HOME
@@ -187,16 +184,15 @@ foreach ($line in [IO.File]::ReadAllLines($File)) {
       Write-Host '  already logs in without a password' -ForegroundColor Green
       $already++; continue
     }
-    if ($script:loginError -notmatch 'Permission denied|Host key verification failed|No more authentication methods') {
-      Write-Host "  cannot reach it: $(Get-LastLine $script:loginError)" -ForegroundColor Red
+    $failure = Get-LoginFailure $script:loginError
+    if ($failure.Kind -notin 'password', 'unknown') {
+      Write-Host "  $($failure.Reason)" -ForegroundColor Red
       $unreachable += $name; continue
     }
     if ($Check) {
-      if ($script:loginError -match 'Host key verification failed') {
-        Write-Host '  not known yet: the first login asks you to confirm its fingerprint' -ForegroundColor Yellow
-      } else {
-        Write-Host '  asks for a password' -ForegroundColor Yellow
-      }
+      $reason = $failure.Reason
+      if ($failure.Kind -eq 'unknown') { $reason = 'not known yet: the first login asks you to confirm its fingerprint' }
+      Write-Host "  $reason" -ForegroundColor Yellow
       $asks += $name; continue
     }
 

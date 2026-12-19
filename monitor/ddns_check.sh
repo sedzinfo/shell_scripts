@@ -145,7 +145,7 @@ find_public_address() {
     if is_ipv4 "$answer"; then
       expected=$answer; expected_from="the network of $from, asked over ssh"
     else
-      expected_from="no answer over ssh from $from: $(head -n 1 "$tmp/ssh_error" 2> /dev/null)"
+      expected_from="no answer over ssh from $from: $(last_line "$(cat "$tmp/ssh_error")")"
     fi
     return 0
   fi

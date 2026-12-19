@@ -125,20 +125,19 @@ function Write-Outcome($machine, [int]$code, [int]$seconds) {
   if ($code -eq 255) {
     $probe = [IO.Path]::GetTempFileName()
     try {
-      $status = Start-Program 'ssh' (@('-n', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', '-o', 'LogLevel=ERROR') +
+      $status = Start-Program 'ssh' (@('-n', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10') +
         $machine.Login + @($machine.Destination, 'exit')) -Output $probe -Wait
       $printed = Read-Output $probe
     } finally {
       Remove-Item -LiteralPath $probe, "$probe.err" -ErrorAction SilentlyContinue
     }
     if ($status -ne 0) {
-      if ($printed -match 'Permission denied|No more authentication methods') {
-        Write-Host '  asks for a password: skipped (setup\ssh_setup_keys.ps1 sets up the key)' -ForegroundColor Yellow; $script:asks += $machine.Name
-      } elseif ($printed -match 'Host key verification failed') {
-        Write-Host '  not known yet: log in once with ssh to confirm its fingerprint' -ForegroundColor Yellow; $script:unreachable += $machine.Name
+      $failure = Get-LoginFailure $printed
+      if ($failure.Kind -eq 'password') {
+        Write-Host "  $($failure.Reason): skipped (setup\ssh_setup_keys.ps1 sets up the key)" -ForegroundColor Yellow; $script:asks += $machine.Name
       } else {
-        $last = @($printed -split "`r?`n" | Where-Object { $_.Trim() }) | Select-Object -Last 1
-        Write-Host "  cannot reach it: $last" -ForegroundColor Red; $script:unreachable += $machine.Name
+        $color = if ($failure.Kind -eq 'unknown') { 'Yellow' } else { 'Red' }
+        Write-Host "  $($failure.Reason)" -ForegroundColor $color; $script:unreachable += $machine.Name
       }
       return
     }

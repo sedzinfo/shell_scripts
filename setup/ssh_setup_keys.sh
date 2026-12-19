@@ -127,9 +127,6 @@ copy_args() {
 logs_in() {
   login_error=$(ssh -o BatchMode=yes -o ConnectTimeout=10 -o ControlPath=none "${login_args[@]}" "$destination" true 2>&1 < /dev/null)
 }
-# the last line of what ssh said, without the \r that ends some of its messages, which a file
-# or the mail of cron would show as ^M (as Get-LastLine in the .ps1)
-last_line() { tr -d '\r' <<< "$1" | grep . | tail -n 1; }
 
 done_machines=(); asks=(); unreachable=(); already=0; set_up=0; line_number=0
 declare -A seen=()
@@ -157,18 +154,14 @@ while IFS= read -r line <&3 || [ -n "$line" ]; do
     echo "  ${green}already logs in without a password${reset}"
     already=$((already + 1)); done_machines+=("$machine_name"); continue
   fi
-  case "$login_error" in
-    *"Permission denied"*|*"Host key verification failed"*|*"No more authentication methods"*) ;;
-    *)
-      echo "  ${red}cannot reach it: $(last_line "$login_error")${reset}"
-      unreachable+=("$machine_name"); continue ;;
-  esac
+  login_failure "$login_error"
+  if [ "$failure" != password ] && [ "$failure" != unknown ]; then
+    echo "  ${red}$reason${reset}"
+    unreachable+=("$machine_name"); continue
+  fi
   if [ $check -eq 1 ]; then
-    if [[ "$login_error" == *"Host key verification failed"* ]]; then
-      echo "  ${yellow}not known yet: the first login asks you to confirm its fingerprint${reset}"
-    else
-      echo "  ${yellow}asks for a password${reset}"
-    fi
+    [ "$failure" = unknown ] && reason="not known yet: the first login asks you to confirm its fingerprint"
+    echo "  ${yellow}$reason${reset}"
     asks+=("$machine_name"); continue
   fi
 

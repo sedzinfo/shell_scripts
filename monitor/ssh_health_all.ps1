@@ -6,7 +6,7 @@
 # machines are Linux machines, checked with the OpenSSH client of Windows.
 #   ssh_health_all.ps1 [-List file] [-Strict] [machine ...]
 # What it looks at, and when it is a problem (yellow: look at it, red: act):
-#   reached     no login, a password asked or an unknown host key: red
+#   reached     no login, a password asked, an unknown or changed host key: red
 #   uptime      shown only
 #   load        the 5 minute load per CPU: 1 or more yellow, 2 or more red
 #   RAM         used (what is not available): 90% yellow, 95% red
@@ -221,7 +221,7 @@ try {
     while ($waiting.Count -gt 0 -and $running.Count -lt 8) {
       $run = $waiting.Dequeue()
       $arguments = @('-n', '-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', '-o', 'ServerAliveInterval=5',
-        '-o', 'ServerAliveCountMax=3', '-o', 'LogLevel=ERROR') + $run.Machine.Login + @($run.Machine.Destination, $remote)
+        '-o', 'ServerAliveCountMax=3') + $run.Machine.Login + @($run.Machine.Destination, $remote)
       $run.Process = Start-Program 'ssh' $arguments -Output $run.Out
       $run.Start = Get-Date
       $running += $run
@@ -434,18 +434,23 @@ function Test-Machine([int]$row, [string]$name, [string]$path) {
   Set-ServiceCell $row 17 $v.apache 'Apache'
 }
 
-# what went wrong with the login, from the exit code and what ssh said
+# what went wrong with the login, from the exit code and what ssh said: Status for the table,
+# and Reason
 function Get-ReachFailure($run) {
+  if ($run.Code -eq 124) { return @{ Status = 'no answer'; Reason = 'no answer in 90 seconds' } }
   $err = ''
   if (Test-Path -LiteralPath "$($run.Out).err") { $err = [IO.File]::ReadAllText("$($run.Out).err") }
-  $last = @($err -split "`r?`n" | Where-Object { $_.Trim() }) | Select-Object -Last 1
-  if ($run.Code -eq 124) { return 'no answer in 90 seconds' }
-  if ($err -match 'Permission denied|No more authentication methods') { return 'asks for a password (setup\ssh_setup_keys.ps1 sets up the key)' }
-  if ($err -match 'Host key verification failed') { return 'not known yet: log in once with ssh to confirm its fingerprint' }
-  if ($run.Code -eq 255) { return "cannot reach it: $last" }
-  $text = "no answer from the check (exit code $($run.Code))"
-  if ($last) { $text += ": $last" }
-  return $text
+  $failure = Get-LoginFailure $err
+  $status = 'unreachable'; $reason = $failure.Reason
+  if ($failure.Kind -eq 'password') {
+    $status = 'asks password'; $reason += ' (setup\ssh_setup_keys.ps1 sets up the key)'
+  } elseif ($failure.Kind -in 'unknown', 'changed') {
+    $status = "$($failure.Kind) host key"
+  } elseif ($run.Code -ne 255) {
+    $reason = "no answer from the check (exit code $($run.Code))"
+    if ($err.Trim()) { $reason += ": $(Get-LastLine $err)" }
+  }
+  return @{ Status = $status; Reason = $reason }
 }
 
 $okNames = @(); $problemNames = @(); $warningNames = @(); $lostNames = @()
@@ -464,13 +469,9 @@ for ($row = 0; $row -lt $runs.Count; $row++) {
       if ($level -eq 'r') { $problemNames += $name } else { $warningNames += $name }
     }
   } else {
-    $reason = Get-ReachFailure $run
-    $status = 'unreachable'
-    if ($reason -like 'asks for a password*') { $status = 'asks password' }
-    elseif ($reason -like 'not known yet*') { $status = 'unknown host key' }
-    elseif ($reason -like 'no answer in*') { $status = 'no answer' }
-    Set-Cell $row 0 $name ''; Set-Cell $row 1 $status 'r'
-    $problemsOf[$row] = @(, @('r', $reason)); $lostNames += $name; $stateOf[$row] = 'lost'
+    $failure = Get-ReachFailure $run
+    Set-Cell $row 0 $name ''; Set-Cell $row 1 $failure.Status 'r'
+    $problemsOf[$row] = @(, @('r', $failure.Reason)); $lostNames += $name; $stateOf[$row] = 'lost'
   }
 }
 

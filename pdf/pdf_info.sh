@@ -102,6 +102,16 @@ END {
   for (angle = 90; angle <= 270; angle += 90) if (angle in turned) printf "ROT\t%d\t%s\n", angle, ranges(turned[angle])
 }'
 
+# what pdfinfo prints, with one line for each field: a title with line breaks takes several, as
+# written by an older pdfinfo (a newer one writes ? for a line break). Only a line whose text
+# starts in column 18, after the name of the field, is the start of one
+join_lines() {
+  awk '{ sub(/\r$/, ""); gsub(/\r/, " ") }
+    match($0, /^[A-Z][A-Za-z ]*: */) && RLENGTH >= 17 || NR == 1 { if (NR > 1) print text; text = $0; next }
+    { text = text " " $0 }
+    END { print text }'
+}
+
 # the text after "Name:" in what pdfinfo printed, without the spaces around it
 field() { printf '%s\n' "$info" | sed -n "s/^$1:[[:space:]]*//p" | head -n 1 | sed 's/[[:space:]]*$//'; }
 
@@ -120,17 +130,14 @@ read_file() {
   if ! head -c 1024 "$file" 2> /dev/null | grep -aq '%PDF-'; then
     error="'$file' is not a PDF."
   elif ! info=$(pdfinfo -enc UTF-8 -isodates "$file" 2> /dev/null) || ! printf '%s\n' "$info" | grep -q '^Pages:'; then
-    if pdfinfo "$file" 2>&1 | grep -q 'Incorrect password'; then
-      error="'$file' needs a password to open."
-    else
-      error="pdfinfo cannot read '$file' as a PDF."
-    fi
+    error=$(pdf_problem "$file" "$file")
   fi
   if [ -n "$error" ]; then
     # in the table of --tsv an error would be a wrong line
     if [ "$tsv" -eq 1 ]; then echo "Error: $error" >&2; else echo "Error: $error"; fi
     return 1
   fi
+  info=$(printf '%s\n' "$info" | join_lines)
   bytes=$(field 'File size' | awk '{print $1}')
   pages=$(field 'Pages')
   n_pages=$pages
@@ -149,7 +156,8 @@ read_file() {
     done
     encrypted=yes
   fi
-  attached=$(pdfdetach -enc UTF-8 -list "$file" 2> /dev/null | sed -n 's/^[0-9]*: //p' | paste -sd, - | sed 's/,/, /g')
+  attached=$(pdfdetach -enc UTF-8 -list "$file" 2> /dev/null |
+    awk '{ sub(/\r$/, "") } sub(/^[0-9]+: /, "") { printf "%s%s", separator, $0; separator = ", " }')
   if ! listing=$(pdfdetach -list "$file" 2> /dev/null); then
     # "none" would be a claim about a file that could not be asked
     if [ "$tsv" -eq 1 ]; then echo "Error: pdfdetach cannot list the attached files of '$file'." >&2; else echo "Error: pdfdetach cannot list the attached files of '$file'."; fi

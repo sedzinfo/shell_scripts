@@ -86,6 +86,18 @@ function Format-Ranges([int[]]$list) {
   return $parts -join ', '
 }
 
+# what pdfinfo prints, with one line for each field: a title with line breaks takes several, as
+# written by an older pdfinfo (a newer one writes ? for a line break). Only a line whose text
+# starts in column 18, after the name of the field, is the start of one
+function Join-InfoLines([string[]]$lines) {
+  $info = @()
+  foreach ($line in $lines) {
+    if ($info.Count -eq 0 -or ($line -cmatch '^[A-Z][A-Za-z ]*: *' -and $Matches[0].Length -ge 17)) { $info += $line }
+    else { $info[$info.Count - 1] += " $line" }
+  }
+  return $info
+}
+
 # the text after "Name:" in what pdfinfo printed, without the spaces around it
 function Get-InfoField([string[]]$info, [string]$name) {
   foreach ($line in $info) {
@@ -174,11 +186,10 @@ function Read-PdfFile([string]$file) {
   }
   $info = @(pdfinfo -enc UTF-8 -isodates $path 2> $null)
   if (-not ($info | Where-Object { $_ -like 'Pages:*' })) {
-    $said = (& pdfinfo $path 2>&1 | Out-String)
-    if ($said -match 'Incorrect password') { Write-Problem "Error: '$file' needs a password to open." }
-    else { Write-Problem "Error: pdfinfo cannot read '$file' as a PDF." }
+    Write-Problem "Error: $(Get-PdfProblem $path $file)"
     return $null
   }
+  $info = @(Join-InfoLines $info)
   $facts = @{}
   $facts.bytes = (Get-InfoField $info 'File size') -replace '\s.*', ''
   $facts.pages = [int](Get-InfoField $info 'Pages')

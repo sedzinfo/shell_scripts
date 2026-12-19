@@ -11,12 +11,12 @@
 # The exit code is 0 when the workbooks have no difference, 10 when they have (the report is
 # written then) and 1 when one of them could not be read.
 #
-# How cells are read: as they are stored. Numbers are numbers, text is text ("1" as text is
-# not the number 1), and an error such as #N/A is text. A date or a time is what its format
-# shows (it is stored as a number). An empty cell, a cell with an empty text and a cell that
-# is not there are the same: empty. Text is compared exactly, with its spaces and capitals.
-# A formula has the value Excel saved with it; a file made by a program that did not
-# calculate has none (compare the formulas then). Formats and colors are not compared.
+# How cells are read: as they are stored. Numbers are numbers, text is text ("1" as text is not
+# the number 1), and an error such as #N/A is text. A date or a time is what its format shows
+# (it is stored as a number). An empty cell, a cell with an empty text and a cell that is not
+# there are the same: empty. Text is compared exactly, with its spaces and capitals. A formula
+# has the value Excel saved with it; a file made by a program that did not calculate has none
+# (compare the formulas then). Formats, colors and charts are not compared.
 
 ################################################################################
 # CELLS
@@ -120,8 +120,10 @@ compute_differences <- function(file_before, file_after, tolerance = 0, formulas
   names_after <- wb_after$get_sheet_names(escape = FALSE)
   common <- names_before[names_before %in% names_after]
   cells <- list()
-  not_read <- character(0)
-  for (sheet in common) {
+  # a sheet that is a chart in both workbooks has no cells: it would count as not changed
+  charts <- intersect(names_before[wb_before$is_chartsheet], names_after[wb_after$is_chartsheet])
+  not_read <- intersect(common, charts)
+  for (sheet in setdiff(common, charts)) {
     both <- tryCatch(
       list(
         before = get_sheet_cells(wb = wb_before, sheet = sheet, formulas = formulas),

@@ -5,7 +5,7 @@
 # short read-only script over ssh and sends back what it finds, and nothing is changed.
 #   ssh_health_all.sh [--list file] [--strict] [machine ...]
 # What it looks at, and when it is a problem (yellow: look at it, red: act):
-#   reached     no login, a password asked or an unknown host key: red
+#   reached     no login, a password asked, an unknown or changed host key: red
 #   uptime      shown only
 #   load        the 5 minute load per CPU: 1 or more yellow, 2 or more red
 #   RAM         used (what is not available): 90% yellow, 95% red
@@ -429,15 +429,20 @@ service_cell() {
   esac
 }
 
-# what went wrong with the login, from the exit code and what ssh said
+# what went wrong with the login, from the exit code and what ssh said: status for the table,
+# and reason
 reach_failure() {
   local code err
   code=$(cat "$tmp/$1.code"); err=$(cat "$tmp/$1.err")
-  if [ "$code" = 124 ]; then echo "no answer in 90 seconds"
-  elif grep -qE "Permission denied|No more authentication methods" <<< "$err"; then echo "asks for a password (setup/ssh_setup_keys.sh sets up the key)"
-  elif grep -q "Host key verification failed" <<< "$err"; then echo "not known yet: log in once with ssh to confirm its fingerprint"
-  elif [ "$code" = 255 ]; then echo "cannot reach it: $(grep . <<< "$err" | tail -n 1 | tr -d '\r')"
-  else echo "no answer from the check (exit code $code)${err:+: $(grep . <<< "$err" | tail -n 1 | tr -d '\r')}"; fi
+  if [ "$code" = 124 ]; then status="no answer"; reason="no answer in 90 seconds"; return; fi
+  login_failure "$err"
+  case "$failure" in
+    password) status="asks password"; reason+=" (setup/ssh_setup_keys.sh sets up the key)" ;;
+    unknown|changed) status="$failure host key" ;;
+    *)
+      status=unreachable
+      [ "$code" = 255 ] || reason="no answer from the check (exit code $code)${err:+: $(last_line "$err")}" ;;
+  esac
 }
 
 ok_names=(); problem_names=(); warning_names=(); lost_names=()
@@ -455,13 +460,7 @@ for i in "${selected[@]}"; do
       if [ "$worst" = r ]; then problem_names+=("${names[$i]}"); else warning_names+=("${names[$i]}"); fi
     fi
   else
-    reason=$(reach_failure "$i")
-    case "$reason" in
-      "asks for a password"*) status="asks password" ;;
-      "not known yet"*)       status="unknown host key" ;;
-      "no answer in"*)        status="no answer" ;;
-      *)                      status="unreachable" ;;
-    esac
+    reach_failure "$i"
     put "$i" 0 "${names[$i]}"; put "$i" 1 "$status" r
     problems_of[$i]="r|$reason"$'\n'; lost_names+=("${names[$i]}"); state_of[$i]=lost
   fi

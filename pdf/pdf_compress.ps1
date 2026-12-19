@@ -19,12 +19,14 @@
 # Every result is checked against the original: the same number of pages, the same words (so
 # the text can still be searched, in Greek too), the same number of comments, links and form
 # fields, and no more fonts left out of the file. A copy that fails a check is not kept. A copy
-# is kept only when it is at least 10% smaller than the original: otherwise the file counts
-# as nothing done ("only 4% smaller: not kept"). When a copy exists, it asks before it
-# replaces it (nothing is replaced without a terminal, unless -Yes is given). With several
-# files, each gets a banner and the end is a Summary with a table of how many files were made
-# smaller, failed or needed nothing. The exit code is 1 if a file could not be compressed (a
-# file that does not get smaller is not an error).
+# is kept only when it is at least 10% smaller than the original: otherwise the file counts as
+# nothing done ("only 4% smaller: not kept"). Two things ghostscript does not keep, and the
+# line "Lost:" says so: the tags for screen readers of an accessible PDF, and the encryption of
+# a PDF that opens without a password but forbids copying, say. When a copy exists, it asks
+# before it replaces it (nothing is replaced without a terminal, unless -Yes is given). With
+# several files, each gets a banner and the end is a Summary with a table of how many files
+# were made smaller, failed or needed nothing. The exit code is 1 if a file could not be
+# compressed (a file that does not get smaller is not an error).
 
 param(
   [Parameter(Position = 0, ValueFromRemainingArguments = $true)]
@@ -212,7 +214,7 @@ function Compress-One([string]$file, [string]$output) {
   [Environment]::CurrentDirectory = $work
   try {
     $pages = Get-PageCount 'in.pdf'
-    if ($pages -lt 1) { Write-Host "Error: pdfinfo cannot read '$file' as a PDF." -ForegroundColor Red; return $result }
+    if ($pages -lt 1) { Write-Host "Error: $(Get-PdfProblem 'in.pdf' $file)" -ForegroundColor Red; return $result }
 
     # -dAutoRotatePages=/None keeps every page as it is (ghostscript turns a page by the
     # direction of its text otherwise)
@@ -289,6 +291,13 @@ function Compress-One([string]$file, [string]$output) {
     if ($numbersBefore[1] -gt 0) { $checked += ", $(Format-Count $numbersBefore[1] 'link')" }
     if ($numbersBefore[2] -gt 0) { $checked += ", $(Format-Count $numbersBefore[2] 'form field')" }
     Write-Host "  Checked:       $checked, same as before"
+    # what ghostscript does not keep is told, and is no failure: the copy is still good to send
+    $infoBefore = @(pdfinfo 'in.pdf' 2> $null) -join "`n"; $infoAfter = @(pdfinfo 'out.pdf' 2> $null) -join "`n"
+    $keeps = [ordered]@{ Tagged = 'the tags for screen readers'; Encrypted = 'the encryption (what it forbids is allowed in the copy)' }
+    foreach ($name in $keeps.Keys) {
+      $yesLine = "(?m)^${name}: +yes"
+      if ($infoBefore -match $yesLine -and $infoAfter -notmatch $yesLine) { Write-Host "  Lost:          $($keeps[$name])" -ForegroundColor Yellow }
+    }
     try {
       $outDir = Split-Path $outputFull -Parent
       if ($outDir) { $null = New-Item -ItemType Directory -Force -Path $outDir -ErrorAction Stop }

@@ -1262,19 +1262,21 @@ of mostly vector graphics lost 50%; a book that is mostly text lost 2% (and grew
 `printer`). A lossless level (`mutool clean`) was tried and left out: it saved under 0.2% of
 real reports, and made one file bigger.
 
-Every copy is checked against the original: the same number of pages, the same words (so the
-text can still be searched, in Greek too: the words are compared, not their order), the same
-number of comments, links and form fields, and no more fonts left out of the file than before.
-A copy that fails a check is not kept and counts as failed (with the reason). Ghostscript
-breaks the text of some PDFs, such as letters drawn together ("ffi") or math signs in files made
-by LaTeX, and no option of it prevents that: these fail the text check every time. A copy is also
-kept only when it is at least 10% smaller than the original: otherwise the file counts as
-nothing done ("only 4% smaller: not kept"). With one file there is no banner and no Summary;
-with several, each gets a banner and the Summary comes last. The PDFs of a folder are those
-directly in it, without the `*_compressed.pdf` of an earlier run and without links (a link and
-its file would give two copies). A copy that exists is listed and replaced
-only after a `y`; without a terminal, only with `--yes`. Two files that would get the same copy
-(`--folder` with two `x.pdf`) stop the run before anything is made.
+Every copy is checked against the original: the same number of pages, the same words (so the text
+can still be searched, in Greek too: the words are compared, not their order), the same number of
+comments, links and form fields, and no more fonts left out of the file than before. A copy that
+fails a check is not kept and counts as failed (with the reason). Ghostscript breaks the text of
+some PDFs, such as letters drawn together ("ffi") or math signs in files made by LaTeX, and no
+option of it prevents that: these fail the text check every time. A copy is also kept only when it
+is at least 10% smaller than the original: otherwise the file counts as nothing done ("only 4%
+smaller: not kept"). Two things Ghostscript does not keep, and the line `Lost:` says so: the tags
+for screen readers of an accessible PDF, and the encryption of a PDF that opens without a password
+but forbids copying, say (anything is allowed in the copy). With one file there is no banner and no
+Summary; with several, each gets a banner and the Summary comes last. The PDFs of a folder are
+those directly in it, without the `*_compressed.pdf` of an earlier run and without links (a link
+and its file would give two copies). A copy that exists is listed and replaced only after a `y`;
+without a terminal, only with `--yes`. Two files that would get the same copy (`--folder` with two
+`x.pdf`) stop the run before anything is made.
 
 One file prints only its own lines:
 
@@ -2619,7 +2621,7 @@ What it looks at, and the limits (yellow / red):
 
 | Column | What | Yellow | Red |
 |---|---|---|---|
-| status | whether the machine could be reached | | no login, a password asked, an unknown host key, no answer |
+| status | whether the machine could be reached | | no login, a password asked, an unknown or changed host key, no answer |
 | up | uptime | | |
 | load | 5 minute load / number of CPUs | per CPU 1 or more | 2 or more |
 | RAM | used: what is not available | 90% | 95% |
@@ -2904,16 +2906,16 @@ them only. All the differences go to an .xlsx report (up to the 1048575 rows of 
 the value before, the value after, the kind of difference and the type of both values. Sheets
 are matched by name, not by place.
 
-Cells are read as they are stored: a number is a number and a text is a text, so the text `"1"`
-is not the number 1 (the terminal puts such a text in quotes). Numbers are compared exactly;
-`--tolerance` gives the most two numbers may be apart (1e-12 of rounding noise is a change
-without it). A date or a time is what its format shows. An empty cell, a cell with an empty
-text and a cell that is not there are the same. Text is compared exactly, with its spaces and
-capitals. A formula has the value Excel saved with it: a file made by a program that did not
-calculate has none, and `--formulas` compares the formulas instead (a cell with a formula is
-shown as `=A1+A2`). Formats and colors are not compared. Two folders are paired by file name;
-the .xlsx files found on one side only are listed. A pair without differences gets no report (one
-of an earlier run stays, and the line says so).
+Cells are read as they are stored: a number is a number and a text is a text, so the text `"1"` is
+not the number 1 (the terminal puts such a text in quotes). Numbers are compared exactly;
+`--tolerance` gives the most two numbers may be apart (1e-12 of rounding noise is a change without
+it). A date or a time is what its format shows. An empty cell, a cell with an empty text and a cell
+that is not there are the same. Text is compared exactly, with its spaces and capitals. A formula
+has the value Excel saved with it: a file made by a program that did not calculate has none, and
+`--formulas` compares the formulas instead (a cell with a formula is shown as `=A1+A2`). Formats,
+colors and charts are not compared: a sheet that is a chart is named after `Not compared:`. Two
+folders are paired by file name; the .xlsx files found on one side only are listed. A pair without
+differences gets no report (one of an earlier run stays, and the line says so).
 
 Reports that are there already are replaced only after a `y`. With two folders the script lists
 them and asks once, before it compares anything; answer no and it stops (`--no-report` compares

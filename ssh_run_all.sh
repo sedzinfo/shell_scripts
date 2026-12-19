@@ -114,12 +114,14 @@ outcome() {
     parse_line "${m_lines[$1]}"
     if probe=$(ssh -n -o BatchMode=yes -o ConnectTimeout=10 -o LogLevel=ERROR "${login_args[@]}" "$destination" exit 2>&1); then
       :   # it logs in, so the 255 is the command's
-    elif grep -qE "Permission denied|No more authentication methods" <<< "$probe"; then
-      echo "  ${yellow}asks for a password: skipped (setup/ssh_setup_keys.sh sets up the key)${reset}"; asks+=("$label"); return
-    elif grep -q "Host key verification failed" <<< "$probe"; then
-      echo "  ${yellow}not known yet: log in once with ssh to confirm its fingerprint${reset}"; unreachable+=("$label"); return
     else
-      echo "  ${red}cannot reach it: $(grep . <<< "$probe" | tail -n 1 | tr -d '\r')${reset}"; unreachable+=("$label"); return
+      login_failure "$probe"
+      case "$failure" in
+        password) echo "  ${yellow}$reason: skipped (setup/ssh_setup_keys.sh sets up the key)${reset}"; asks+=("$label") ;;
+        unknown)  echo "  ${yellow}$reason${reset}"; unreachable+=("$label") ;;
+        *)        echo "  ${red}$reason${reset}"; unreachable+=("$label") ;;
+      esac
+      return
     fi
   fi
   echo "  ${red}failed with exit code $status, after ${seconds}s${reset}"; failed+=("$label ($status)")

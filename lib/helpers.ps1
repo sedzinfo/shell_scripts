@@ -508,6 +508,14 @@ function Get-PageCount([string]$file) {
   return 0
 }
 
+# why pdfinfo cannot read a PDF, with the name the message gives it. The errors are read one by
+# one, as Out-String adds the line of this script to them in Windows PowerShell
+function Get-PdfProblem([string]$file, [string]$name) {
+  $said = @(& pdfinfo $file 2>&1 | ForEach-Object { "$_" }) -join ' '
+  if ($said -match 'Incorrect password') { return "'$name' needs a password to open." }
+  return "pdfinfo cannot read '$name' as a PDF."
+}
+
 # the files that a path with * or ? stands for, such as *.pdf or reports\*.pdf, sorted by letter
 # code: bash finds them before a script starts, PowerShell leaves it to the script. Each has its
 # folder as it was written, or in full when the folder has a wildcard too. Without * or ?, or
@@ -868,6 +876,31 @@ function Get-RemoteScript([string]$file, [string[]]$arguments) {
   $command = 'bash -c ''bash <(echo ' + [Convert]::ToBase64String($memory.ToArray()) + ' | base64 -d | gunzip) "$@"'' bash'
   foreach ($word in $arguments) { $command += " '" + ($word -replace "'", "'\''") + "'" }
   return $command
+}
+
+# the last line of what a program said, which for ssh is the reason. The ssh of Windows starts
+# the reason of a refused connection with "banner exchange: Connection to UNKNOWN port -1: "
+function Get-LastLine([string]$text) {
+  $last = @($text -split "`r?`n" | Where-Object { $_.Trim() }) | Select-Object -Last 1
+  return "$last" -replace '^banner exchange: Connection to UNKNOWN port -1: ', ''
+}
+
+# why ssh could not log in without asking anything, from what it said: Kind (password, changed,
+# unknown or unreachable) and Reason, the words for the person who reads it. ssh must not run
+# with LogLevel=ERROR and ConnectTimeout for it: the ssh of Windows then says nothing about a
+# refused connection
+function Get-LoginFailure([string]$said) {
+  if ($said -match 'Permission denied|No more authentication methods') {
+    $kind = 'password'; $reason = 'asks for a password'
+  } elseif ($said -match 'host key for .* has changed') {
+    $kind = 'changed'
+    $reason = 'its host key has changed: it has a new system, or another machine answers (if you know why, ssh-keygen -R its address forgets the old key)'
+  } elseif ($said -match 'Host key verification failed') {
+    $kind = 'unknown'; $reason = 'not known yet: log in once with ssh to confirm its fingerprint'
+  } else {
+    $kind = 'unreachable'; $reason = "cannot reach it: $(Get-LastLine $said)"
+  }
+  return [pscustomobject]@{ Kind = $kind; Reason = $reason }
 }
 
 # runs a script of this computer (a file) on a machine (see ConvertFrom-MachineName), with the

@@ -350,8 +350,8 @@ function Compare-Pair([string]$before, [string]$after, [string]$output) {
   [Environment]::CurrentDirectory = $work
   try {
     $nb = Get-PageCount 'before.pdf'; $na = Get-PageCount 'after.pdf'
-    if ($nb -lt 1) { Write-Host "Error: pdfinfo cannot read '$before' as a PDF." -ForegroundColor Red; return $result }
-    if ($na -lt 1) { Write-Host "Error: pdfinfo cannot read '$after' as a PDF." -ForegroundColor Red; return $result }
+    if ($nb -lt 1) { Write-Host "Error: $(Get-PdfProblem 'before.pdf' $before)" -ForegroundColor Red; return $result }
+    if ($na -lt 1) { Write-Host "Error: $(Get-PdfProblem 'after.pdf' $after)" -ForegroundColor Red; return $result }
 
     # the texts and the drawings (60 dots to the inch: a thin line and a color still show)
     $null = New-Item -ItemType Directory -Path 'b', 'a'
