@@ -527,17 +527,6 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
   front of the real Shiny Server: the redirect, Let's Encrypt's check files, https and
   websockets work, and the tailnet address still reaches Shiny Server. Not run for real yet,
   so no certificate has been requested.
-- gigabyte (`--name pip0.crabdance.com --https-port 5003`, machine
-  `dimitrios@pip0.crabdance.com -p 5000`): the router (192.168.1.1) forwards 5003 to 443 and
-  5004 to 80, but not port 80 itself, which Let's Encrypt needs. The public port 80 got no
-  reply from this PC, which is on another network, on 2026-12-13 (nothing reached gigabyte) and
-  on 2026-12-18 (5004 answered then). Add a forward of port 80 to 192.168.1.3, port 80.
-  gigabyte's router loops back (gigabyte reaches its own public :5004), so the script's "port
-  80" line shows when it works. sudo asks for a password there, so run it from a terminal.
-- After the run on gigabyte: the old site `shiny` (`<VirtualHost *:80 *:5003>`) is turned
-  off, so `http://<gigabyte>:5003/` on the local network stops going to Shiny Server. The
-  `Listen 5003` in `/etc/apache2/ports.conf` was only for that site: remove it if nothing
-  else uses it.
 
 ## r_shiny_deploy_all
 
