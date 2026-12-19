@@ -9,7 +9,10 @@
 #   r_screenshots_all.sh [folder] [app ...]   every app, or only the ones named
 #   r_screenshots_all.sh --to ~/shots         the pictures in that folder
 #   r_screenshots_all.sh --dark               also the dark mode pictures
-# The folder is given as a path (~/GitHub, ., ../work): a plain word is an app. Without --to
+#   r_screenshots_all.sh golemenviro --run-app "prometheus_url = 'http://pi:9090/api/v1/query_range'"
+# The folder is given as a path (~/GitHub, ., ../work): a plain word is an app. --run-app gives
+# what goes between the parentheses of run_app(), as R code, for an app that does not start
+# without an argument: every app gets it, so name the app too. Without --to
 # the folder is ~/Pictures/r_screenshots_all_<date and time>. The names are
 # <app>_<n>_<tab>_<desktop|phone>[_dark].png. An app that does not start, or a tab that
 # shows an error, makes that app failed (no picture of that tab), and the exit code 1.
@@ -22,11 +25,15 @@
 # shellcheck source-path=SCRIPTDIR
 . "$(dirname "${BASH_SOURCE[0]}")/../lib/helpers.sh" || exit 1
 
-root="$HOME/GitHub"; to=""; dark=light; only=(); root_given=0; next_is_to=0
+root="$HOME/GitHub"; to=""; run_app=""; dark=light; only=(); root_given=0; expect=""
 for arg in "$@"; do
-  if [ $next_is_to -eq 1 ]; then to="${arg/#\~/$HOME}"; next_is_to=0; continue; fi
+  case "$expect" in
+    to)      to="${arg/#\~/$HOME}"; expect=""; continue ;;
+    run-app) run_app=$arg; expect=""; continue ;;
+  esac
   case "$arg" in
-    --to)      next_is_to=1 ;;
+    --to)      expect=to ;;
+    --run-app) expect=run-app ;;
     --dark)    dark=dark ;;
     -h|--help) sed -n '2,/^$/{s/^# \{0,1\}//;p}' "$0"; exit 0 ;;
     -*)        echo "Unknown option: $arg (see --help)"; exit 1 ;;
@@ -39,7 +46,8 @@ for arg in "$@"; do
       fi ;;
   esac
 done
-[ $next_is_to -eq 1 ] && { echo "--to needs a folder"; exit 1; }
+[ "$expect" = to ] && { echo "--to needs a folder"; exit 1; }
+[ "$expect" = run-app ] && { echo "--run-app needs the arguments of run_app()"; exit 1; }
 
 ask_folder
 root=$(cd "$root" && pwd)
@@ -86,7 +94,8 @@ trap 'exit 130' INT
 cat > "$code" << 'EOR'
 # The screenshots of one app, the same in r_screenshots_all.sh and r_screenshots_all.ps1.
 # Arguments: the folder of the app's package, its name, the folder for the pictures, "dark"
-# or "light" (dark: the dark pictures too), and a file to write the number of pictures in.
+# or "light" (dark: the dark pictures too), a file to write the number of pictures in, and the
+# arguments of run_app(), as R code (or none).
 # Exit status: 0 done, 1 failed (an app that does not start, a tab with an error), 3 nothing
 # done (the app has no tabs in a navigation bar)
 args <- commandArgs(trailingOnly = TRUE)
@@ -95,6 +104,7 @@ name <- args[2]
 out <- args[3]
 with_dark <- identical(args[4], "dark")
 count_file <- args[5]
+run_app_args <- if (is.na(args[6])) "" else args[6]
 sizes <- list(desktop = c(1440, 1000, 1, 0), phone = c(390, 844, 2, 1))  # width, height, scale, mobile
 start_timeout <- 180  # seconds the app has to start: it loads the package and its data
 page_timeout <- 240   # seconds a page has to be drawn after it is opened, or after a tab is
@@ -226,8 +236,8 @@ main <- function() {
   app_tmp <- tempfile("r_screenshots_tmp_")
   dir.create(app_tmp)
   code <- sprintf(
-    "pkgload::load_all(%s, quiet = TRUE); shiny::runApp(run_app(), port = %d, host = '127.0.0.1', launch.browser = FALSE)",
-    deparse(normalizePath(dir, winslash = "/")), port
+    "pkgload::load_all(%s, quiet = TRUE); shiny::runApp(run_app(%s), port = %d, host = '127.0.0.1', launch.browser = FALSE)",
+    deparse(normalizePath(dir, winslash = "/")), run_app_args, port
   )
   proc <- processx::process$new(
     file.path(R.home("bin"), "Rscript"), c("-e", code),
@@ -348,7 +358,7 @@ for dir in "${dirs[@]}"; do
   echo
   banner "${bold}$name${reset}$([ "$label" = "$name" ] || echo "  ($label)")"
   echo 0 > "$counts"
-  Rscript "$code" "$dir" "$name" "$to" "$dark" "$counts"
+  Rscript "$code" "$dir" "$name" "$to" "$dark" "$counts" "$run_app"
   status=$?
   pictures=$(cat "$counts")
   case $status in

@@ -2047,6 +2047,7 @@ r_screenshots_all.sh                  # every app in ~/GitHub, to a new dated fo
 r_screenshots_all.sh golemcat         # only this app (package or folder name)
 r_screenshots_all.sh --to ~/shots     # the pictures in that folder
 r_screenshots_all.sh --dark           # also the dark mode pictures
+r_screenshots_all.sh golemenviro --run-app "prometheus_url = 'http://pi:9090/api/v1/query_range'"
 ```
 
 Takes the pictures for the READMEs of the Shiny apps. The apps are the packages with a
@@ -2076,7 +2077,9 @@ stays busy or shows an error, is failed: there is no picture of that tab, and th
 1. An app with no tabs in a navigation bar is skipped. The apps need their packages and their
 data, as when you run them: a key such as `COINMARKETCAP_APIKEY` is taken from the
 environment, and the apps load their stylesheet and dark mode script from
-sedzinfo.github.io, so they need the internet. golemirt, with 13 tabs and all four kinds of
+sedzinfo.github.io, so they need the internet. An app whose `run_app()` needs an argument, as
+golemenviro does, gets it from `--run-app`: what goes between the parentheses, as R code. Every
+app of the run gets it, so name the app too. golemirt, with 13 tabs and all four kinds of
 picture (52 pictures), takes about 2 to 3 minutes. It needs R with chromote, curl, httpuv,
 jsonlite, pkgload and processx, and Chrome or Chromium.
 
@@ -2988,7 +2991,7 @@ What is different on Windows:
 - Switches are written the PowerShell way: `-NoFetch`, `-Check`, `-DryRun`, `-Strict`,
   `-AsCran`, `-Manual`, `-NoExamples`, `-To`, `-Skip`, `-Only`, `-List`, `-Size`, `-History`, `-Yes`, `-Time`, `-ReadOnly`,
   `-DeleteMerged`, `-ChangedOnly`, `-Text`, `-Labels`, `-Exact`, `-Word`, `-Count`,
-  `-Missing`, `-Dark`,
+  `-Missing`, `-Dark`, `-RunApp`,
   `-Universe`, `-Quality`, `-Folder`, `-From`, `-Ports`, `-Timeout`, `-Tolerance`, `-Formulas`,
   `-Limit`, `-NoReport`,
   `-Key`, `-Parallel`, `-Script`, `-Clean`, `-Accept`, `-NoApps`, `-Problems`, `-NoTest`, `-Apps`,

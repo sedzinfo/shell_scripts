@@ -203,8 +203,7 @@ function Write-Table($rows, [int[]]$right = @()) {
   }
 }
 
-# Test-IPv4 and the functions up to Get-DnsFacts run in runspaces of their own, one name
-# each: their parameters are in a param block, so that their text can be handed over as it is.
+# The functions up to Get-DnsFacts look up one name, each name on a thread of its own
 
 # a list of addresses as one line
 function Join-Addresses {
@@ -270,7 +269,8 @@ function Invoke-NameServer {
       if ("$($_.Exception.Message)" -notmatch 'does not exist') { return $null }
       $records = @()
     }
-    $ips = @($records | Where-Object { $_.Type -eq 'A' } | ForEach-Object { $_.IPAddress })
+    # (IP4Address, as IPAddress is an alias of it, which a thread does not always have yet)
+    $ips = @($records | Where-Object { $_.Type -eq 'A' } | ForEach-Object { $_.IP4Address })
     $first = $records | Where-Object { $_.Type -eq 'CNAME' } | Select-Object -First 1
     if ($first) { $alias = "$($first.NameHost)" }
   } else {
@@ -318,35 +318,6 @@ function Get-DnsFacts {
   return [pscustomobject]@{ SysIps = $sysIps; AuthIps = $authIps; AuthServer = $authServer; AuthState = $authState; AuthText = $authText }
 }
 
-# Get-DnsFacts for each name, up to 8 at a time, in the order of the names
-function Get-DnsFactsOf($names) {
-  $state = [System.Management.Automation.Runspaces.InitialSessionState]::CreateDefault()
-  foreach ($function in 'Test-IPv4', 'Get-SortedAddresses', 'Get-SystemA', 'Get-NameServers', 'Invoke-NameServer', 'Get-DnsFacts') {
-    $definition = (Get-Item -LiteralPath "function:$function").Definition
-    $state.Commands.Add((New-Object System.Management.Automation.Runspaces.SessionStateFunctionEntry($function, $definition)))
-  }
-  foreach ($variable in 'hasResolve', 'hasDig') {
-    $state.Variables.Add((New-Object System.Management.Automation.Runspaces.SessionStateVariableEntry($variable, (Get-Variable -Name $variable -ValueOnly), '')))
-  }
-  $pool = [runspacefactory]::CreateRunspacePool(1, 8, $state, $Host)
-  $pool.Open()
-  $running = @()
-  foreach ($name in $names) {
-    $shell = [powershell]::Create()
-    $shell.RunspacePool = $pool
-    [void]$shell.AddScript('param($n) Get-DnsFacts $n').AddArgument($name)
-    $running += [pscustomobject]@{ Shell = $shell; Handle = $shell.BeginInvoke() }
-  }
-  $facts = @()
-  foreach ($job in $running) {
-    $found = @($job.Shell.EndInvoke($job.Handle))
-    $job.Shell.Dispose()
-    if ($found.Count -gt 0) { $facts += $found[-1] } else { $facts += $null }
-  }
-  $pool.Close()
-  return $facts
-}
-
 # the ports of a name: those given, or the ssh ports of its lines in the list, then 80 and 443
 function Get-PortsOf([string]$name) {
   $found = @()
@@ -379,7 +350,7 @@ if ($script:expected) {
 Write-Banner 'DNS'
 $rows = New-Object System.Collections.Generic.List[string[]]
 $rows.Add([string[]]('verdict', 'name', 'system resolver', 'name server', 'asked'))
-$facts = @(Get-DnsFactsOf $names)
+$facts = @(Invoke-Parallel 'Get-DnsFacts' $names 'hasResolve', 'hasDig')
 for ($n = 0; $n -lt $names.Count; $n++) {
   $name = $names[$n]
   $found = $facts[$n]

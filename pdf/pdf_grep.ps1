@@ -143,6 +143,26 @@ function Get-FoldedLine([string]$line) {
   return , @($builder.ToString(), $where, $gone)
 }
 
+# a whole text folded at once, as Get-FoldedLine, letter by letter, is slow: each different
+# character in it is replaced by what it folds to (which folds to itself). Also a regular
+# expression for the characters in it whose folded form is shorter or longer, $null without any:
+# in a line that has none of them, the places in the folded line are those in the line
+function Get-FoldedText([string]$text) {
+  $units = New-Object 'Collections.Generic.HashSet[string]'
+  foreach ($pair in [regex]::Matches($text, '[\uD800-\uDBFF][\uDC00-\uDFFF]')) { $null = $units.Add($pair.Value) }
+  foreach ($ch in [Collections.Generic.HashSet[char]]::new([char[]]$text)) { $null = $units.Add([string]$ch) }
+  $moving = @()
+  foreach ($unit in $units) {
+    $folded = Get-Fold $unit
+    # (not with -eq, for which a letter with an accent and the same in two characters are equal)
+    if ([string]::Equals($folded, $unit)) { continue }
+    $text = $text.Replace($unit, $folded)
+    if ($folded.Length -ne $unit.Length) { $moving += [regex]::Escape($unit) }
+  }
+  $regex = if ($moving.Count -gt 0) { [regex]($moving -join '|') } else { $null }
+  return , @($text, $regex)
+}
+
 # the number of matches in the text of one file, and the lines to show. Patterns are folded
 # like the lines, and each is found on its own; those that overlap one that starts before
 # are left out
@@ -153,18 +173,27 @@ foreach ($one in $patterns) {
   $foldedPatterns += $folded
 }
 function Search-Text([string]$text) {
-  $pages = $text.Split([char]12)
+  $text = Compress-Spaces $text
+  $result = Get-FoldedText $text
+  $foldedText = $result[0]; $moving = $result[1]
+  $wanted = [regex](($foldedPatterns | ForEach-Object { [regex]::Escape($_) }) -join '|')
+  $pages = $text.Split([char]12); $foldedPages = $foldedText.Split([char]12)
   $pageCount = $pages.Length
   if ($pageCount -gt 0 -and $pages[$pageCount - 1] -eq '') { $pageCount-- }
   $width = "$pageCount".Length
   $total = 0
   $shown = New-Object 'Collections.Generic.List[object]'
   for ($n = 1; $n -le $pageCount; $n++) {
-    foreach ($raw in $pages[$n - 1].Split("`n")) {
-      $line = Compress-Spaces $raw
-      if (-not $line) { continue }
-      $result = Get-FoldedLine $line
-      $folded = $result[0]; $where = $result[1]; $gone = $result[2]
+    if (-not $wanted.IsMatch($foldedPages[$n - 1])) { continue }
+    $lines = $pages[$n - 1].Split("`n"); $foldedLines = $foldedPages[$n - 1].Split("`n")
+    for ($l = 0; $l -lt $lines.Length; $l++) {
+      # most lines have no match, and end here
+      if (-not $wanted.IsMatch($foldedLines[$l])) { continue }
+      $line = $lines[$l].Trim(' '); $folded = $foldedLines[$l].Trim(' '); $where = $null
+      if ($moving -and $moving.IsMatch($line)) {
+        $result = Get-FoldedLine $line
+        $folded = $result[0]; $where = $result[1]; $gone = $result[2]
+      }
       $found = New-Object 'Collections.Generic.List[int[]]'
       foreach ($p in $foldedPatterns) {
         $at = 0
@@ -172,10 +201,14 @@ function Search-Text([string]$text) {
           $i = $folded.IndexOf($p, $at, [StringComparison]::Ordinal)
           if ($i -lt 0) { break }
           $at = $i + 1
-          $start = $where[$i]
-          $end = $where[$i + $p.Length - 1] + 1
-          # the second unit of a pair of a character that was found is part of it
-          while ($end -lt $line.Length -and $gone[$end]) { $end++ }
+          $start = $i
+          $end = $i + $p.Length
+          if ($null -ne $where) {
+            $start = $where[$i]
+            $end = $where[$i + $p.Length - 1] + 1
+            # the second unit of a pair of a character that was found is part of it
+            while ($end -lt $line.Length -and $gone[$end]) { $end++ }
+          }
           if ($wordMode) {
             if ($start -gt 0 -and (Test-Letter $line ($start - 1))) { continue }
             if ($end -lt $line.Length -and (Test-Letter $line $end)) { continue }
