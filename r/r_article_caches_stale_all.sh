@@ -385,6 +385,8 @@ if [ "$mode" = clean ]; then
           echo "  ${green}cache deleted${reset}: $(relative "${dirs[$i]}")/$article"
           cleaned=$((cleaned + 1)); stale_left=$((stale_left - 1))
           stale_in[$i]=$((stale_in[i] - 1)); changed[$i]=1
+        elif [ "$status" = recorded ]; then
+          changed[$i]=1   # a cache that had no record has one now
         fi
       done <<< "$output"
     done

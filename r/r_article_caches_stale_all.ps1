@@ -406,6 +406,8 @@ try {
           if ($status -like '*+cleaned') {
             Write-Host '  cache deleted' -ForegroundColor Green -NoNewline; Write-Host ": $(Get-Relative $dir)/$article"
             $cleaned++; $staleLeft--; $staleIn[$dir]--; $changed[$dir] = $true
+          } elseif ($status -eq 'recorded') {
+            $changed[$dir] = $true   # a cache that had no record has one now
           }
         }
       }

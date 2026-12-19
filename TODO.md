@@ -174,12 +174,6 @@ are in the README section Checks. Set `SHELL_SCRIPTS_NO_PAUSE=1` (in PowerShell
 - `git_actions_all` and `r_actions_all` both read GitHub Actions: the first lists every
   workflow of every repository, the second only the build and check of each R package.
 
-## r_article_caches_stale_all
-
-- The caches in rwf have their record under the script's old name, `r_article_caches.txt`, which
-  the script no longer reads, so it compares them through git (2026-12-19). The next `--clean`
-  or `--accept` writes them under the new name; the old files can then be deleted.
-
 ## shiny_server_install
 
 - `--check` has run on all 8 machines of `~/.ssh/machines.txt`, and a real install from apt
