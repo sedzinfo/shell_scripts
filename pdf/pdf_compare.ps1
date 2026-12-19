@@ -53,24 +53,9 @@ if ($pathArgs.Count -lt 2 -or $pathArgs.Count -gt 3) {
   Write-Host 'Usage: pdf_compare.ps1 [-ChangedOnly] [-Text] [-Labels "A,B,C,D,E"] [-Yes] before after [output]'
   exit 1
 }
-# a folder without the slash at its end (but not a drive: C:\)
-function Remove-Slash([string]$path) {
-  $trimmed = $path.TrimEnd('/', '\')
-  if ($trimmed -and $trimmed -notmatch ':$') { return $trimmed }
-  return $path
-}
 $beforeArg = $pathArgs[0]; $afterArg = $pathArgs[1]; $outputArg = ''
 if ($pathArgs.Count -eq 3) { $outputArg = $pathArgs[2] }
-foreach ($arg in $beforeArg, $afterArg) {
-  if (-not (Test-Path -LiteralPath $arg)) { Write-Host "Error: '$arg' not found."; exit 1 }
-}
-$folders = $false
-if ((Test-Path -LiteralPath $beforeArg -PathType Container) -and (Test-Path -LiteralPath $afterArg -PathType Container)) {
-  $folders = $true
-  $beforeArg = Remove-Slash $beforeArg; $afterArg = Remove-Slash $afterArg
-} elseif (-not ((Test-Path -LiteralPath $beforeArg -PathType Leaf) -and (Test-Path -LiteralPath $afterArg -PathType Leaf))) {
-  Write-Host 'Error: give two PDF files or two folders.'; exit 1
-}
+$folders = Test-TwoFolders $beforeArg $afterArg 'PDF files'
 
 # the words of the labels; what is not given is English
 $words = @(($Labels -join ',') -split ',', 5)
@@ -445,107 +430,19 @@ function Compare-Pair([string]$before, [string]$after, [string]$output) {
   return $result
 }
 
-# the output file of a pair, from the name of the second file: NAME_compare.pdf
-function Get-OutputName([string]$file) {
-  return ((Split-Path $file -Leaf) -replace '\.[Pp][Dd][Ff]$', '') + '_compare.pdf'
-}
-
-function Compare-All {
-  # what is compared: the files of each pair, how they are called, and the output of each
-  $befores = @(); $afters = @(); $outputs = @(); $titles = @(); $onlyBefore = @(); $onlyAfter = @()
-  if ($folders) {
-    $listBefore = @(Get-PdfNames $beforeArg); $listAfter = @(Get-PdfNames $afterArg)
-    $outDir = $outputArg
-    if (-not $outDir) { $outDir = Join-Name $afterArg 'compare' }
-    foreach ($name in $listBefore) {
-      if ($listAfter -ccontains $name) {
-        $befores += Join-Name $beforeArg $name; $afters += Join-Name $afterArg $name
-        $outputs += Join-Name $outDir (Get-OutputName $name); $titles += $name
-      } else {
-        $onlyBefore += $name
-      }
-    }
-    foreach ($name in $listAfter) {
-      if (-not ($listBefore -ccontains $name)) { $onlyAfter += $name }
-    }
-    if ($befores.Count -eq 0) {
-      Write-Host 'No PDF has the same name in both folders.'
-      if ($onlyBefore.Count -gt 0) { Write-Host "Only in ${beforeArg}: $($onlyBefore -join ' ')" }
-      if ($onlyAfter.Count -gt 0) { Write-Host "Only in ${afterArg}: $($onlyAfter -join ' ')" }
-      return 1
-    }
-  } else {
-    $befores = @($beforeArg); $afters = @($afterArg)
-    $outName = Get-OutputName $afterArg
-    if (-not $outputArg) {
-      $outputs = @(Join-Name (Split-Path $afterArg -Parent) $outName)
-    } elseif (Test-Path -LiteralPath $outputArg -PathType Container) {
-      $outputs = @(Join-Name $outputArg $outName)
-    } else {
-      $outputs = @($outputArg)
-    }
-    $nameBefore = Split-Path $beforeArg -Leaf; $nameAfter = Split-Path $afterArg -Leaf
-    if ($nameBefore -ceq $nameAfter) { $titles = @($nameAfter) } else { $titles = @("$nameBefore -> $nameAfter") }
-  }
-
-  # an output file is never one of the files that are compared
-  $compare = if ($env:OS -eq 'Windows_NT') { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
-  for ($i = 0; $i -lt $outputs.Count; $i++) {
-    $out = Get-FullPath $outputs[$i]
-    foreach ($file in $befores[$i], $afters[$i]) {
-      if ((Test-Path -LiteralPath $out) -and [string]::Equals($out, (Get-FullPath $file), $compare)) {
-        Write-Host "Error: the output '$($outputs[$i])' is one of the files that are compared."; return 1
-      }
-    }
-  }
-
-  # an output file that exists is replaced only when asked, or with -Yes
-  $exists = @($outputs | Where-Object { Test-Path -LiteralPath $_ })
-  if ($exists.Count -gt 0 -and -not $assumeYes) {
-    Write-Host 'Already there:'
-    foreach ($file in $exists) { Write-Host "  $file" }
-    if ([Console]::IsInputRedirected) {
-      Write-Host 'Not a terminal, so nothing can be asked: add -Yes to replace them'; return 1
-    }
-    if (-not (Test-Yes "Replace $(Format-Count $exists.Count 'file')?")) { Write-Host 'Nothing was changed'; return 0 }
-  }
-
-  $made = 0; $failed = 0; $nothing = 0
-  $withChanges = @(); $withoutChanges = @(); $failedNames = @()
-  for ($i = 0; $i -lt $befores.Count; $i++) {
-    if ($i -gt 0) { Write-Host '' }
-    Write-Banner $titles[$i]
-    $pair = @(Compare-Pair $befores[$i] $afters[$i] $outputs[$i])[-1]
-    if ($pair.Failed) {
-      $failed++; $failedNames += $titles[$i]
-      continue
-    }
-    if ($pair.Made -eq 1) { $made++ } else { $nothing++ }
-    if ($pair.Changed -gt 0) { $withChanges += $titles[$i] } else { $withoutChanges += $titles[$i] }
-  }
-
-  if ($folders) {
-    Write-Host ''
-    Write-Banner 'Summary'
-    foreach ($row in @(
-        @('With changes', $withChanges), @('Without changes', $withoutChanges),
-        @('Only in before', $onlyBefore), @('Only in after', $onlyAfter))) {
-      if ($row[1].Count -gt 0) { Write-Host ('  {0,-18}{1}' -f "$($row[0]):", ($row[1] -join ', ')) }
-    }
-    if ($failedNames.Count -gt 0) { Write-Host ('  {0,-18}{1}' -f 'Failed:', ($failedNames -join ', ')) -ForegroundColor Red }
-    Write-Host ''
-    Write-Totals 'pairs' $made $failed $nothing
-  }
-  if ($failed -gt 0) { return 1 }
-  return 0
-}
-
-$status = 1
 # Greek and other letters of the PDF text and of the names are shown as they are
 $oldEncoding = $null
 try { $oldEncoding = [Console]::OutputEncoding; [Console]::OutputEncoding = $utf8 } catch { $oldEncoding = $null }
-try { $status = Compare-All } finally {
+try {
+  # an output file that exists is replaced only when asked, or with -Yes
+  $found = Get-Pairs $folders $beforeArg $afterArg $outputArg 'pdf' 'PDF'
+  Assert-Outputs $found
+  if (-not $assumeYes) { $null = Confirm-Replace $found.Pairs.Output }
+  if (-not $folders) { Write-Banner $found.Pairs[0].Title }
+  $failed = Compare-Pairs $found 'Compare-Pair' 'changes'
+} finally {
   if ($oldEncoding) { try { [Console]::OutputEncoding = $oldEncoding } catch { Write-Verbose 'The console encoding could not be restored.' } }
   Remove-Temporary $tmpRoot
 }
-exit $status
+if ($failed -gt 0) { exit 1 }
+exit 0

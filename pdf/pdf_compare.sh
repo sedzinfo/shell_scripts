@@ -59,19 +59,7 @@ if [ ${#paths[@]} -lt 2 ] || [ ${#paths[@]} -gt 3 ]; then
   exit 1
 fi
 before_arg=${paths[0]}; after_arg=${paths[1]}; output_arg=${paths[2]:-}
-for arg in "$before_arg" "$after_arg"; do
-  if [ ! -e "$arg" ]; then echo "Error: '$arg' not found."; exit 1; fi
-done
-if [ -d "$before_arg" ] && [ -d "$after_arg" ]; then
-  folders=1
-  # no slash at the end of a folder (but / stays), as in the .ps1
-  while [ "${#before_arg}" -gt 1 ] && [ "${before_arg%/}" != "$before_arg" ]; do before_arg=${before_arg%/}; done
-  while [ "${#after_arg}" -gt 1 ] && [ "${after_arg%/}" != "$after_arg" ]; do after_arg=${after_arg%/}; done
-elif [ -f "$before_arg" ] && [ -f "$after_arg" ]; then
-  folders=0
-else
-  echo "Error: give two PDF files or two folders."; exit 1
-fi
+check_sides "PDF files"
 
 # the words of the labels; what is not given is English
 IFS=, read -r label_before label_after label_changed label_page label_nopage <<< "$labels"
@@ -394,105 +382,10 @@ compare_pair() (  # before, after, output
   fi
 )
 
-# the output file of a pair, from the name of the second file: NAME_compare.pdf
-output_name() { local name; name=$(basename -- "$1"); printf '%s_compare.pdf' "${name%.[Pp][Dd][Ff]}"; }
-
-# what is compared: the files of each pair, how they are called, and the output of each
-befores=(); afters=(); outputs=(); titles=(); only_before=(); only_after=()
-if [ $folders -eq 1 ]; then
-  # a link to a file counts, a link to a folder does not, as in the .ps1
-  names_before=$(pdf_names "$before_arg" ! -xtype d); names_after=$(pdf_names "$after_arg" ! -xtype d)
-  outdir=${output_arg:-"$after_arg/compare"}
-  while IFS= read -r name; do
-    [ -n "$name" ] || continue
-    if grep -qxF -- "$name" <<< "$names_after"; then
-      befores+=("$before_arg/$name"); afters+=("$after_arg/$name")
-      outputs+=("$outdir/$(output_name "$name")"); titles+=("$name")
-    else
-      only_before+=("$name")
-    fi
-  done <<< "$names_before"
-  while IFS= read -r name; do
-    [ -n "$name" ] || continue
-    grep -qxF -- "$name" <<< "$names_before" || only_after+=("$name")
-  done <<< "$names_after"
-  if [ ${#befores[@]} -eq 0 ]; then
-    echo "No PDF has the same name in both folders."
-    [ ${#only_before[@]} -gt 0 ] && echo "Only in $before_arg: ${only_before[*]}"
-    [ ${#only_after[@]} -gt 0 ] && echo "Only in $after_arg: ${only_after[*]}"
-    exit 1
-  fi
-else
-  befores=("$before_arg"); afters=("$after_arg")
-  if [ -z "$output_arg" ]; then
-    after_dir=$(dirname -- "$after_arg")
-    if [ "$after_dir" = . ]; then
-      outputs=("$(output_name "$after_arg")")
-    elif [ "$after_dir" = / ]; then
-      outputs=("/$(output_name "$after_arg")")
-    else
-      outputs=("$after_dir/$(output_name "$after_arg")")
-    fi
-  elif [ -d "$output_arg" ]; then
-    outputs=("$output_arg/$(output_name "$after_arg")")
-  else
-    outputs=("$output_arg")
-  fi
-  if [ "$(basename -- "$before_arg")" = "$(basename -- "$after_arg")" ]; then
-    titles=("$(basename -- "$after_arg")")
-  else
-    titles=("$(basename -- "$before_arg") -> $(basename -- "$after_arg")")
-  fi
-fi
-
-# an output file is never one of the files that are compared
-for i in "${!outputs[@]}"; do
-  if [ "${outputs[i]}" -ef "${befores[i]}" ] || [ "${outputs[i]}" -ef "${afters[i]}" ]; then
-    echo "Error: the output '${outputs[i]}' is one of the files that are compared."; exit 1
-  fi
-done
-
-# an output file that exists is replaced only when asked, or with --yes
-exists=()
-for out in "${outputs[@]}"; do
-  [ -e "$out" ] && exists+=("$out")
-done
-if [ ${#exists[@]} -gt 0 ] && [ $yes -eq 0 ]; then
-  echo "Already there:"
-  printf '  %s\n' "${exists[@]}"
-  if [ ! -t 0 ]; then
-    echo "Not a terminal, so nothing can be asked: add --yes to replace them"; exit 1
-  fi
-  yes_no "Replace $(count "${#exists[@]}" file)?" || { echo "Nothing was changed"; exit 0; }
-fi
-
-made=0; failed=0; nothing=0
-with_changes=(); without_changes=(); failed_names=()
-for i in "${!befores[@]}"; do
-  [ "$i" -gt 0 ] && echo
-  banner "${bold}${titles[i]}${reset}"
-  if compare_pair "${befores[i]}" "${afters[i]}" "${outputs[i]}"; then
-    read -r changed was_made < "$result"
-    [ "$was_made" -eq 1 ] && made=$((made + 1)) || nothing=$((nothing + 1))
-    if [ "$changed" -gt 0 ]; then with_changes+=("${titles[i]}"); else without_changes+=("${titles[i]}"); fi
-  else
-    failed=$((failed + 1)); failed_names+=("${titles[i]}")
-  fi
-done
-
-if [ $folders -eq 1 ]; then
-  echo
-  banner "${bold}Summary${reset}"
-  list_line() {  # title, names
-    local title=$1; shift
-    [ $# -gt 0 ] && printf '  %-18s%s\n' "$title:" "$(printf '%s, ' "$@" | sed 's/, $//')"
-  }
-  list_line "With changes" "${with_changes[@]}"
-  list_line "Without changes" "${without_changes[@]}"
-  list_line "Only in before" "${only_before[@]}"
-  list_line "Only in after" "${only_after[@]}"
-  [ ${#failed_names[@]} -gt 0 ] && echo "  ${red}$(printf '%-18s%s' 'Failed:' "$(printf '%s, ' "${failed_names[@]}" | sed 's/, $//')")${reset}"
-  echo
-  totals pairs "$made" "$failed" "$nothing"
-fi
-[ $failed -eq 0 ]
+# the pairs: their files, titles and outputs. An output that exists is replaced only when asked, or
+# with --yes
+pair_up pdf PDF
+check_outputs
+ask_replace
+[ "$folders" -eq 0 ] && banner "${bold}${titles[0]}${reset}"
+compare_pairs compare_pair changes

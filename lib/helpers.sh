@@ -324,11 +324,188 @@ join_list() { local text='' item; for item in "$@"; do text+="${text:+, }$item";
 # whether the argument is a whole number: digits only
 is_number() { [[ "$1" =~ ^[0-9]+$ ]]; }
 
-# the names of the PDF files directly in a folder (not those in the folders inside it; a link
-# to a file counts, not one to a folder), one per line, sorted by letter code. Tests for find can
-# follow the folder: ! -type l leaves out the links, ! -iname '*_x.pdf' the files that end so
-pdf_names() {
-  find "$1" -maxdepth 1 \( -type f -o -type l \) ! -xtype d -iname '*.pdf' "${@:2}" -printf '%f\n' | LC_ALL=C sort
+# the names of the files with an ending, such as pdf (in small or capital letters), directly in a
+# folder (not those in the folders inside it; a link to a file counts, not one to a folder), one
+# per line, sorted by letter code. Tests for find can follow the folder: ! -type l leaves out the
+# links, ! -iname '*_x.pdf' the files that end so
+file_names() {  # ending, folder, [tests]
+  find "$2" -maxdepth 1 \( -type f -o -type l \) ! -xtype d -iname "*.$1" "${@:3}" -printf '%f\n' | LC_ALL=C sort
+}
+pdf_names() { file_names pdf "$@"; }
+
+# a folder without the slashes at its end (but / stays)
+no_slash() {
+  local path=$1
+  while [[ ${#path} -gt 1 && "$path" == */ ]]; do path=${path%/}; done
+  printf '%s\n' "$path"
+}
+
+# a path made of a folder and a name, without a second slash after a folder such as /; without a
+# folder it is the name
+join_name() {
+  case "$1" in
+    '') printf '%s\n' "$2" ;;
+    */) printf '%s\n' "$1$2" ;;
+    *)  printf '%s\n' "$1/$2" ;;
+  esac
+}
+
+# the path of a file with the name $2 next to the file $1; in the current folder it is the name
+beside() {
+  local folder
+  folder=$(dirname -- "$1")
+  [ "$folder" = . ] && folder=''
+  join_name "$folder" "$2"
+}
+
+# the outputs of a script (in the array outputs) that are there already: lists them and asks
+# whether to replace them, unless yes is 1, which it is after a y. $1 can be the question and $2
+# what is said after a no. Ends the script after a no, and without a terminal, where nothing can
+# be asked
+ask_replace() {
+  local output exists=()
+  [ "$yes" -eq 1 ] && return 0
+  for output in "${outputs[@]}"; do [ -e "$output" ] && exists+=("$output"); done
+  [ ${#exists[@]} -eq 0 ] && return 0
+  echo "Already there:"
+  printf '  %s\n' "${exists[@]}"
+  if [ ! -t 0 ]; then
+    echo "Not a terminal, so nothing can be asked: add --yes to replace them"; exit 1
+  fi
+  yes_no "${1:-Replace $(count "${#exists[@]}" file)?}" || { echo "${2:-Nothing was changed}"; exit 0; }
+  yes=1
+}
+
+# Four functions for the scripts that compare two files, or the files with the same name in two
+# folders (pdf_compare.sh and xlsx_compare.sh), which call them in this order. The script sets
+# before_arg and after_arg, and output_arg, the output, which may be empty.
+
+# whether before_arg and after_arg are two files or two folders: into folders (0 or 1), and the
+# folders lose the slashes at their end. $1 is what the files are called, such as PDF files. Ends
+# the script when one is not there, or when they are a file and a folder
+check_sides() {
+  local path
+  for path in "$before_arg" "$after_arg"; do
+    if [ ! -e "$path" ]; then echo "Error: '$path' not found."; exit 1; fi
+  done
+  if [ -d "$before_arg" ] && [ -d "$after_arg" ]; then
+    folders=1; before_arg=$(no_slash "$before_arg"); after_arg=$(no_slash "$after_arg")
+  elif [ -f "$before_arg" ] && [ -f "$after_arg" ]; then
+    folders=0
+  else
+    echo "Error: give two $1 or two folders."; exit 1
+  fi
+}
+
+# the name of the output of a pair, from its second file ($2): _compare before the ending ($1),
+# as report_compare.pdf
+_compare_name() {
+  local name
+  name=$(basename -- "$2")
+  [[ "${name,,}" == *".$1" ]] && name=${name:0:${#name}-${#1}-1}
+  printf '%s\n' "${name}_compare.$1"
+}
+
+# what is compared, into arrays with one entry for each pair: the files in befores and afters,
+# what the pair is called in titles, and its output in outputs. $1 is the ending of the files,
+# such as pdf, and $2 what one is called, such as PDF. For two files the output is
+# NAME_compare.pdf next to the second one, or output_arg; a folder there (or what ends in /) gets
+# NAME_compare.pdf. Two folders are paired by the names of their files: the outputs go into the
+# folder outdir, which is output_arg, or the folder compare in the second folder, and the names
+# found in one folder only into only_before and only_after. Ends the script when no file has the
+# same name in both folders
+# shellcheck disable=SC2154 # output_arg is set by the script that loads this file
+pair_up() {
+  local name names_before names_after
+  befores=(); afters=(); outputs=(); titles=(); only_before=(); only_after=(); outdir=''
+  if [ "$folders" -eq 0 ]; then
+    befores=("$before_arg"); afters=("$after_arg")
+    name=$(_compare_name "$1" "$after_arg")
+    if [ -z "$output_arg" ]; then
+      outputs=("$(beside "$after_arg" "$name")")
+    elif [[ -d "$output_arg" || "$output_arg" == */ ]]; then
+      outputs=("$(join_name "$output_arg" "$name")")
+    else
+      outputs=("$output_arg")
+    fi
+    name=$(basename -- "$after_arg")
+    titles=("$name")
+    [ "$(basename -- "$before_arg")" = "$name" ] || titles=("$(basename -- "$before_arg") -> $name")
+    return 0
+  fi
+  # without the ~$ files that Excel keeps next to an open workbook
+  names_before=$(file_names "$1" "$before_arg" ! -name '~$*')
+  names_after=$(file_names "$1" "$after_arg" ! -name '~$*')
+  outdir=$(no_slash "${output_arg:-$(join_name "$after_arg" compare)}")
+  while IFS= read -r name; do
+    [ -n "$name" ] || continue
+    if grep -qxF -- "$name" <<< "$names_after"; then
+      befores+=("$(join_name "$before_arg" "$name")"); afters+=("$(join_name "$after_arg" "$name")")
+      outputs+=("$(join_name "$outdir" "$(_compare_name "$1" "$name")")"); titles+=("$name")
+    else
+      only_before+=("$name")
+    fi
+  done <<< "$names_before"
+  while IFS= read -r name; do
+    [ -n "$name" ] || continue
+    grep -qxF -- "$name" <<< "$names_before" || only_after+=("$name")
+  done <<< "$names_after"
+  [ ${#befores[@]} -gt 0 ] && return 0
+  echo "No $2 has the same name in both folders."
+  [ ${#only_before[@]} -gt 0 ] && echo "Only in $before_arg: ${only_before[*]}"
+  [ ${#only_after[@]} -gt 0 ] && echo "Only in $after_arg: ${only_after[*]}"
+  exit 1
+}
+
+# ends the script when an output of pair_up is one of the files that are compared, or when there
+# is a file where the folder of the outputs should be
+check_outputs() {
+  local i
+  for i in "${!outputs[@]}"; do
+    if [ "${outputs[i]}" -ef "${befores[i]}" ] || [ "${outputs[i]}" -ef "${afters[i]}" ]; then
+      echo "Error: the output '${outputs[i]}' is one of the files that are compared."; exit 1
+    fi
+  done
+  if [ -n "$outdir" ] && [ -e "$outdir" ] && [ ! -d "$outdir" ]; then
+    echo "Error: cannot write to '$outdir': it is not a folder."; exit 1
+  fi
+}
+
+# compares the pairs of pair_up, each with the function $1 of the script. It gets the two files
+# and the output, and leaves in the file $result the number of changes and whether it made an
+# output (1 or 0), or returns 1 when it failed. Two folders get a banner for each pair, and at the
+# end a Summary: the names of the files with and without changes (or what $2 calls them), of those
+# in one folder only and of those that failed, and the table of totals. Returns 1 when one failed
+# shellcheck disable=SC2154 # result is set by the script that loads this file
+compare_pairs() {
+  local i changed was_made made=0 nothing=0 width=$((${#2} + 11)) with=() without=() failed=()
+  for i in "${!befores[@]}"; do
+    if [ "$folders" -eq 1 ]; then
+      [ "$i" -gt 0 ] && echo
+      banner "${bold}${titles[i]}${reset}"
+    fi
+    if ! "$1" "${befores[i]}" "${afters[i]}" "${outputs[i]}"; then failed+=("${titles[i]}"); continue; fi
+    read -r changed was_made < "$result"
+    if [ "$was_made" -eq 1 ]; then made=$((made + 1)); else nothing=$((nothing + 1)); fi
+    if [ "$changed" -gt 0 ]; then with+=("${titles[i]}"); else without+=("${titles[i]}"); fi
+  done
+  if [ "$folders" -eq 1 ]; then
+    echo
+    banner "${bold}Summary${reset}"
+    _name_line "With $2" "${with[@]}"
+    _name_line "Without $2" "${without[@]}"
+    _name_line "Only in before" "${only_before[@]}"
+    _name_line "Only in after" "${only_after[@]}"
+    [ ${#failed[@]} -gt 0 ] && printf '%s%s%s\n' "$red" "$(_name_line Failed "${failed[@]}")" "$reset"
+    echo
+    totals pairs $made ${#failed[@]} $nothing
+  fi
+  [ ${#failed[@]} -eq 0 ]
+}
+
+# for compare_pairs: a title, padded to its width, and the names after it; nothing without names
+_name_line() {
+  [ $# -eq 1 ] || printf '  %-*s%s\n' "$width" "$1:" "$(join_list "${@:2}")"
 }
 
 # the parts of a line of a list of machines (such as ~/.ssh/machines.txt) that matter for

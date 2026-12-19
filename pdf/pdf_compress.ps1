@@ -79,13 +79,7 @@ if ($files.Count -eq 0) { Write-Host 'No PDF file found.'; exit 1 }
 $outputs = @()
 foreach ($file in $files) {
   $name = ((Split-Path $file -Leaf) -replace '\.[Pp][Dd][Ff]$', '') + '_compressed.pdf'
-  if ($Folder) {
-    $outputs += Join-Name $Folder $name
-  } else {
-    $parent = Split-Path $file -Parent
-    if ($parent -eq '.') { $parent = '' }
-    $outputs += Join-Name $parent $name
-  }
+  $outputs += if ($Folder) { Join-Name $Folder $name } else { Join-Beside $file $name }
 }
 # compared as full paths: x.pdf and ./x.pdf are the same file; a name differs by case only
 # where the file system tells them apart (not on Windows)
@@ -313,15 +307,7 @@ function Compress-One([string]$file, [string]$output) {
 
 function Compress-All {
   # a copy that exists is replaced only when asked, or with -Yes
-  $exists = @($outputs | Where-Object { Test-Path -LiteralPath $_ })
-  if ($exists.Count -gt 0 -and -not $assumeYes) {
-    Write-Host 'Already there:'
-    foreach ($file in $exists) { Write-Host "  $file" }
-    if ([Console]::IsInputRedirected) {
-      Write-Host 'Not a terminal, so nothing can be asked: add -Yes to replace them'; return 1
-    }
-    if (-not (Test-Yes "Replace $(Format-Count $exists.Count 'file')?")) { Write-Host 'Nothing was changed'; return 0 }
-  }
+  if (-not $assumeYes) { $null = Confirm-Replace $outputs }
 
   # one file: no banner and no Summary, the exit code is the file's
   if ($files.Count -eq 1) {

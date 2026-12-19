@@ -79,14 +79,7 @@ if [ ${#files[@]} -eq 0 ]; then echo "No PDF file found."; exit 1; fi
 outputs=()
 for file in "${files[@]}"; do
   name=$(basename -- "$file"); name="${name%.[Pp][Dd][Ff]}_compressed.pdf"
-  if [ -n "$folder" ]; then
-    outputs+=("${folder%/}/$name")
-  else
-    dir=$(dirname -- "$file")
-    if [ "$dir" = . ]; then outputs+=("$name")
-    elif [ "$dir" = / ]; then outputs+=("/$name")
-    else outputs+=("$dir/$name"); fi
-  fi
+  if [ -n "$folder" ]; then outputs+=("$(join_name "$folder" "$name")"); else outputs+=("$(beside "$file" "$name")"); fi
 done
 # compared as full paths: x.pdf and ./x.pdf are the same file
 duplicates=$(printf '%s\n' "${outputs[@]}" | while IFS= read -r out; do realpath -m -- "$out"; done | sort | uniq -d)
@@ -102,18 +95,7 @@ for program in gs mutool pdfinfo pdftotext pdffonts; do
 done
 
 # a copy that exists is replaced only when asked, or with --yes
-exists=()
-for out in "${outputs[@]}"; do
-  [ -e "$out" ] && exists+=("$out")
-done
-if [ ${#exists[@]} -gt 0 ] && [ $yes -eq 0 ]; then
-  echo "Already there:"
-  printf '  %s\n' "${exists[@]}"
-  if [ ! -t 0 ]; then
-    echo "Not a terminal, so nothing can be asked: add --yes to replace them"; exit 1
-  fi
-  yes_no "Replace $(count "${#exists[@]}" file)?" || { echo "Nothing was changed"; exit 0; }
-fi
+ask_replace
 
 tmp_root=$(mktemp -d) || exit 1
 trap 'rm -rf "$tmp_root"' EXIT

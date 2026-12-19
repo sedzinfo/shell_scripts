@@ -72,16 +72,7 @@ if [[ ! "$limit" =~ ^[0-9]{1,9}$ ]]; then
   echo "The limit must be a whole number: $limit"; exit 1
 fi
 before_arg=${paths[0]}; after_arg=${paths[1]}; output_arg=${paths[2]:-}
-for arg in "$before_arg" "$after_arg"; do
-  if [ ! -e "$arg" ]; then echo "Error: '$arg' not found."; exit 1; fi
-done
-if [ -d "$before_arg" ] && [ -d "$after_arg" ]; then
-  folders=1
-elif [ -f "$before_arg" ] && [ -f "$after_arg" ]; then
-  folders=0
-else
-  echo "Error: give two .xlsx files or two folders."; exit 1
-fi
+check_sides ".xlsx files"
 
 # R runs the comparison, with the code in lib/xlsx_compare.R, the same as for the .ps1
 r_code="$(dirname "${BASH_SOURCE[0]}")/../lib/xlsx_compare.R"
@@ -146,122 +137,12 @@ compare_pair() (  # before, after, output
   printf '  %-16s%s\n' 'Output:' "$output"
 )
 
-# the report of a pair, from the name of the second file: NAME_compare.xlsx
-output_name() { local name; name=$(basename -- "$1"); printf '%s_compare.xlsx' "${name%.[Xx][Ll][Ss][Xx]}"; }
-
-# a folder without the slashes at its end (but / stays), and a name inside a folder
-no_slash() { local path=$1; while [ ${#path} -gt 1 ] && [ "${path%/}" != "$path" ]; do path=${path%/}; done; printf '%s' "$path"; }
-join_name() { if [ "$1" = / ]; then printf '/%s' "$2"; else printf '%s/%s' "$1" "$2"; fi; }
-
-# what is compared: the files of each pair, how they are called, and the report of each
-befores=(); afters=(); outputs=(); titles=(); only_before=(); only_after=()
-if [ $folders -eq 1 ]; then
-  list() { find "$1" -maxdepth 1 -type f -iname '*.xlsx' ! -name '~$*' -printf '%f\n' | LC_ALL=C sort; }
-  names_before=$(list "$before_arg"); names_after=$(list "$after_arg")
-  outdir=$(no_slash "${output_arg:-"$(no_slash "$after_arg")/compare"}")
-  while IFS= read -r name; do
-    [ -n "$name" ] || continue
-    if grep -qxF -- "$name" <<< "$names_after"; then
-      befores+=("$before_arg/$name"); afters+=("$after_arg/$name")
-      outputs+=("$(join_name "$outdir" "$(output_name "$name")")"); titles+=("$name")
-    else
-      only_before+=("$name")
-    fi
-  done <<< "$names_before"
-  while IFS= read -r name; do
-    [ -n "$name" ] || continue
-    grep -qxF -- "$name" <<< "$names_before" || only_after+=("$name")
-  done <<< "$names_after"
-  if [ ${#befores[@]} -eq 0 ]; then
-    echo "No .xlsx file has the same name in both folders."
-    [ ${#only_before[@]} -gt 0 ] && echo "Only in $before_arg: ${only_before[*]}"
-    [ ${#only_after[@]} -gt 0 ] && echo "Only in $after_arg: ${only_after[*]}"
-    exit 1
-  fi
-else
-  befores=("$before_arg"); afters=("$after_arg")
-  if [ -z "$output_arg" ]; then
-    after_dir=$(dirname -- "$after_arg")
-    if [ "$after_dir" = . ]; then
-      outputs=("$(output_name "$after_arg")")
-    elif [ "$after_dir" = / ]; then
-      outputs=("/$(output_name "$after_arg")")
-    else
-      outputs=("$after_dir/$(output_name "$after_arg")")
-    fi
-  elif [ -d "$output_arg" ] || [[ "$output_arg" == */ ]]; then
-    outputs=("$(join_name "$(no_slash "$output_arg")" "$(output_name "$after_arg")")")
-  else
-    outputs=("$output_arg")
-  fi
-  if [ "$(basename -- "$before_arg")" = "$(basename -- "$after_arg")" ]; then
-    titles=("$(basename -- "$after_arg")")
-  else
-    titles=("$(basename -- "$before_arg") -> $(basename -- "$after_arg")")
-  fi
-fi
-
+# the pairs: their files, titles and reports
+pair_up xlsx ".xlsx file"
 if [ $report -eq 1 ]; then
-  # a report is never one of the files that are compared
-  for i in "${!outputs[@]}"; do
-    if [ "${outputs[i]}" -ef "${befores[i]}" ] || [ "${outputs[i]}" -ef "${afters[i]}" ]; then
-      echo "Error: the output '${outputs[i]}' is one of the files that are compared."; exit 1
-    fi
-  done
-
-  # the folder of the reports can be made
-  if [ $folders -eq 1 ] && [ -e "$outdir" ] && [ ! -d "$outdir" ]; then
-    echo "Error: cannot write to '$outdir': it is not a folder."; exit 1
-  fi
-
+  check_outputs
   # two folders: the reports that exist are listed and asked about once, before comparing
-  if [ $folders -eq 1 ] && [ $yes -eq 0 ]; then
-    exists=()
-    for out in "${outputs[@]}"; do [ -e "$out" ] && exists+=("$out"); done
-    if [ ${#exists[@]} -gt 0 ]; then
-      echo "Already there:"
-      printf '  %s\n' "${exists[@]}"
-      if [ ! -t 0 ]; then
-        echo "${red}Not a terminal, so nothing can be asked: add --yes to replace them${reset}"; exit 1
-      fi
-      yes_no "Replace them where the workbooks differ?" ||
-        { echo "Nothing was changed (--no-report compares without writing reports)"; exit 0; }
-      yes=1
-    fi
-  fi
+  [ "$folders" -eq 1 ] && ask_replace "Replace them where the workbooks differ?" \
+    "Nothing was changed (--no-report compares without writing reports)"
 fi
-
-made=0; failed=0; nothing=0
-with_differences=(); without_differences=(); failed_names=()
-for i in "${!befores[@]}"; do
-  if [ $folders -eq 1 ]; then
-    [ "$i" -gt 0 ] && echo
-    banner "${bold}${titles[i]}${reset}"
-  fi
-  if compare_pair "${befores[i]}" "${afters[i]}" "${outputs[i]}"; then
-    read -r changed was_made < "$result"
-    [ "$was_made" -eq 1 ] && made=$((made + 1)) || nothing=$((nothing + 1))
-    if [ "$changed" -gt 0 ]; then with_differences+=("${titles[i]}"); else without_differences+=("${titles[i]}"); fi
-  else
-    failed=$((failed + 1)); failed_names+=("${titles[i]}")
-  fi
-done
-
-if [ $folders -eq 0 ]; then
-  [ $failed -eq 0 ]; exit
-fi
-echo
-banner "${bold}Summary${reset}"
-list_line() {  # title, names
-  local title=$1; shift
-  [ $# -gt 0 ] && printf '  %-22s%s\n' "$title:" "$(printf '%s, ' "$@" | sed 's/, $//')"
-  return 0
-}
-list_line "With differences" "${with_differences[@]}"
-list_line "Without differences" "${without_differences[@]}"
-list_line "Only in before" "${only_before[@]}"
-list_line "Only in after" "${only_after[@]}"
-[ ${#failed_names[@]} -gt 0 ] && echo "  ${red}$(printf '%-22s%s' 'Failed:' "$(printf '%s, ' "${failed_names[@]}" | sed 's/, $//')")${reset}"
-echo
-totals pairs "$made" "$failed" "$nothing"
-[ $failed -eq 0 ]
+compare_pairs compare_pair differences

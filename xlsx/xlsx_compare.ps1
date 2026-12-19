@@ -65,24 +65,9 @@ if ($Tolerance -notmatch '^([0-9]+\.?[0-9]*|\.[0-9]+)([eE][-+]?[0-9]+)?$') {
   Write-Host "The tolerance must be a number that is not negative: $Tolerance"; exit 1
 }
 if ($Limit -notmatch '^[0-9]{1,9}$') { Write-Host "The limit must be a whole number: $Limit"; exit 1 }
-# a folder without the slash at its end (but not a drive: C:\)
-function Remove-Slash([string]$path) {
-  $trimmed = $path.TrimEnd('/', '\')
-  if ($trimmed -and $trimmed -notmatch ':$') { return $trimmed }
-  return $path
-}
 $beforeArg = $pathArgs[0]; $afterArg = $pathArgs[1]; $outputArg = ''
 if ($pathArgs.Count -eq 3) { $outputArg = $pathArgs[2] }
-foreach ($arg in $beforeArg, $afterArg) {
-  if (-not (Test-Path -LiteralPath $arg)) { Write-Host "Error: '$arg' not found."; exit 1 }
-}
-$folders = $false
-if ((Test-Path -LiteralPath $beforeArg -PathType Container) -and (Test-Path -LiteralPath $afterArg -PathType Container)) {
-  $folders = $true
-  $beforeArg = Remove-Slash $beforeArg; $afterArg = Remove-Slash $afterArg
-} elseif (-not ((Test-Path -LiteralPath $beforeArg -PathType Leaf) -and (Test-Path -LiteralPath $afterArg -PathType Leaf))) {
-  Write-Host 'Error: give two .xlsx files or two folders.'; exit 1
-}
+$folders = Test-TwoFolders $beforeArg $afterArg '.xlsx files'
 
 # R runs the comparison, with the code in lib/xlsx_compare.R, the same as for the .sh
 $rCode = Join-Path $PSScriptRoot '../lib/xlsx_compare.R'
@@ -112,10 +97,10 @@ if ($LASTEXITCODE -ne 0) {
 $tmpRoot = Join-Path ([IO.Path]::GetTempPath()) "xlsx_compare_$PID"
 $null = New-Item -ItemType Directory -Force -Path $tmpRoot
 
-# compares two workbooks and writes the report. Returns Failed, whether there are Differences
-# and whether a report was Made
+# compares two workbooks and writes the report. Returns Failed, whether there are differences
+# (Changed is 1 or 0) and whether a report was Made
 function Compare-Pair([string]$before, [string]$after, [string]$output) {
-  $result = [pscustomobject]@{ Failed = $true; Differences = $false; Made = 0 }
+  $result = [pscustomobject]@{ Failed = $true; Changed = 0; Made = 0 }
   $work = Join-Path $tmpRoot ([guid]::NewGuid().ToString('N'))
   $outputFull = Get-FullPath $output
   # the files are copied under names of ASCII letters: R reads them whatever their names are,
@@ -158,7 +143,7 @@ function Compare-Pair([string]$before, [string]$after, [string]$output) {
     $result.Failed = $false
     return $result
   }
-  $result.Failed = $false; $result.Differences = $true
+  $result.Failed = $false; $result.Changed = 1
   if (-not $makeReport) { return $result }
   # a report that exists is replaced only when asked, or with -Yes; for two folders that was
   # asked before comparing
@@ -182,128 +167,16 @@ function Compare-Pair([string]$before, [string]$after, [string]$output) {
   return $result
 }
 
-# the report of a pair, from the name of the second file: NAME_compare.xlsx
-function Get-OutputName([string]$file) {
-  return ((Split-Path $file -Leaf) -replace '\.[Xx][Ll][Ss][Xx]$', '') + '_compare.xlsx'
-}
-
-# the .xlsx files of a folder (not those of the folders inside it, and not the temporary files
-# that Excel keeps while a workbook is open), sorted by letter code
-function Get-WorkbookNames([string]$folder) {
-  $names = @(Get-ChildItem -LiteralPath $folder -File | Where-Object { $_.Extension -ieq '.xlsx' -and -not $_.Name.StartsWith('~$') } | ForEach-Object Name)
-  [Array]::Sort($names, [StringComparer]::Ordinal)
-  return $names
-}
-
-function Compare-All {
-  # file names are the same in any case on Windows, not on Linux
-  $sameName = { param($list, $name) if ($env:OS -eq 'Windows_NT') { return $list -contains $name } else { return $list -ccontains $name } }
-  # what is compared: the files of each pair, how they are called, and the report of each
-  $befores = @(); $afters = @(); $outputs = @(); $titles = @(); $onlyBefore = @(); $onlyAfter = @()
-  if ($folders) {
-    $listBefore = @(Get-WorkbookNames $beforeArg); $listAfter = @(Get-WorkbookNames $afterArg)
-    $outDir = Remove-Slash $outputArg
-    if (-not $outDir) { $outDir = Join-Name $afterArg 'compare' }
-    foreach ($name in $listBefore) {
-      if (& $sameName $listAfter $name) {
-        $befores += Join-Name $beforeArg $name; $afters += Join-Name $afterArg $name
-        $outputs += Join-Name $outDir (Get-OutputName $name); $titles += $name
-      } else {
-        $onlyBefore += $name
-      }
-    }
-    foreach ($name in $listAfter) {
-      if (-not (& $sameName $listBefore $name)) { $onlyAfter += $name }
-    }
-    if ($befores.Count -eq 0) {
-      Write-Host 'No .xlsx file has the same name in both folders.'
-      if ($onlyBefore.Count -gt 0) { Write-Host "Only in ${beforeArg}: $($onlyBefore -join ' ')" }
-      if ($onlyAfter.Count -gt 0) { Write-Host "Only in ${afterArg}: $($onlyAfter -join ' ')" }
-      return 1
-    }
-  } else {
-    $befores = @($beforeArg); $afters = @($afterArg)
-    $outName = Get-OutputName $afterArg
-    if (-not $outputArg) {
-      $outputs = @(Join-Name (Split-Path $afterArg -Parent) $outName)
-    } elseif ((Test-Path -LiteralPath $outputArg -PathType Container) -or $outputArg.EndsWith('/') -or $outputArg.EndsWith('\')) {
-      $outputs = @(Join-Name (Remove-Slash $outputArg) $outName)
-    } else {
-      $outputs = @($outputArg)
-    }
-    $nameBefore = Split-Path $beforeArg -Leaf; $nameAfter = Split-Path $afterArg -Leaf
-    if ($nameBefore -ceq $nameAfter) { $titles = @($nameAfter) } else { $titles = @("$nameBefore -> $nameAfter") }
-  }
-
+try {
+  $found = Get-Pairs $folders $beforeArg $afterArg $outputArg 'xlsx' '.xlsx file'
   if ($makeReport) {
-    # a report is never one of the files that are compared
-    $compare = if ($env:OS -eq 'Windows_NT') { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
-    for ($i = 0; $i -lt $outputs.Count; $i++) {
-      $out = Get-FullPath $outputs[$i]
-      foreach ($file in $befores[$i], $afters[$i]) {
-        if ((Test-Path -LiteralPath $out) -and [string]::Equals($out, (Get-FullPath $file), $compare)) {
-          Write-Host "Error: the output '$($outputs[$i])' is one of the files that are compared."; return 1
-        }
-      }
-    }
-
-    # the folder of the reports can be made
-    if ($folders -and (Test-Path -LiteralPath $outDir) -and -not (Test-Path -LiteralPath $outDir -PathType Container)) {
-      Write-Host "Error: cannot write to '$outDir': it is not a folder."; return 1
-    }
-
+    Assert-Outputs $found
     # two folders: the reports that exist are listed and asked about once, before comparing
     if ($folders -and -not $assumeYes) {
-      $exists = @($outputs | Where-Object { Test-Path -LiteralPath $_ })
-      if ($exists.Count -gt 0) {
-        Write-Host 'Already there:'
-        foreach ($file in $exists) { Write-Host "  $file" }
-        if ([Console]::IsInputRedirected) {
-          Write-Host 'Not a terminal, so nothing can be asked: add -Yes to replace them' -ForegroundColor Red
-          return 1
-        }
-        if (-not (Test-Yes 'Replace them where the workbooks differ?')) {
-          Write-Host 'Nothing was changed (-NoReport compares without writing reports)'; return 0
-        }
-        $script:assumeYes = $true
-      }
+      $assumeYes = Confirm-Replace $found.Pairs.Output 'Replace them where the workbooks differ?' 'Nothing was changed (-NoReport compares without writing reports)'
     }
   }
-
-  $made = 0; $failed = 0; $nothing = 0
-  $withDifferences = @(); $withoutDifferences = @(); $failedNames = @()
-  for ($i = 0; $i -lt $befores.Count; $i++) {
-    if ($folders) {
-      if ($i -gt 0) { Write-Host '' }
-      Write-Banner $titles[$i]
-    }
-    $pair = @(Compare-Pair $befores[$i] $afters[$i] $outputs[$i])[-1]
-    if ($pair.Failed) {
-      $failed++; $failedNames += $titles[$i]
-      continue
-    }
-    if ($pair.Made -eq 1) { $made++ } else { $nothing++ }
-    if ($pair.Differences) { $withDifferences += $titles[$i] } else { $withoutDifferences += $titles[$i] }
-  }
-
-  if (-not $folders) {
-    if ($failed -gt 0) { return 1 }
-    return 0
-  }
-  Write-Host ''
-  Write-Banner 'Summary'
-  foreach ($row in @(
-      @('With differences', $withDifferences), @('Without differences', $withoutDifferences),
-      @('Only in before', $onlyBefore), @('Only in after', $onlyAfter))) {
-    if ($row[1].Count -gt 0) { Write-Host ('  {0,-22}{1}' -f "$($row[0]):", ($row[1] -join ', ')) }
-  }
-  if ($failedNames.Count -gt 0) { Write-Host ('  {0,-22}{1}' -f 'Failed:', ($failedNames -join ', ')) -ForegroundColor Red }
-  Write-Host ''
-  Write-Totals 'pairs' $made $failed $nothing
-  if ($failed -gt 0) { return 1 }
-  return 0
-}
-
-$status = 1
-try { $status = Compare-All } finally { Remove-Temporary $tmpRoot }
-exit $status
+  $failed = Compare-Pairs $found 'Compare-Pair' 'differences'
+} finally { Remove-Temporary $tmpRoot }
+if ($failed -gt 0) { exit 1 }
+exit 0

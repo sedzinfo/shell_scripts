@@ -442,13 +442,15 @@ function Join-List([string[]]$list) { return ($list -join ', ') }
 # whether the text is a whole number: digits only
 function Test-Number([string]$text) { return $text -match '^[0-9]+$' }
 
-# the names of the PDF files directly in a folder (not those in the folders inside it), sorted
-# by letter code. Put it in @( ): a folder with one file gives a name, not a list
-function Get-PdfNames([string]$folder) {
-  $names = [string[]]@(Get-ChildItem -LiteralPath $folder -File | Where-Object { $_.Extension -ieq '.pdf' } | ForEach-Object { $_.Name })
+# the names of the files with an ending, such as pdf, directly in a folder (not those in the
+# folders inside it), sorted by letter code. Put it in @( ): a folder with one file gives a name,
+# not a list. The twin of file_names in helpers.sh
+function Get-FileNames([string]$ending, [string]$folder) {
+  $names = [string[]]@(Get-ChildItem -LiteralPath $folder -File | Where-Object { $_.Extension -ieq ".$ending" } | ForEach-Object { $_.Name })
   [Array]::Sort($names, [StringComparer]::Ordinal)
   return $names
 }
+function Get-PdfNames([string]$folder) { return Get-FileNames 'pdf' $folder }
 
 # the number of pages of a PDF, which pdfinfo tells; 0 when it cannot read it
 function Get-PageCount([string]$file) {
@@ -472,16 +474,176 @@ function Expand-Wildcard([string]$path) {
   return $files
 }
 
-# a path made of a folder and a name, without a second slash after a folder such as /
+# a folder without the slash at its end (but not a drive: C:\)
+function Remove-Slash([string]$path) {
+  $trimmed = $path.TrimEnd('/', '\')
+  if ($trimmed -and $trimmed -notmatch ':$') { return $trimmed }
+  return $path
+}
+
+# a path made of a folder and a name, without a second slash after a folder such as /; without a
+# folder it is the name
 function Join-Name([string]$folder, [string]$name) {
   if (-not $folder) { return $name }
   if ($folder.EndsWith('/') -or $folder.EndsWith('\')) { return "$folder$name" }
   return "$folder$([IO.Path]::DirectorySeparatorChar)$name"
 }
 
+# the path of a file with the name $name next to the file $file; in the current folder it is the
+# name. The twin of beside in helpers.sh
+function Join-Beside([string]$file, [string]$name) {
+  $folder = Split-Path $file -Parent
+  if ($folder -eq '.') { $folder = '' }
+  return Join-Name $folder $name
+}
+
 # a path in full, also one that does not exist yet
 function Get-FullPath([string]$path) {
   return $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($path)
+}
+
+# the outputs of a script that are there already: lists them and asks whether to replace them.
+# $question can be the question, and $no what is said after a no. Ends the script after a no, and
+# without a terminal, where nothing can be asked; returns $true after a y. Not to be called with
+# -Yes. The twin of ask_replace in helpers.sh
+function Confirm-Replace([string[]]$outputs, [string]$question, [string]$no = 'Nothing was changed') {
+  $exists = @($outputs | Where-Object { Test-Path -LiteralPath $_ })
+  if ($exists.Count -eq 0) { return $false }
+  Write-Host 'Already there:'
+  foreach ($file in $exists) { Write-Host "  $file" }
+  if ([Console]::IsInputRedirected) {
+    Write-Host 'Not a terminal, so nothing can be asked: add -Yes to replace them'; exit 1
+  }
+  if (-not $question) { $question = "Replace $(Format-Count $exists.Count 'file')?" }
+  if (-not (Test-Yes $question)) { Write-Host $no; exit 0 }
+  return $true
+}
+
+# Four functions for the scripts that compare two files, or the files with the same name in two
+# folders (pdf_compare.ps1 and xlsx_compare.ps1), which call them in this order.
+
+# whether two paths are folders ($true) or files ($false); $what is what the files are called,
+# such as 'PDF files'. Ends the script when one is not there, or when they are a file and a
+# folder. The twin of check_sides in helpers.sh
+function Test-TwoFolders([string]$before, [string]$after, [string]$what) {
+  foreach ($path in $before, $after) {
+    if (-not (Test-Path -LiteralPath $path)) { Write-Host "Error: '$path' not found."; exit 1 }
+  }
+  $folders = Test-Path -LiteralPath $before -PathType Container
+  if ($folders -ne (Test-Path -LiteralPath $after -PathType Container)) {
+    Write-Host "Error: give two $what or two folders."; exit 1
+  }
+  return $folders
+}
+
+# the name of the output of a pair, from its second file: _compare before the ending, as
+# report_compare.pdf
+function Get-CompareName([string]$ending, [string]$file) {
+  return ((Split-Path $file -Leaf) -replace "\.$ending`$", '') + "_compare.$ending"
+}
+
+# what is compared: an object with Folders (whether they are folders) and Pairs, each with its
+# files Before and After, its Title and its Output. $ending is that of the files, such as 'pdf',
+# and $what what one is called, such as 'PDF'. For two files the output is NAME_compare.pdf next
+# to the second one, or $output; a folder there (or what ends in a slash) gets NAME_compare.pdf.
+# Two folders are paired by the names of their files: the outputs go into the folder OutDir, which
+# is $output, or the folder compare in the second folder, and the names found in one folder only
+# are in OnlyBefore and OnlyAfter. Ends the script when no file has the same name in both folders.
+# The twin of pair_up in helpers.sh
+function Get-Pairs([bool]$folders, [string]$before, [string]$after, [string]$output, [string]$ending, [string]$what) {
+  $found = [pscustomobject]@{ Folders = $folders; Pairs = @(); OnlyBefore = @(); OnlyAfter = @(); OutDir = '' }
+  if (-not $folders) {
+    $name = Get-CompareName $ending $after
+    if (-not $output) {
+      $output = Join-Beside $after $name
+    } elseif ((Test-Path -LiteralPath $output -PathType Container) -or $output -match '[\\/]$') {
+      $output = Join-Name $output $name
+    }
+    $title = Split-Path $after -Leaf; $first = Split-Path $before -Leaf
+    if ($first -cne $title) { $title = "$first -> $title" }
+    $found.Pairs = @([pscustomobject]@{ Before = $before; After = $after; Title = $title; Output = $output })
+    return $found
+  }
+  $before = Remove-Slash $before; $after = Remove-Slash $after
+  $found.OutDir = if ($output) { Remove-Slash $output } else { Join-Name $after 'compare' }
+  # without the ~$ files that Excel keeps next to an open workbook
+  $namesBefore = [string[]]@(Get-FileNames $ending $before | Where-Object { $_ -notlike '~$*' })
+  $namesAfter = [string[]]@(Get-FileNames $ending $after | Where-Object { $_ -notlike '~$*' })
+  # on Windows a file name is the same in small and capital letters, on Linux not
+  $same = if ($env:OS -eq 'Windows_NT') { [StringComparer]::OrdinalIgnoreCase } else { [StringComparer]::Ordinal }
+  $inBefore = [Collections.Generic.HashSet[string]]::new($namesBefore, $same)
+  $inAfter = [Collections.Generic.HashSet[string]]::new($namesAfter, $same)
+  foreach ($name in $namesBefore) {
+    if ($inAfter.Contains($name)) {
+      $found.Pairs += [pscustomobject]@{
+        Before = Join-Name $before $name; After = Join-Name $after $name; Title = $name
+        Output = Join-Name $found.OutDir (Get-CompareName $ending $name)
+      }
+    } else {
+      $found.OnlyBefore += $name
+    }
+  }
+  $found.OnlyAfter = @($namesAfter | Where-Object { -not $inBefore.Contains($_) })
+  if ($found.Pairs.Count -gt 0) { return $found }
+  Write-Host "No $what has the same name in both folders."
+  if ($found.OnlyBefore.Count -gt 0) { Write-Host "Only in ${before}: $($found.OnlyBefore -join ' ')" }
+  if ($found.OnlyAfter.Count -gt 0) { Write-Host "Only in ${after}: $($found.OnlyAfter -join ' ')" }
+  exit 1
+}
+
+# ends the script when an output of Get-Pairs is one of the files that are compared, or when there
+# is a file where the folder of the outputs should be. The twin of check_outputs in helpers.sh
+function Assert-Outputs($found) {
+  $same = if ($env:OS -eq 'Windows_NT') { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
+  foreach ($pair in $found.Pairs) {
+    if (-not (Test-Path -LiteralPath $pair.Output)) { continue }
+    $output = Get-FullPath $pair.Output
+    foreach ($file in $pair.Before, $pair.After) {
+      if ([string]::Equals($output, (Get-FullPath $file), $same)) {
+        Write-Host "Error: the output '$($pair.Output)' is one of the files that are compared."; exit 1
+      }
+    }
+  }
+  if ($found.OutDir -and (Test-Path -LiteralPath $found.OutDir -PathType Leaf)) {
+    Write-Host "Error: cannot write to '$($found.OutDir)': it is not a folder."; exit 1
+  }
+}
+
+# compares the pairs of Get-Pairs, each with the function of the script whose name is $compare. It
+# gets the two files and the output, and returns an object with Failed, the number of changes
+# Changed, and whether it Made an output (1 or 0). Two folders get a banner for each pair, and at
+# the end a Summary: the names of the files with and without changes (or what $word calls them),
+# of those in one folder only and of those that failed, and the table of totals. Returns how many
+# failed. The twin of compare_pairs in helpers.sh
+function Compare-Pairs($found, [string]$compare, [string]$word) {
+  $made = 0; $nothing = 0; $with = @(); $without = @(); $failed = @(); $first = $true
+  foreach ($pair in $found.Pairs) {
+    if ($found.Folders) {
+      if (-not $first) { Write-Host '' }
+      $first = $false
+      Write-Banner $pair.Title
+    }
+    $result = @(& $compare $pair.Before $pair.After $pair.Output)[-1]
+    if ($result.Failed) { $failed += $pair.Title; continue }
+    if ($result.Made -eq 1) { $made++ } else { $nothing++ }
+    if ($result.Changed -gt 0) { $with += $pair.Title } else { $without += $pair.Title }
+  }
+  if ($found.Folders) {
+    Write-Host ''
+    Write-Banner 'Summary'
+    $width = $word.Length + 11
+    $lines = [ordered]@{
+      "With $word" = $with; "Without $word" = $without
+      'Only in before' = $found.OnlyBefore; 'Only in after' = $found.OnlyAfter
+    }
+    foreach ($title in $lines.Keys) {
+      if ($lines[$title].Count -gt 0) { Write-Host "  $("${title}:".PadRight($width))$($lines[$title] -join ', ')" }
+    }
+    if ($failed.Count -gt 0) { Write-Host "  $('Failed:'.PadRight($width))$($failed -join ', ')" -ForegroundColor Red }
+    Write-Host ''
+    Write-Totals 'pairs' $made $failed.Count $nothing
+  }
+  return $failed.Count
 }
 
 # an argument as a program's command line needs it: in double quotes when it has spaces or
