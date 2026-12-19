@@ -72,14 +72,13 @@ fi
 
 tmp_root=$(mktemp -d) || exit 2
 trap 'rm -rf "$tmp_root"' EXIT
-text="$tmp_root/text.txt"
 
 # The program that searches the text of one file, the same matches as pdf_grep.ps1 finds. It
 # folds each character of a line on its own (letters with accents lose them, capitals become
 # small, the final sigma becomes sigma, a ligature becomes its letters: NFKD), so that the
-# match is found in the folded line and marked in the line as it is. Arguments: exact, word, the codes for color (grey, match, end),
-# the file with the text, then the patterns. It prints the number of matches, then a line for
-# each line that has some.
+# match is found in the folded line and marked in the line as it is. Arguments: exact, word, the
+# codes for color (grey, match, end), the file with the text, then the patterns. It prints the
+# number of matches, then a line for each line that has some.
 code="$tmp_root/grep.pl"
 cat > "$code" << 'EOF'
 use strict;
@@ -209,19 +208,53 @@ cannot() {  # file, message, reason
   fi
 }
 
+# the files to search, in the order they are shown: those given, and for a folder the PDFs in it,
+# sorted by name: the folder as it was given, then the path inside it. no_pdfs has the numbers of
+# the folders that have none, which are in the list themselves
+files=(); no_pdfs=()
+list_files() {
+  local arg dir file before
+  for arg in "${args[@]}"; do
+    if [ ! -d "$arg" ]; then files+=("$arg"); continue; fi
+    dir=$arg
+    [ "${#dir}" -gt 1 ] && dir=${dir%/}
+    before=${#files[@]}
+    while IFS= read -r -d '' file; do
+      files+=("$file")
+    done < <(find "$dir" \( -type f -o -type l \) -iname '*.pdf' -print0 | LC_ALL=C sort -z)
+    if [ ${#files[@]} -eq "$before" ]; then no_pdfs[before]=1; files+=("$dir"); fi
+  done
+}
+
+# searches the file with this number in files, in the background for in_order. What the program
+# above prints goes into a file for show_file; when the file cannot be read, NUMBER.cannot has
+# the reason and the message
 search_file() {
-  local file=$1 path=$1 out found lines
+  local file=${files[$1]} path=${files[$1]} out="$tmp_root/$1" reason='' message=''
   [ "${path:0:1}" = - ] && path=./$path
-  if [ ! -f "$file" ]; then cannot "$file" "Error: File '$file' not found." "not found"; return; fi
-  if ! pdftotext -layout -enc UTF-8 "$path" "$text" 2> /dev/null; then
-    cannot "$file" "Error: '$file' cannot be read as a PDF." "not a PDF, or it has a password"
+  if [ -n "${no_pdfs[$1]:-}" ]; then
+    reason="no PDF files"; message="Error: '$file' has no PDF files."
+  elif [ ! -f "$file" ]; then
+    reason="not found"; message="Error: File '$file' not found."
+  elif ! pdftotext -layout -enc UTF-8 "$path" "$out.txt" 2> /dev/null; then
+    reason="not a PDF, or it has a password"; message="Error: '$file' cannot be read as a PDF."
+  elif ! perl "$code" "$exact" "$word" "$grey" "$mark" "$reset" "$out.txt" "${patterns[@]}" > "$out"; then
+    reason="could not be searched"; message="Error: the text of '$file' could not be searched."
+  fi
+  [ -n "$reason" ] && printf '%s\n' "$reason" "$message" > "$out.cannot"
+  rm -f "$out.txt"
+}
+
+# shows what search_file found in the file with this number, and adds it to the totals
+show_file() {
+  local file=${files[$1]} out="$tmp_root/$1" said found
+  if [ -f "$out.cannot" ]; then
+    said=$(< "$out.cannot")
+    cannot "$file" "${said#*$'\n'}" "${said%%$'\n'*}"
     return
   fi
-  if ! out=$(perl "$code" "$exact" "$word" "$grey" "$mark" "$reset" "$text" "${patterns[@]}"); then
-    cannot "$file" "Error: the text of '$file' could not be searched." "could not be searched"
-    return
-  fi
-  found=${out%%$'\n'*}
+  said=$(< "$out")
+  found=${said%%$'\n'*}
   searched=$((searched + 1))
   if [ "$found" -eq 0 ]; then
     without+=("$file")
@@ -232,37 +265,19 @@ search_file() {
   if [ "$count_only" -eq 1 ]; then
     printf '  %s  %s\n' "$(number "$found" "$number_width" "$green")" "$file"
   else
-    lines=${out#*$'\n'}
     [ $printed -eq 1 ] && echo
     banner "${bold}$file${reset}"
-    printf '%s\n' "$lines"
+    printf '%s\n' "${said#*$'\n'}"
     printed=1
   fi
-}
-
-# the PDFs of a folder, sorted by name: the folder as it was given, then the path inside it
-search_folder() {
-  local dir=$1 file found=0
-  while IFS= read -r -d '' file; do
-    found=1
-    search_file "$file"
-  done < <(find "$dir" \( -type f -o -type l \) -iname '*.pdf' -print0 | LC_ALL=C sort -z)
-  if [ $found -eq 0 ]; then cannot "$dir" "Error: '$dir' has no PDF files." "no PDF files"; fi
 }
 
 if [ "$count_only" -eq 1 ]; then
   banner "${bold}Matches in each file${reset}"
   printed=1
 fi
-for arg in "${args[@]}"; do
-  if [ -d "$arg" ]; then
-    dir=$arg
-    [ "${#dir}" -gt 1 ] && dir=${dir%/}
-    search_folder "$dir"
-  else
-    search_file "$arg"
-  fi
-done
+list_files
+in_order search_file show_file "${!files[@]}"
 
 if [ "$missing" -eq 1 ] && [ "$count_only" -eq 0 ]; then
   [ $printed -eq 1 ] && echo

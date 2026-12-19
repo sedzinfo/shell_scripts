@@ -43,7 +43,8 @@ try { . "$PSScriptRoot/../lib/helpers.ps1" } catch { Write-Host $_; exit 2 }
 $args2 = @()
 foreach ($arg in $Arguments) {
   if ($arg.Length -gt 1 -and $arg -like '-*') { Write-Host "Unknown option: $arg (help: pdf_grep.ps1 -?)"; exit 2 }
-  if (-not (Test-Path -LiteralPath $arg)) {
+  # (quietly, as Windows PowerShell 5.1 reports the | of a pattern: no path can have one)
+  if (-not (Test-Path -LiteralPath $arg -ErrorAction SilentlyContinue)) {
     $arg = $arg.Trim().Trim('"')
     if ($arg -eq '~' -or $arg.StartsWith('~/') -or $arg.StartsWith('~\')) { $arg = $HOME + $arg.Substring(1) }
   }
@@ -210,7 +211,6 @@ function Search-Text([string]$text) {
 
 $tmpRoot = Join-Path ([IO.Path]::GetTempPath()) "pdf_grep_$PID"
 $null = New-Item -ItemType Directory -Force -Path $tmpRoot
-$textFile = Join-Path $tmpRoot 'text.txt'
 
 $failedNames = @()
 $without = @()
@@ -232,7 +232,32 @@ function Write-Cannot([string]$file, [string]$message, [string]$reason) {
   }
 }
 
-function Search-File([string]$file) {
+# the files to search, in the order they are shown: those given, and for a folder the PDFs in it,
+# sorted by name: the folder as it was given, then the path inside it. A folder that has none is
+# in the list itself, with Empty
+function Get-FilesToSearch {
+  foreach ($arg in $args2) {
+    if (-not (Test-Path -LiteralPath $arg -PathType Container)) { [pscustomobject]@{ File = $arg; Empty = $false }; continue }
+    $dir = $arg
+    if ($dir.Length -gt 1) { $dir = $dir.TrimEnd('/', '\') }
+    $root = (Resolve-Path -LiteralPath $dir).ProviderPath.TrimEnd('/', '\')
+    $names = @(Get-ChildItem -LiteralPath $dir -Recurse -File -Force -ErrorAction SilentlyContinue |
+      Where-Object { $_.Extension -ieq '.pdf' } |
+      ForEach-Object { $dir + [IO.Path]::DirectorySeparatorChar + $_.FullName.Substring($root.Length).TrimStart('/', '\') })
+    if ($names.Count -eq 0) { [pscustomobject]@{ File = $dir; Empty = $true }; continue }
+    [Array]::Sort($names, [StringComparer]::Ordinal)
+    foreach ($name in $names) { [pscustomobject]@{ File = $name; Empty = $false } }
+  }
+}
+
+# searches one of those files, on a thread of its own for Invoke-Parallel. Returns the File with
+# its Total of matches and its Lines, or with the Reason and the Message when it cannot be read
+function Search-File($entry) {
+  $file = $entry.File
+  $answer = [pscustomobject]@{ File = $file; Total = 0; Lines = @(); Reason = ''; Message = '' }
+  if ($entry.Empty) {
+    $answer.Reason = 'no PDF files'; $answer.Message = "Error: '$file' has no PDF files."; return $answer
+  }
   # a link whose target is missing is not found, as in pdf_grep.sh
   $item = Get-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue
   $dangling = $false
@@ -242,34 +267,47 @@ function Search-File([string]$file) {
     $dangling = -not (Test-Path -LiteralPath $target)
   }
   if ($dangling -or -not (Test-Path -LiteralPath $file -PathType Leaf)) {
-    Write-Cannot $file "Error: File '$file' not found." 'not found'; return
-  }
-  if (Test-Path -LiteralPath $textFile) { Remove-Item -LiteralPath $textFile -Force }
-  $path = (Resolve-Path -LiteralPath $file).ProviderPath
-  pdftotext -layout -enc UTF-8 $path $textFile 2> $null
-  if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $textFile)) {
-    Write-Cannot $file "Error: '$file' cannot be read as a PDF." 'not a PDF, or it has a password'; return
+    $answer.Reason = 'not found'; $answer.Message = "Error: File '$file' not found."; return $answer
   }
   # pdftotext writes a file, as what a program prints to PowerShell is not read as UTF-8 in
   # Windows PowerShell 5.1
-  $result = Search-Text ([IO.File]::ReadAllText($textFile, $utf8))
+  $textFile = Join-Path $tmpRoot ([IO.Path]::GetRandomFileName())
+  $path = (Resolve-Path -LiteralPath $file).ProviderPath
+  pdftotext -layout -enc UTF-8 $path $textFile 2> $null
+  if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $textFile)) {
+    $answer.Reason = 'not a PDF, or it has a password'; $answer.Message = "Error: '$file' cannot be read as a PDF."
+    return $answer
+  }
+  $text = [IO.File]::ReadAllText($textFile, $utf8)
+  [IO.File]::Delete($textFile)
+  # each file has its own cache, as the threads run at the same time
+  $foldCache = New-Object 'Collections.Generic.Dictionary[string,string]'
+  $result = Search-Text $text
+  $answer.Total = $result.total; $answer.Lines = $result.lines
+  return $answer
+}
+
+# shows what Search-File found in a file, and adds it to the totals
+function Show-File($answer) {
+  $file = $answer.File
+  if ($answer.Reason) { Write-Cannot $file $answer.Message $answer.Reason; return }
   $script:searched++
-  if ($result.total -eq 0) {
+  if ($answer.Total -eq 0) {
     $script:without += $file
     if ($countOnly) { Write-Host ('  ' + '0'.PadLeft($numberWidth) + "  $file") }
     return
   }
   $script:withMatches++
-  $script:totalMatches += $result.total
+  $script:totalMatches += $answer.Total
   if ($countOnly) {
     Write-Host '  ' -NoNewline
-    Write-Number $result.total $numberWidth 'Green'
+    Write-Number $answer.Total $numberWidth 'Green'
     Write-Host "  $file"
     return
   }
   if ($script:printed) { Write-Host '' }
   Write-Banner $file
-  foreach ($item in $result.lines) {
+  foreach ($item in $answer.Lines) {
     Write-Host '  ' -NoNewline
     Write-Host $item.label -ForegroundColor DarkGray -NoNewline
     Write-Host '  ' -NoNewline
@@ -281,30 +319,12 @@ function Search-File([string]$file) {
   $script:printed = $true
 }
 
-# the PDFs of a folder, sorted by name: the folder as it was given, then the path inside it
-function Search-Folder([string]$dir) {
-  $root = (Resolve-Path -LiteralPath $dir).ProviderPath.TrimEnd('/', '\')
-  $names = @(Get-ChildItem -LiteralPath $dir -Recurse -File -Force -ErrorAction SilentlyContinue |
-    Where-Object { $_.Extension -ieq '.pdf' } |
-    ForEach-Object { $dir + [IO.Path]::DirectorySeparatorChar + $_.FullName.Substring($root.Length).TrimStart('/', '\') })
-  if ($names.Count -eq 0) { Write-Cannot $dir "Error: '$dir' has no PDF files." 'no PDF files'; return }
-  [Array]::Sort($names, [StringComparer]::Ordinal)
-  foreach ($name in $names) { Search-File $name }
-}
-
 $oldEncoding = $null
 try { $oldEncoding = [Console]::OutputEncoding; [Console]::OutputEncoding = $utf8 } catch { $oldEncoding = $null }
 try {
   if ($countOnly) { Write-Banner 'Matches in each file'; $printed = $true }
-  foreach ($arg in $args2) {
-    if (Test-Path -LiteralPath $arg -PathType Container) {
-      $dir = $arg
-      if ($dir.Length -gt 1) { $dir = $dir.TrimEnd('/', '\') }
-      Search-Folder $dir
-    } else {
-      Search-File $arg
-    }
-  }
+  Invoke-Parallel 'Search-File' @(Get-FilesToSearch) 'tmpRoot', 'utf8', 'exactMode', 'wordMode', 'foldedPatterns' |
+    ForEach-Object { Show-File $_ }
 
   if ($listMissing -and -not $countOnly) {
     if ($printed) { Write-Host '' }
