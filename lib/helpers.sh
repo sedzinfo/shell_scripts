@@ -184,6 +184,25 @@ in_parallel() {
   wait
 }
 
+# in_parallel for a script that shows what it finds as it goes: WORK runs in the background for
+# each of the arguments, up to 8 at a time, and SHOW in this shell, in the order of the
+# arguments, for each as soon as its WORK has ended. WORK leaves what it found in files, and SHOW
+# reads, counts and prints it. The twin of Invoke-Parallel in helpers.ps1
+in_order() {  # WORK SHOW argument ...
+  local work=$1 show=$2 next=0 i
+  shift 2
+  local args=("$@") started=()
+  for ((i = 0; i < ${#args[@]}; i++)); do
+    while [ $next -lt ${#args[@]} ] && [ $((next - i)) -lt 8 ]; do
+      "$work" "${args[next]}" &
+      started[next]=$!
+      next=$((next + 1))
+    done
+    wait "${started[i]}"
+    "$show" "${args[i]}"
+  done
+}
+
 # fetches the repositories whose folders are given, 8 at a time and without asking
 # anything; then, one at a time, those that needed a password, a passphrase or a new
 # host key, where ssh and git can ask as usual, and the worktrees of one repository that

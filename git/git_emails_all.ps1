@@ -98,41 +98,39 @@ if (Test-Path -LiteralPath $emails_file -PathType Leaf) {
 }
 
 # the repositories to look at: those named, whose origin is on the owner's GitHub account
-$repos = @(); $skipped = @(); $checked = 0
-foreach ($repository in Get-ChildItem -LiteralPath $Root -Directory | Sort-Object Name) {
-  $dir = $repository.FullName
-  $repo = $repository.Name
-  if (-not (Test-Path -LiteralPath (Join-Path $dir '.git'))) { continue }
-  if ($only.Count -gt 0 -and $only -notcontains $repo) { continue }
-  $checked++
-  if ($skip_repo.ContainsKey($repo)) { $skipped += [pscustomobject]@{ Name = $repo; Why = 'named in emails.txt' }; continue }
-  $url = git -C $dir remote get-url origin 2> $null
-  if ($LASTEXITCODE -ne 0) { $skipped += [pscustomobject]@{ Name = $repo; Why = 'no origin' }; continue }
-  # the account after the host (a login, a port or a www. may come first), never a credential
-  if ("$url" -notmatch '^([a-z][a-z0-9+.-]*://)?([^/@]*@)?(www\.)?github\.com(:[0-9]+)?[:/]+([^/@:]+)/') {
-    $skipped += [pscustomobject]@{ Name = $repo; Why = 'origin is not on GitHub' }
-  } elseif ($Matches[5] -ne $owner) {
-    $skipped += [pscustomobject]@{ Name = $repo; Why = "origin is $($Matches[5])'s" }
-  } else {
-    $repos += $dir
-  }
-}
-if ($checked -eq 0) {
+$dirs = @(Get-ChildItem -LiteralPath $Root -Directory | Sort-Object Name | Where-Object {
+  (Test-Path -LiteralPath (Join-Path $_.FullName '.git')) -and ($only.Count -eq 0 -or $only -contains $_.Name)
+} | ForEach-Object { $_.FullName })
+if ($dirs.Count -eq 0) {
   if ($only.Count -gt 0) { Write-Host "No git repositories named $($only -join ' ') in $Root" } else { Write-Host "No git repositories in $Root" }
   exit 1
 }
+$repos = @(); $skipped = @()
+foreach ($origin in Invoke-GitAll $dirs 'remote get-url origin') {
+  $repo = Split-Path $origin.Folder -Leaf
+  $why = ''
+  if ($skip_repo.ContainsKey($repo)) {
+    $why = 'named in emails.txt'
+  } elseif ($origin.Code -ne 0) {
+    $why = 'no origin'
+  } elseif ($origin.Output -notmatch '^([a-z][a-z0-9+.-]*://)?([^/@]*@)?(www\.)?github\.com(:[0-9]+)?[:/]+([^/@:]+)/') {
+    # the account after the host (a login, a port or a www. may come first), never a credential
+    $why = 'origin is not on GitHub'
+  } elseif ($Matches[5] -ne $owner) {
+    $why = "origin is $($Matches[5])'s"
+  }
+  if ($why) { $skipped += [pscustomobject]@{ Name = $repo; Why = $why } } else { $repos += $origin.Folder }
+}
 
-# mutool reads the PDF files; without it they are skipped. It is installed when missing
+# mutool reads the PDF files; without it they are skipped. One that is missing is installed only
+# when a repository has PDF files
 $need_pdf = $false
-foreach ($dir in $repos) {
-  $pdfs = @(Split-Nul (git -C $dir ls-files -z -- '*.[pP][dD][fF]' 2> $null))
-  if ($pdfs.Count -gt 0) { $need_pdf = $true; break }
+if (-not (Get-Command mutool -ErrorAction SilentlyContinue)) {
+  foreach ($dir in $repos) {
+    if (@(Split-Nul (git -C $dir ls-files -z -- '*.[pP][dD][fF]' 2> $null)).Count -gt 0) { $need_pdf = $true; break }
+  }
 }
-if ($need_pdf -and -not (Get-Command mutool -ErrorAction SilentlyContinue)) {
-  Write-Host 'Missing:'
-  Write-Host ('  {0,-14} {1,-26} package {2}' -f 'mutool', '(reads PDF files)', 'ArtifexSoftware.mutool')
-  Install-Program 'ArtifexSoftware.mutool'
-}
+if ($need_pdf) { Install-Missing 'mutool:ArtifexSoftware.mutool:reads PDF files' }
 $have_mutool = [bool](Get-Command mutool -ErrorAction SilentlyContinue)
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -203,20 +201,18 @@ function Test-Pointer([string]$path) {
   } catch { return $false } finally { if ($stream) { $stream.Dispose() } }
 }
 
-# the text of an Office file's parts, one by one: name and text of each XML part. Nothing, and
-# $null in $zipError, when it is not a zip archive of XML parts
+# the text of an Office file's parts: name and text of each XML part; nothing when the file is not
+# a zip archive of XML parts
 function Read-Office([string]$path) {
-  $script:zipError = $null
-  $zip = $null
+  $zip = $null; $parts = @()
   try {
     $zip = [IO.Compression.ZipFile]::OpenRead($path)
-    $parts = @($zip.Entries | Where-Object { $_.FullName -match '\.(xml|rels)$' })
-    if ($parts.Count -eq 0) { $script:zipError = $true; return }
-    foreach ($entry in $parts) {
+    $parts = @(foreach ($entry in $zip.Entries | Where-Object { $_.FullName -match '\.(xml|rels)$' }) {
       $reader = New-Object IO.StreamReader($entry.Open(), [Text.Encoding]::UTF8)
       try { [pscustomobject]@{ Name = $entry.FullName; Text = $reader.ReadToEnd() } } finally { $reader.Dispose() }
-    }
-  } catch { $script:zipError = $true } finally { if ($zip) { $zip.Dispose() } }
+    })
+  } catch { return } finally { if ($zip) { $zip.Dispose() } }
+  return $parts
 }
 
 # what is not searched, such as 2 binary files, 1 Git LFS pointer file
@@ -239,169 +235,192 @@ $notAddress = @{}
 foreach ($tld in 'png jpg jpeg gif svg webp ico bmp css js json map ts md txt html htm xml yml yaml rds rda csv pdf' -split ' ') { $notAddress[$tld] = $true }
 $sshHosts = @{ 'github.com' = $true; 'gitlab.com' = $true; 'bitbucket.org' = $true }
 
+# looks at a repository, on a thread of its own for Invoke-Parallel. Returns its folder Dir; the
+# addresses in its files: the Problems (Address and Where) and the Others (Count, Address and
+# Where); its Commits (Authored, Committed, Address and Note) and the Email for new ones; the
+# Unreadable files; and the numbers of Binary files, LFS Pointers and files NotRead, as mutool is
+# missing
+function Get-RepositoryFacts([string]$dir) {
+  $records = New-Object Collections.Generic.List[object]
+  $unreadable = @(); $binary = 0; $notRead = 0
+
+  # the text files: git grep reads the files of the working tree that git tracks, and not the
+  # binary ones. With -z a line is the file, the line number and the match, each ended by NUL
+  foreach ($line in git -C $dir grep -I -n -o -z -E $emailEre -- . @special 2> $null) {
+    $file, $at, $match = "$line" -split "`0", 3
+    if ($null -eq $match) { continue }
+    $records.Add([pscustomobject]@{ Where = "${file}:$at"; Address = $match })
+  }
+  $pointers = @(git -C $dir grep -I -l -e '^version https://git-lfs.github.com/spec/v1$' -- . @special 2> $null).Count
+  # not with an empty pattern, as Windows PowerShell 5.1 does not pass one on to git
+  $is_text = @{}
+  foreach ($file in Split-Nul (git -C $dir grep -I -l -z -e '^' 2> $null)) { $is_text[$file] = $true }
+
+  # the PDF and Office files, and a count of the binary files that are skipped
+  foreach ($file in Split-Nul (git -C $dir ls-files -z 2> $null)) {
+    $ext = ''
+    if ($file -like '*.*') { $ext = $file.Substring($file.LastIndexOf('.') + 1).ToLowerInvariant() }
+    $readable = $ext -in 'pdf', 'docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp'
+    # a text file was read above: most files are, so the disk is not asked about them
+    if (-not $readable -and $is_text.ContainsKey($file)) { continue }
+    $path = Join-Path $dir $file
+    # .NET, as Get-Item takes 10 ms for each file
+    $info = New-Object IO.FileInfo $path
+    if (-not $info.Exists) { continue }
+    if ($info.Attributes -band [IO.FileAttributes]::ReparsePoint -and (Get-Item -LiteralPath $path -Force).LinkType) { continue }
+    if (-not $readable) {
+      if ($info.Length -gt 0) { $binary++ }
+    } elseif (Test-Pointer $path) {
+      $pointers++
+    } elseif ($ext -ne 'pdf') {
+      $parts = @(Read-Office $path)
+      if ($parts.Count -eq 0) { $unreadable += "${file}: it is not a zip archive of XML parts"; continue }
+      foreach ($part in $parts) {
+        foreach ($m in [regex]::Matches($part.Text, $email)) {
+          $records.Add([pscustomobject]@{ Where = "$file, $($part.Name)"; Address = $m.Value })
+        }
+      }
+    } elseif (-not $have_mutool) {
+      $notRead++
+    } else {
+      $output = @(& mutool run $jsFile $path 2> $null)
+      if ($LASTEXITCODE -ne 0) {
+        $unreadable += "${file}: $((($output -join ' ') -replace '^Error: ', ''))"
+        continue
+      }
+      foreach ($line in $output) {
+        if (-not "$line") { continue }
+        $where, $address = "$line" -split "`t", 2
+        $records.Add([pscustomobject]@{ Where = "$file, $where"; Address = $address })
+      }
+      # the metadata that XMP keeps (no such object in many files: no error then)
+      foreach ($line in @(& mutool show -b $path trailer/Root/Metadata 2> $null)) {
+        foreach ($m in [regex]::Matches("$line", $email)) {
+          $records.Add([pscustomobject]@{ Where = "$file, XMP metadata"; Address = $m.Value })
+        }
+      }
+    }
+  }
+
+  # each address and place once, without what is no address, and without the allowed one: the
+  # problems, and the others with the number of places and the first three
+  $problems = New-Object Collections.Generic.List[object]
+  $seen = @{}; $count = @{}; $first = @{}
+  foreach ($record in $records) {
+    $address = $record.Address.ToLowerInvariant() -replace '^[._%+-]+', ''
+    $local, $domain = $address -split '@', 2
+    $tld = $domain.Substring($domain.LastIndexOf('.') + 1)
+    if ($notAddress.ContainsKey($tld)) { continue }
+    if ($local -ceq 'git' -and $sshHosts.ContainsKey($domain)) { continue }
+    if ($good.ContainsKey($address)) { continue }
+    $key = "$address`t$($record.Where)"
+    if ($seen.ContainsKey($key)) { continue }
+    $seen[$key] = $true
+    if ($bad.ContainsKey($address)) {
+      $problems.Add([pscustomobject]@{ Address = $address; Where = $record.Where })
+      continue
+    }
+    $count[$address] = 1 + [int]$count[$address]
+    if ($count[$address] -le 3) { $first[$address] = @($first[$address]) + $record.Where }
+  }
+  $others = @(Get-OrdinalSorted @($count.Keys | ForEach-Object { '{0:D9}' -f (999999999 - $count[$_]) + "`t$_" }) | ForEach-Object {
+    $address = ($_ -split "`t", 2)[1]
+    $more = if ($count[$address] -gt 3) { " and $($count[$address] - 3) more" } else { '' }
+    $where = @($first[$address] | Where-Object { $_ }) -join '; '
+    [pscustomobject]@{ Count = $count[$address]; Address = $address; Where = $where + $more }
+  })
+
+  # the addresses of the commits: authors and committers of every branch and tag
+  $authored = @{}; $committed = @{}
+  foreach ($line in git -C $dir log --all '--format=%ae%x09%ce' 2> $null) {
+    $a, $c = "$line".ToLowerInvariant() -split "`t", 2
+    if (-not $a) { $a = '(empty)' }
+    if (-not $c) { $c = '(empty)' }
+    $authored[$a] = 1 + [int]$authored[$a]; $committed[$c] = 1 + [int]$committed[$c]
+  }
+  $everyone = @(@($authored.Keys) + @($committed.Keys) | Select-Object -Unique)
+  $commits = @(Get-OrdinalSorted @($everyone | ForEach-Object {
+    '{0:D9}' -f (999999999 - [int]$authored[$_] - [int]$committed[$_]) + "`t$_"
+  }) | ForEach-Object {
+    $address = ($_ -split "`t", 2)[1]
+    $note = ''
+    if ($bad.ContainsKey($address)) { $note = '(on your list: must not appear)' }
+    elseif ($good.ContainsKey($address)) { $note = '(your allowed address)' }
+    [pscustomobject]@{ Authored = [int]$authored[$address]; Committed = [int]$committed[$address]; Address = $address; Note = $note }
+  })
+
+  return [pscustomobject]@{
+    Dir = $dir; Problems = $problems; Others = $others; Commits = $commits
+    Email = git -C $dir config user.email 2> $null
+    Unreadable = $unreadable; Binary = $binary; Pointers = $pointers; NotRead = $notRead
+  }
+}
+
+# shows what Get-RepositoryFacts found in a repository, and adds it to the totals
+$problem_repos = @(); $problem_count = 0; $read_failed = 0
+$total_binary = 0; $total_pointers = 0; $tool_missing = 0
+function Show-Repository($facts) {
+  $repo = Split-Path $facts.Dir -Leaf
+  Write-Host ''
+  Write-Banner $repo
+  if ($facts.Problems.Count -gt 0) {
+    $script:problem_repos += $repo; $script:problem_count += $facts.Problems.Count
+    $width = [math]::Max(5, ($facts.Problems | ForEach-Object { $_.Where.Length } | Measure-Object -Maximum).Maximum)
+    Write-Host '  Must not appear:'
+    Write-Host "    $('Where'.PadRight($width))  Address" -ForegroundColor DarkGray
+    foreach ($item in $facts.Problems) {
+      Write-Host "    $($item.Where.PadRight($width))  " -NoNewline
+      Write-Host $item.Address -ForegroundColor Red
+    }
+  }
+  if ($facts.Others.Count -gt 0) {
+    if ($have_config) { Write-Host '  Other addresses in files:' } else { Write-Host '  Addresses in files:' }
+    $width = [math]::Max(7, ($facts.Others | ForEach-Object { $_.Address.Length } | Measure-Object -Maximum).Maximum)
+    Write-Host "    Places  $('Address'.PadRight($width))  Where" -ForegroundColor DarkGray
+    foreach ($item in $facts.Others) {
+      Write-Host ('    {0,6}  {1}  {2}' -f $item.Count, $item.Address.PadRight($width), $item.Where)
+    }
+  }
+  if ($facts.Problems.Count -eq 0 -and $facts.Others.Count -eq 0) { Write-Host '  No addresses in files' }
+
+  if ($facts.Commits.Count -gt 0) {
+    $width = [math]::Max(7, ($facts.Commits | ForEach-Object { $_.Address.Length } | Measure-Object -Maximum).Maximum)
+    Write-Host '  Commit addresses (git log --all):'
+    Write-Host '    Authored  Committed  Address' -ForegroundColor DarkGray
+    foreach ($item in $facts.Commits) {
+      Write-Host ('    {0,8}  {1,9}  ' -f $item.Authored, $item.Committed) -NoNewline
+      if ($item.Note) {
+        Write-Host $item.Address.PadRight($width) -NoNewline
+        Write-Host "  $($item.Note)" -ForegroundColor DarkGray
+      } else {
+        Write-Host $item.Address
+      }
+    }
+  } else {
+    Write-Host '  No commits'
+  }
+  $shown = if ($facts.Email) { $facts.Email } else { 'not set' }
+  Write-Host "  user.email for new commits: $shown"
+
+  if ($facts.Binary -gt 0 -or $facts.Pointers -gt 0) { Write-Host "  Not searched: $(Format-NotSearched $facts.Binary $facts.Pointers)" }
+  foreach ($item in $facts.Unreadable) { Write-Host "  Could not be read: $item" -ForegroundColor Yellow }
+  $script:read_failed += @($facts.Unreadable).Count
+  $script:total_binary += $facts.Binary; $script:total_pointers += $facts.Pointers
+  $script:tool_missing += $facts.NotRead
+}
+
 $jsFile = Join-Path ([IO.Path]::GetTempPath()) "git_emails_all_$PID.js"
 # Windows PowerShell reads what a program prints with the code page of the console, so Greek
 # is garbled unless it is UTF-8 (what git and mutool print); the old setting comes back at the end
 $oldEncoding = $null
 try { $oldEncoding = [Console]::OutputEncoding; [Console]::OutputEncoding = New-Object Text.UTF8Encoding($false) } catch { $oldEncoding = $null }
 $oldLocale = $env:LC_ALL
-$problem_repos = @(); $problem_count = 0; $read_failed = 0
-$total_binary = 0; $total_pointers = 0; $tool_missing = 0
-
 try {
   [IO.File]::WriteAllText($jsFile, $jsCode)
   # git grep and the matching are the same as in the bash script
   $env:LC_ALL = 'C'
-  foreach ($dir in $repos) {
-    $repo = Split-Path $dir -Leaf
-    $records = New-Object Collections.Generic.List[object]
-    $unreadable = @(); $binary = 0
-
-    # the text files: git grep reads the files of the working tree that git tracks, and not the
-    # binary ones. With -z a line is the file, the line number and the match, each ended by NUL
-    foreach ($line in git -C $dir grep -I -n -o -z -E $emailEre -- . @special 2> $null) {
-      $file, $at, $match = "$line" -split "`0", 3
-      if ($null -eq $match) { continue }
-      $records.Add([pscustomobject]@{ Where = "${file}:$at"; Address = $match })
-    }
-    $pointers = @(git -C $dir grep -I -l -e '^version https://git-lfs.github.com/spec/v1$' -- . @special 2> $null).Count
-    $is_text = @{}
-    foreach ($file in Split-Nul (git -C $dir grep -I -l -z -e '' 2> $null)) { $is_text[$file] = $true }
-
-    # the PDF and Office files, and a count of the binary files that are skipped
-    foreach ($file in Split-Nul (git -C $dir ls-files -z 2> $null)) {
-      $path = Join-Path $dir $file
-      if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { continue }
-      if ((Get-Item -LiteralPath $path -Force).LinkType) { continue }
-      $ext = ''
-      if ($file -like '*.*') { $ext = $file.Substring($file.LastIndexOf('.') + 1).ToLowerInvariant() }
-      if ($ext -in 'pdf', 'docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp') {
-        if (Test-Pointer $path) { $pointers++; continue }
-        if ($ext -eq 'pdf') {
-          if (-not $have_mutool) { $tool_missing++; continue }
-          $output = @(& mutool run $jsFile $path 2> $null)
-          if ($LASTEXITCODE -ne 0) {
-            $unreadable += "${file}: $((($output -join ' ') -replace '^Error: ', ''))"
-            continue
-          }
-          foreach ($line in $output) {
-            if (-not "$line") { continue }
-            $where, $address = "$line" -split "`t", 2
-            $records.Add([pscustomobject]@{ Where = "$file, $where"; Address = $address })
-          }
-          # the metadata that XMP keeps (no such object in many files: no error then)
-          foreach ($line in @(& mutool show -b $path trailer/Root/Metadata 2> $null)) {
-            foreach ($m in [regex]::Matches("$line", $email)) {
-              $records.Add([pscustomobject]@{ Where = "$file, XMP metadata"; Address = $m.Value })
-            }
-          }
-        } else {
-          $parts = @(Read-Office $path)
-          if ($script:zipError) { $unreadable += "${file}: it is not a zip archive of XML parts"; continue }
-          foreach ($part in $parts) {
-            foreach ($m in [regex]::Matches($part.Text, $email)) {
-              $records.Add([pscustomobject]@{ Where = "$file, $($part.Name)"; Address = $m.Value })
-            }
-          }
-        }
-      } elseif (-not $is_text.ContainsKey($file) -and (Get-Item -LiteralPath $path -Force).Length -gt 0) {
-        $binary++
-      }
-    }
-
-    # one line for each address and place, the addresses that are no addresses left out, the
-    # allowed one too: kind (bad or other), address, where
-    $found = New-Object Collections.Generic.List[object]
-    $seen = @{}
-    foreach ($record in $records) {
-      $address = $record.Address.ToLowerInvariant() -replace '^[._%+-]+', ''
-      $local, $domain = $address -split '@', 2
-      $tld = $domain.Substring($domain.LastIndexOf('.') + 1)
-      if ($notAddress.ContainsKey($tld)) { continue }
-      if ($local -ceq 'git' -and $sshHosts.ContainsKey($domain)) { continue }
-      if ($good.ContainsKey($address)) { continue }
-      $kind = if ($bad.ContainsKey($address)) { 'bad' } else { 'other' }
-      $key = "$kind`t$address`t$($record.Where)"
-      if (-not $seen.ContainsKey($key)) { $seen[$key] = $true; $found.Add([pscustomobject]@{ Kind = $kind; Address = $address; Where = $record.Where }) }
-    }
-    $problems = @($found | Where-Object { $_.Kind -eq 'bad' })
-    # the other addresses, once each, with the number of places and the first three
-    $count = @{}; $where = @{}
-    foreach ($item in $found | Where-Object { $_.Kind -eq 'other' }) {
-      $a = $item.Address
-      if (-not $count.ContainsKey($a)) { $count[$a] = 0; $where[$a] = '' }
-      $count[$a]++
-      if ($count[$a] -le 3) { $where[$a] += $(if ($count[$a] -gt 1) { '; ' } else { '' }) + $item.Where }
-    }
-    $others = @(Get-OrdinalSorted @($count.Keys | ForEach-Object { '{0:D9}' -f (999999999 - $count[$_]) + "`t$_" }) | ForEach-Object {
-      $a = ($_ -split "`t", 2)[1]
-      $more = if ($count[$a] -gt 3) { " and $($count[$a] - 3) more" } else { '' }
-      [pscustomobject]@{ Count = $count[$a]; Address = $a; Where = $where[$a] + $more }
-    })
-
-    Write-Host ''
-    Write-Banner $repo
-    if ($problems.Count -gt 0) {
-      $problem_repos += $repo; $problem_count += $problems.Count
-      $width = [math]::Max(5, ($problems | ForEach-Object { $_.Where.Length } | Measure-Object -Maximum).Maximum)
-      Write-Host '  Must not appear:'
-      Write-Host "    $('Where'.PadRight($width))  Address" -ForegroundColor DarkGray
-      foreach ($item in $problems) {
-        Write-Host "    $($item.Where.PadRight($width))  " -NoNewline
-        Write-Host $item.Address -ForegroundColor Red
-      }
-    }
-    if ($others.Count -gt 0) {
-      if ($have_config) { Write-Host '  Other addresses in files:' } else { Write-Host '  Addresses in files:' }
-      $width = [math]::Max(7, ($others | ForEach-Object { $_.Address.Length } | Measure-Object -Maximum).Maximum)
-      Write-Host "    Places  $('Address'.PadRight($width))  Where" -ForegroundColor DarkGray
-      foreach ($item in $others) {
-        Write-Host ('    {0,6}  {1}  {2}' -f $item.Count, $item.Address.PadRight($width), $item.Where)
-      }
-    }
-    if ($problems.Count -eq 0 -and $others.Count -eq 0) { Write-Host '  No addresses in files' }
-
-    # the addresses of the commits: authors and committers of every branch and tag
-    $authored = @{}; $committed = @{}
-    foreach ($line in git -C $dir log --all '--format=%ae%x09%ce' 2> $null) {
-      $a, $c = "$line".ToLowerInvariant() -split "`t", 2
-      if (-not $a) { $a = '(empty)' }
-      if (-not $c) { $c = '(empty)' }
-      $authored[$a] = 1 + [int]$authored[$a]; $committed[$c] = 1 + [int]$committed[$c]
-    }
-    $everyone = @($authored.Keys) + @($committed.Keys) | Select-Object -Unique
-    $email_now = git -C $dir config user.email 2> $null
-    if ($everyone.Count -gt 0) {
-      $keys = Get-OrdinalSorted @($everyone | ForEach-Object { '{0:D9}' -f (999999999 - [int]$authored[$_] - [int]$committed[$_]) + "`t$_" })
-      $width = [math]::Max(7, ($everyone | ForEach-Object { $_.Length } | Measure-Object -Maximum).Maximum)
-      Write-Host '  Commit addresses (git log --all):'
-      Write-Host '    Authored  Committed  Address' -ForegroundColor DarkGray
-      foreach ($entry in $keys) {
-        $address = ($entry -split "`t", 2)[1]
-        $note = ''
-        if ($bad.ContainsKey($address)) { $note = '(on your list: must not appear)' }
-        elseif ($good.ContainsKey($address)) { $note = '(your allowed address)' }
-        Write-Host ('    {0,8}  {1,9}  ' -f [int]$authored[$address], [int]$committed[$address]) -NoNewline
-        if ($note) {
-          Write-Host $address.PadRight($width) -NoNewline
-          Write-Host "  $note" -ForegroundColor DarkGray
-        } else {
-          Write-Host $address
-        }
-      }
-    } else {
-      Write-Host '  No commits'
-    }
-    $shown = if ($email_now) { $email_now } else { 'not set' }
-    Write-Host "  user.email for new commits: $shown"
-
-    if ($binary -gt 0 -or $pointers -gt 0) { Write-Host "  Not searched: $(Format-NotSearched $binary $pointers)" }
-    foreach ($item in $unreadable) {
-      Write-Host "  Could not be read: $item" -ForegroundColor Yellow
-      $read_failed++
-    }
-    $total_binary += $binary; $total_pointers += $pointers
-  }
+  Invoke-Parallel 'Get-RepositoryFacts' $repos 'email', 'emailEre', 'special', 'have_mutool', 'jsFile', 'notAddress', 'sshHosts', 'good', 'bad' |
+    ForEach-Object { Show-Repository $_ }
 } finally {
   $env:LC_ALL = $oldLocale
   if ($oldEncoding) { try { [Console]::OutputEncoding = $oldEncoding } catch { Write-Verbose 'The console encoding could not be restored.' } }

@@ -254,6 +254,49 @@ function Get-Relative([string]$path) {
   return $path
 }
 
+# runs the function of the script named $function for each of the items, up to 8 at a time, and
+# returns the last thing that each of them returned ($null for none), in the order of the items
+# and each as soon as it is ready, so a pipe can show them as they come. They run on threads of
+# their own, which have the functions of the script and of this file, but of its variables only
+# those named in $variables, and what they change there stays there. The twin of in_order in
+# helpers.sh
+function Invoke-Parallel([string]$function, [object[]]$items, [string[]]$variables) {
+  # a run that fails ends the script: without its answer, what follows would be wrong
+  $ErrorActionPreference = 'Stop'
+  if ($items.Count -eq 0) { return }
+  $state = [System.Management.Automation.Runspaces.InitialSessionState]::CreateDefault()
+  $files = $PSCommandPath, (Get-Item -LiteralPath "function:$function").ScriptBlock.File
+  foreach ($one in Get-ChildItem function: | Where-Object { $_.ScriptBlock.File -in $files }) {
+    $state.Commands.Add((New-Object System.Management.Automation.Runspaces.SessionStateFunctionEntry $one.Name, $one.Definition))
+  }
+  foreach ($name in $variables) {
+    $value = Get-Variable -Name $name -ValueOnly
+    $state.Variables.Add((New-Object System.Management.Automation.Runspaces.SessionStateVariableEntry $name, $value, ''))
+  }
+  $pool = [runspacefactory]::CreateRunspacePool(1, 8, $state, $Host)
+  $pool.Open()
+  try {
+    $runs = foreach ($item in $items) {
+      $shell = [powershell]::Create()
+      $shell.RunspacePool = $pool
+      # a thread starts in the folder that the process started in, not in PowerShell's
+      $null = $shell.AddScript('param($folder, $function, $item) Set-Location -LiteralPath $folder; & $function $item')
+      $null = $shell.AddArgument((Get-Location).Path).AddArgument($function).AddArgument($item)
+      [pscustomobject]@{ Shell = $shell; Handle = $shell.BeginInvoke() }
+    }
+    foreach ($run in $runs) {
+      # in short waits, as Ctrl+C ends the script only between two of them
+      while (-not $run.Handle.AsyncWaitHandle.WaitOne(100)) { }
+      $returned = @($run.Shell.EndInvoke($run.Handle))
+      foreach ($problem in $run.Shell.Streams.Error) { Write-Error -ErrorRecord $problem -ErrorAction Continue }
+      $run.Shell.Dispose()
+      if ($returned.Count -gt 0) { $returned[-1] } else { $null }
+    }
+  } finally {
+    $pool.Dispose()
+  }
+}
+
 # runs git with the same arguments in each of the folders, 8 at a time, as starting git takes
 # 0.2 seconds on Windows. Returns, in the order of the folders, how each went: its Folder, its
 # exit Code, its Output, and what it Said (errors and warnings). The git commands get $variables

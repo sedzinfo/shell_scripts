@@ -163,10 +163,6 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
 - `--delete-merged` has run only in test repositories (2026-12-17), never in a real one.
 - A fetch that fails stops the deleting in that repository; `--no-fetch` does not. Decide
   whether it should.
-- `fetch_all` / `Invoke-FetchAll` take no git options, so the script sets `fetch.prune`
-  through `GIT_CONFIG_COUNT` (git 2.31 or newer). An argument for git options would be plainer.
-- The titles of `totals` / `Write-Totals` are fixed, so the deleted branches show as
-  *succeeded* and the kept ones as *nothing done*.
 
 ## git_emails_all
 
@@ -247,10 +243,6 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
 - With two folders, an earlier `NAME_compare.xlsx` that lies in one of them counts as a
   workbook ("Only in after"). `pdf_compress` leaves its own copies out. Decide.
 - Only `.xlsx` files are compared, not `.xlsm` or `.xls`. Decide whether they should be.
-- `pdf_compare` and `xlsx_compare` repeat about 100 lines of the same logic: two files or two
-  folders paired by name, the name of the output, the question for an output that exists, and
-  the lists of files on one side only. A helper in lib could take the extension and the output
-  name.
 
 ## hw_disks
 
@@ -293,11 +285,6 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
   until `apt autoremove`, the check misses the reboot.
 - `SSH_HEALTH_ROOT`, in the script sent to the machines, exists only for the tests (it stands
   for `/`); it is empty in real use.
-- The reading of the list of machines (`ssh -G`, the labels, the duplicates) is copied in
-  `ssh_run_all`, `ssh_health_all`, `ddns_check` and `setup/ssh_setup_keys`, bash and
-  PowerShell. The lib move of 2026-12-17 took only `parse_line` (see Copies of the lib
-  helpers): `ssh_health_all` and `ddns_check` read the list for different things, so a
-  `read_machines` in lib would have to allow for both.
 
 ## ddns_check
 
@@ -323,58 +310,13 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
 - A 404 for a universe (seen once, while R-universe was rebuilding) shows as "No R-universe for
   the owner" and is not tried again. Decide whether it should be.
 
-## r_prepare_all
-
-- Its install step is its own copy of `r_install_all`, with less in it (2026-12-18): a package
-  in two folders is installed twice, and the last one wins; `R CMD INSTALL` gets no `-l`, so
-  there is no other library when R's first one cannot be written to; and a failure for a
-  missing package gets no hint to `r_install_dependencies`. Its other steps run the script of
-  this folder that does them: this one could run `r_install_all.sh` too.
-
 ## Copies of the lib helpers
 
-- On 2026-12-17 these moved into lib from the new scripts: `pad`, `cell` / `Write-Cell`,
-  `join_list` / `Join-List`, `is_number` / `Test-Number`, `pdf_names` / `Get-PdfNames`,
-  `parse_line` / `ConvertFrom-MachineLine`, and in PowerShell `Join-Name` and `Get-FullPath`.
-  Older scripts still have their own copies. Each could use lib's, after a before/after run
-  shows that its output does not change:
-  - `parse_line`: `ssh_run_all.sh`, `setup/ssh_setup_keys.sh`, `setup/shiny_server_install.sh`,
-    `setup/shiny_server_https.sh`, `r/r_install_dependencies_all.sh`, `r/r_shiny_deploy_all.sh`
-  - `ConvertFrom-MachineLine`: `ssh_run_all.ps1`, `setup/ssh_setup_keys.ps1`
-  - `join_list`: `r/r_actions_all.sh`; `pad`: `git/git_emails_all.sh`; `Join-Name` and
-    `Get-FullPath`: `pdf/pdf_compare.ps1`
-  - `Expand-Wildcard` (in lib since 2026-12-18, for `pdf_comments.ps1`): `pdf/pdf_info.ps1`,
-    `pdf/pdf_fonts.ps1` and `pdf/pdf_compress.ps1` (lib's keeps the slash as it was typed;
-    `pdf_info.ps1` always writes `\`, `pdf_fonts.ps1` always `/`)
-- Still copied, with no version in lib: `ConvertTo-Argument` and `Resolve-Machine` (in
-  `ssh_run_all.ps1`, `ssh_health_all.ps1` and `setup/ssh_setup_keys.ps1`) and `Start-Program`
-  (in `ssh_run_all.ps1` and `ssh_health_all.ps1`). `ddns_check.ps1` and `lan_devices.ps1` each
-  build their own runspace pool: an `Invoke-Parallel` in lib, the counterpart of `in_parallel`,
-  could serve both.
+- `ddns_check.ps1` and `lan_devices.ps1` each build their own runspace pool: an
+  `Invoke-Parallel` in lib, the counterpart of `in_parallel`, could serve both.
 - `branch_of` / `Get-Branch` (the branch, read without `--short`) is copied in `git_pull_all`
   and `git_push_prepared_all`, bash and PowerShell (2026-12-18). It could move
   into lib, which takes the copy of `git_push_prepared_all` out: decide.
-- The packing of a script for ssh (gzip, then base64, without the `\r`) is copied in
-  `setup/shiny_server_install`, `setup/shiny_server_https`, `r_install_dependencies_all`,
-  `r_shiny_deploy_all` and, since 2026-12-18, `ssh_run_all`, bash and PowerShell
-  (`ssh_health_all` packs with base64 only). `shiny_server_install.sh` and
-  `shiny_server_https.sh` cannot load lib, as they run on the machine too.
-- PowerShell has no counterpart in lib of `ask_folder` and of `package_files` /
-  `package_name` / `wanted` (2026-12-18): 21 `.ps1` files ask for the folder with a loop of
-  their own, and 11 search for the DESCRIPTION files with code of their own. These are the
-  lines the scripts repeat most; two functions in `lib/helpers.ps1` could take them.
-- Also copied (2026-12-18): `Install-Missing`, the same 23 lines in `git_clone_all.ps1` and
-  `r_actions_all.ps1` (the counterpart of `check_packages`, which lib has for bash only);
-  `Protect-Argument` and `Read-Output` in `ssh_run_all.ps1` and `setup/ssh_setup_keys.ps1`;
-  `Get-PageCount` in `pdf_compare.ps1` and `pdf_compress.ps1`; `Split-Nul` in
-  `git_emails_all.ps1` and `git_large_files_all.ps1`; `uses_lfs` in `git_large_files_all.sh`
-  and `r_universe_all.sh` (two versions). A size in bytes is written by 11 functions of their
-  own, not all in the same way: `Format-Size` and `Format-Bytes` in six `.ps1` files, and
-  `mb`, `size`, `gb`, `human` and `size_text` in five `.sh` files (`size` in units of 1000,
-  as git lfs writes them).
-- `pdf_names` also gives a link to a folder whose name ends in `.pdf`, which `Get-PdfNames`
-  leaves out (2026-12-18). `pdf_compare.sh` leaves it out itself (`! -xtype d`); `pdf_info.sh`
-  and `pdf_fonts.sh` do not. With that test in `pdf_names`, all would.
 
 ## Fewer scripts
 

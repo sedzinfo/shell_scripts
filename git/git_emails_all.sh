@@ -87,9 +87,11 @@ fi
 
 # the repositories to look at: those named, whose origin is on the owner's GitHub account
 repos=(); skipped=(); checked=0
+# the account after the host (a login, a port or a www. may come first), never a credential
+github='^([a-z][a-z0-9+.-]*://)?([^/@]*@)?(www\.)?github\.com(:[0-9]+)?[:/]+([^/@:]+)/'
 for dir in "$root"/*; do
   [ -e "$dir/.git" ] || continue
-  repo=$(basename "$dir")
+  repo=${dir##*/}
   wanted "$repo" || continue
   checked=$((checked + 1))
   if [ -n "${skip_repo[$repo]:-}" ]; then
@@ -98,8 +100,10 @@ for dir in "$root"/*; do
   if ! url=$(git -C "$dir" remote get-url origin 2> /dev/null); then
     skipped+=("$repo|no origin"); continue
   fi
-  # the account after the host (a login, a port or a www. may come first), never a credential
-  account=$(sed -nE 's#^([a-z][a-z0-9+.-]*://)?([^/@]*@)?(www\.)?github\.com(:[0-9]+)?[:/]+([^/@:]+)/.*$#\5#Ip' <<< "$url")
+  account=""
+  shopt -s nocasematch
+  [[ "$url" =~ $github ]] && account=${BASH_REMATCH[5]}
+  shopt -u nocasematch
   if [ -z "$account" ]; then
     skipped+=("$repo|origin is not on GitHub")
   elif [ "${account,,}" != "${owner,,}" ]; then
@@ -112,16 +116,23 @@ if [ $checked -eq 0 ]; then
   echo "No git repositories${only[*]:+ named ${only[*]}} in $root"; exit 1
 fi
 
-# mutool reads the PDF files, and unzip the Office files, so without them those are skipped
-need_pdf=0; need_office=0
-for dir in "${repos[@]}"; do
-  [ -n "$(git -C "$dir" ls-files -- '*.[pP][dD][fF]' | head -n 1)" ] && need_pdf=1
-  [ -n "$(git -C "$dir" ls-files -- '*.[dD][oO][cC][xX]' '*.[xX][lL][sS][xX]' '*.[pP][pP][tT][xX]' \
-    '*.[oO][dD][tTsSpP]' | head -n 1)" ] && need_office=1
-done
-packages=()
-[ $need_pdf -eq 1 ] && packages+=('mutool:mupdf-tools:reads PDF files')
-[ $need_office -eq 1 ] && packages+=('unzip:unzip:reads Office files')
+# mutool reads the PDF files, and unzip the Office files, so without them those are skipped. One
+# that is missing is asked about only when a repository has files for it
+has_files() {  # pattern ...
+  local dir
+  for dir in "${repos[@]}"; do
+    [ -n "$(git -C "$dir" ls-files -- "$@" | head -n 1)" ] && return 0
+  done
+  return 1
+}
+need_pdf=0; need_office=0; packages=()
+if ! command -v mutool > /dev/null && has_files '*.[pP][dD][fF]'; then
+  need_pdf=1; packages+=('mutool:mupdf-tools:reads PDF files')
+fi
+if ! command -v unzip > /dev/null &&
+   has_files '*.[dD][oO][cC][xX]' '*.[xX][lL][sS][xX]' '*.[pP][pP][tT][xX]' '*.[oO][dD][tTsSpP]'; then
+  need_office=1; packages+=('unzip:unzip:reads Office files')
+fi
 [ ${#packages[@]} -gt 0 ] && check_packages "${packages[@]}"
 have_mutool=0; have_unzip=0
 command -v mutool > /dev/null && have_mutool=1
@@ -182,32 +193,32 @@ special=(); for e in pdf docx xlsx pptx odt ods odp; do special+=(":(exclude,ica
 # whether a file is a Git LFS pointer, the few lines that stand for a file kept in LFS
 is_pointer() { [ "$(head -c 23 "$1" 2> /dev/null | tr -d '\0')" = 'version https://git-lfs' ]; }
 
-# the addresses of a PDF or Office file, as where<TAB>address, appended to $records. The
-# unreadable ones are listed in unreadable
-records="$tmp/records"
-unreadable=()
+# the addresses of a PDF or Office file, as where<TAB>address, added to the file records of
+# look_at; a file that cannot be read gets a line in its file unreadable
 read_pdf() {  # file path, name
   local output
   if ! output=$(mutool run "$js" "$1" 2> /dev/null); then
-    unreadable+=("$2: ${output#Error: }"); return
+    echo "$2: ${output#Error: }" >> "$found/unreadable"; return
   fi
-  [ -n "$output" ] && awk -F'\t' -v name="$2" '{ print name ", " $1 "\t" $2 }' <<< "$output" >> "$records"
+  [ -n "$output" ] && awk -F'\t' -v name="$2" '{ print name ", " $1 "\t" $2 }' <<< "$output" >> "$found/records"
   # the metadata that XMP keeps (no such object in many files: no error then)
   mutool show -b "$1" trailer/Root/Metadata 2> /dev/null |
-    LC_ALL=C grep -aoE "$email" | awk -v name="$2" '{ print name ", XMP metadata\t" $0 }' >> "$records"
+    LC_ALL=C grep -aoE "$email" | awk -v name="$2" '{ print name ", XMP metadata\t" $0 }' >> "$found/records"
   return 0
 }
 read_office() {  # file path, name
   local part
   local -a parts
   if ! mapfile -t parts < <(unzip -Z1 "$1" 2> /dev/null | grep -E '\.(xml|rels)$') || [ ${#parts[@]} -eq 0 ]; then
-    unreadable+=("$2: it is not a zip archive of XML parts"); return
+    echo "$2: it is not a zip archive of XML parts" >> "$found/unreadable"; return
   fi
-  # one look at all the parts, as most files have no address
-  unzip -p "$1" '*.xml' '*.rels' 2> /dev/null | LC_ALL=C grep -aqE "$email" || return 0
+  # one look at the whole file, as most have no address ('*.xml' would not do: the * of the unzip
+  # of Git Bash stops at a /)
+  unzip -p "$1" 2> /dev/null | LC_ALL=C grep -aqE "$email" || return 0
   for part in "${parts[@]}"; do
-    unzip -p "$1" "$part" 2> /dev/null | LC_ALL=C grep -aoE "$email" |
-      awk -v name="$2" -v part="$part" '{ print name ", " part "\t" $0 }' >> "$records"
+    # a [ in a name, as in [Content_Types].xml, is [[] for unzip
+    unzip -p "$1" "${part//\[/[[]}" 2> /dev/null | LC_ALL=C grep -aoE "$email" |
+      awk -v name="$2" -v part="$part" '{ print name ", " part "\t" $0 }' >> "$found/records"
   done
   return 0
 }
@@ -230,39 +241,44 @@ widest() {
   echo "$w"
 }
 
-problem_repos=(); problem_count=0; read_failed=0
-total_binary=0; total_pointers=0; tool_missing=0
-for dir in "${repos[@]}"; do
-  repo=$(basename "$dir")
-  : > "$records"; unreadable=(); binary=0; pointers=0
+# looks at the repository with this number in repos, in the background for in_order, and leaves
+# what it finds for show in files: problems, others, commits, unreadable and numbers
+look_at() {
+  local dir=${repos[$1]} found="$tmp/$1" file path ext binary=0 pointers not_read=0
+  local -A is_text=()
+  mkdir "$found"; : > "$found/unreadable"
 
   # the text files: git grep reads the files of the working tree that git tracks, and not the
   # binary ones. With -z a line is the file, the line number and the match, each ended by NUL
   LC_ALL=C git -C "$dir" grep -I -n -o -z -E "$email" -- . "${special[@]}" 2> /dev/null | tr '\0' '\t' |
-    awk -F'\t' '{ print $1 ":" $2 "\t" $3 }' >> "$records"
+    awk -F'\t' '{ print $1 ":" $2 "\t" $3 }' > "$found/records"
   pointers=$(git -C "$dir" grep -I -l -e '^version https://git-lfs.github.com/spec/v1$' -- . "${special[@]}" 2> /dev/null | wc -l)
-  declare -A is_text=()
-  while IFS= read -r -d '' file; do is_text[$file]=1; done < <(git -C "$dir" grep -I -l -z -e '' 2> /dev/null)
+  # not with an empty pattern, as Windows PowerShell 5.1 does not pass one on to git
+  while IFS= read -r -d '' file; do is_text[$file]=1; done < <(git -C "$dir" grep -I -l -z -e '^' 2> /dev/null)
 
   # the PDF and Office files, and a count of the binary files that are skipped
   while IFS= read -r -d '' file; do
+    ext=""; [[ "$file" == *.* ]] && ext=${file##*.}
+    ext=${ext,,}
+    case "$ext" in
+      pdf|docx|xlsx|pptx|odt|ods|odp) ;;
+      # a text file was read above: most files are, so the disk is not asked about them
+      *) [ -n "${is_text[$file]:-}" ] && continue ;;
+    esac
     path="$dir/$file"
     [ -f "$path" ] || continue
     [ -L "$path" ] && continue
-    ext=""; [[ "$file" == *.* ]] && ext=${file##*.}
-    case "${ext,,}" in
+    case "$ext" in
       pdf|docx|xlsx|pptx|odt|ods|odp)
         if is_pointer "$path"; then pointers=$((pointers + 1)); continue; fi
-        if [ "${ext,,}" = pdf ]; then
-          if [ $have_mutool -eq 1 ]; then read_pdf "$path" "$file"; else tool_missing=$((tool_missing + 1)); fi
+        if [ "$ext" = pdf ]; then
+          if [ $have_mutool -eq 1 ]; then read_pdf "$path" "$file"; else not_read=$((not_read + 1)); fi
         else
-          if [ $have_unzip -eq 1 ]; then read_office "$path" "$file"; else tool_missing=$((tool_missing + 1)); fi
+          if [ $have_unzip -eq 1 ]; then read_office "$path" "$file"; else not_read=$((not_read + 1)); fi
         fi ;;
-      *)
-        [ -n "${is_text[$file]:-}" ] || { [ -s "$path" ] && binary=$((binary + 1)); } ;;
+      *) [ -s "$path" ] && binary=$((binary + 1)) ;;
     esac
   done < <(git -C "$dir" ls-files -z)
-  unset is_text
 
   # one line for each address and place, the addresses that are no addresses left out, the
   # allowed one too: kind (bad or other), address, where
@@ -283,18 +299,43 @@ for dir in "${repos[@]}"; do
       if (address in ok) next
       line = ((address in bad) ? "bad" : "other") "\t" address "\t" $1
       if (!(line in seen)) { seen[line] = 1; print line }
-    }' "$records" > "$tmp/found"
-
-  mapfile -t problems < <(awk -F'\t' '$1 == "bad" { print $3 "\t" $2 }' "$tmp/found")
+    }' "$found/records" > "$found/addresses"
+  awk -F'\t' '$1 == "bad" { print $3 "\t" $2 }' "$found/addresses" > "$found/problems"
   # the other addresses, once each, with the number of places and the first three
-  mapfile -t others < <(awk -F'\t' '
+  awk -F'\t' '
     $1 == "other" {
       if (!($2 in count)) order[++n] = $2
       count[$2]++
       if (count[$2] <= 3) where[$2] = where[$2] (count[$2] > 1 ? "; " : "") $3
     }
-    END { for (i = 1; i <= n; i++) { a = order[i]; print count[a] "\t" a "\t" where[a] (count[a] > 3 ? " and " count[a] - 3 " more" : "") } }' "$tmp/found" |
-    LC_ALL=C sort -t $'\t' -k1,1nr -k2,2)
+    END { for (i = 1; i <= n; i++) { a = order[i]; print count[a] "\t" a "\t" where[a] (count[a] > 3 ? " and " count[a] - 3 " more" : "") } }' "$found/addresses" |
+    LC_ALL=C sort -t $'\t' -k1,1nr -k2,2 > "$found/others"
+
+  # the addresses of the commits: authors and committers of every branch and tag
+  git -C "$dir" log --all --format='%ae%x09%ce' 2> /dev/null | awk -F'\t' -v badfile="$tmp/bad" -v okfile="$tmp/ok" '
+    BEGIN {
+      while ((getline a < badfile) > 0) note[a] = "(on your list: must not appear)"
+      while ((getline a < okfile) > 0) if (!(a in note)) note[a] = "(your allowed address)"
+    }
+    { a = tolower($1); c = tolower($2); if (a == "") a = "(empty)"; if (c == "") c = "(empty)"
+      authored[a]++; committed[c]++; seen[a] = 1; seen[c] = 1 }
+    END { for (x in seen) print authored[x] + committed[x] "\t" authored[x] + 0 "\t" committed[x] + 0 "\t" x "\t" note[x] }' |
+    LC_ALL=C sort -t $'\t' -k1,1nr -k4,4 | cut -f 2- > "$found/commits"
+
+  printf '%s\n' "$binary $pointers $not_read" "$(git -C "$dir" config user.email 2> /dev/null)" > "$found/numbers"
+}
+
+# shows what look_at found in the repository with this number, and adds it to the totals
+problem_repos=(); problem_count=0; read_failed=0
+total_binary=0; total_pointers=0; tool_missing=0
+show() {
+  local repo=${repos[$1]##*/} found="$tmp/$1" problems others commits unreadable
+  local binary pointers not_read email_now line width n address where a authored committed note
+  mapfile -t problems < "$found/problems"
+  mapfile -t others < "$found/others"
+  mapfile -t commits < "$found/commits"
+  mapfile -t unreadable < "$found/unreadable"
+  { read -r binary pointers not_read; IFS= read -r email_now; } < "$found/numbers"
 
   echo
   banner "${bold}$repo${reset}"
@@ -310,38 +351,28 @@ for dir in "${repos[@]}"; do
   fi
   if [ ${#others[@]} -gt 0 ]; then
     [ $have_config -eq 1 ] && echo "  Other addresses in files:" || echo "  Addresses in files:"
-    width=0
+    width=7
     for line in "${others[@]}"; do a=${line#*$'\t'}; a=${a%%$'\t'*}; [ ${#a} -gt "$width" ] && width=${#a}; done
-    [ "$width" -lt 7 ] && width=7
     echo "    ${grey}Places  $(pad Address "$width")  Where$reset"
     for line in "${others[@]}"; do
       IFS=$'\t' read -r n address where <<< "$line"
-      printf '    %6d  %s  %s\n' "$n" "$(pad "$address" "$width")" "$where"
+      # (%-*s is enough: the pattern finds no letters of more than one byte)
+      printf '    %6d  %-*s  %s\n' "$n" "$width" "$address" "$where"
     done
   fi
   if [ ${#problems[@]} -eq 0 ] && [ ${#others[@]} -eq 0 ]; then
     echo "  No addresses in files"
   fi
 
-  # the addresses of the commits: authors and committers of every branch and tag
-  mapfile -t commits < <(git -C "$dir" log --all --format='%ae%x09%ce' 2> /dev/null | awk -F'\t' '
-    { a = tolower($1); c = tolower($2); if (a == "") a = "(empty)"; if (c == "") c = "(empty)"
-      authored[a]++; committed[c]++; seen[a] = 1; seen[c] = 1 }
-    END { for (x in seen) print authored[x] + committed[x] "\t" authored[x] + 0 "\t" committed[x] + 0 "\t" x }' |
-    LC_ALL=C sort -t $'\t' -k1,1nr -k4,4 | cut -f 2-)
-  email_now=$(git -C "$dir" config user.email 2> /dev/null)
   if [ ${#commits[@]} -gt 0 ]; then
     width=7
-    for line in "${commits[@]}"; do a=${line##*$'\t'}; [ ${#a} -gt "$width" ] && width=${#a}; done
+    for line in "${commits[@]}"; do a=${line#*$'\t'*$'\t'}; a=${a%$'\t'*}; [ ${#a} -gt "$width" ] && width=${#a}; done
     echo "  Commit addresses (git log --all):"
     echo "    ${grey}Authored  Committed  Address$reset"
     for line in "${commits[@]}"; do
-      IFS=$'\t' read -r authored committed address <<< "$line"
-      note=""
-      if grep -qxF -- "$address" "$tmp/bad"; then note="${grey}(on your list: must not appear)${reset}"
-      elif grep -qxF -- "$address" "$tmp/ok"; then note="${grey}(your allowed address)${reset}"; fi
-      [ -n "$note" ] && address="$(pad "$address" "$width")  $note"; note=""
-      printf '    %8d  %9d  %s%s\n' "$authored" "$committed" "$address" "$note"
+      IFS=$'\t' read -r authored committed address note <<< "$line"
+      [ -n "$note" ] && address="$(pad "$address" "$width")  $grey$note$reset"
+      printf '    %8d  %9d  %s\n' "$authored" "$committed" "$address"
     done
   else
     echo "  No commits"
@@ -356,7 +387,10 @@ for dir in "${repos[@]}"; do
     read_failed=$((read_failed + 1))
   done
   total_binary=$((total_binary + binary)); total_pointers=$((total_pointers + pointers))
-done
+  tool_missing=$((tool_missing + not_read))
+}
+
+in_order look_at show "${!repos[@]}"
 
 echo
 banner "${bold}Summary${reset}"
