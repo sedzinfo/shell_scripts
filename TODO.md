@@ -34,9 +34,9 @@ are in the README section Checks. Set `SHELL_SCRIPTS_NO_PAUSE=1` (in PowerShell
   none, and nothing changed): `ssh_run_all.ps1 -Script setup\apt_upgrade_daily.sh` (a machine
   that has the timer says so and stays as it is). linaro asks nothing: its Debian 10 comes only
   from archive.debian.org, so the script says it gets no more updates and changes nothing there.
-- The first real runs are on 2026-12-19, between 04:00 and 05:00. Check them then:
-  `ssh_health_all.ps1 192.168.2.17 192.168.2.18 192.168.2.19 192.168.2.20 192.168.2.21` shows a
-  run that failed, and `journalctl -u apt-dist-upgrade` on a machine shows what it did.
+- The first nightly runs (2026-12-19) succeeded on the five Pis, but there was nothing to
+  upgrade. Not seen yet: a nightly run that installs updates (`journalctl -u apt-dist-upgrade`
+  on a machine shows what it did).
 - On .20 the timer was put in before the fix for systemd 257 (2026-12-18), so systemd says of
   every unit there that it "changed on disk", until its next reload or restart. It does no harm;
   `sudo systemctl daemon-reload` ends it (sudo asks for a password there).
@@ -53,8 +53,8 @@ are in the README section Checks. Set `SHELL_SCRIPTS_NO_PAUSE=1` (in PowerShell
   changed after that, for systemd 257, and tried on .17 and .21 in the same ways, and with a
   unit file deleted by hand. The commands of a run passed `apt-get -s` with all their options
   on .21 and linaro (apt 1.8 there ignores the lock option it does not know), and
-  `systemd-analyze verify`. A sudo that asks for a password was tried on .20. Not tried: a real
-  nightly run, Linux Mint (only `--check`), and the message for a last run that failed.
+  `systemd-analyze verify`. A sudo that asks for a password was tried on .20. Not tried:
+  Linux Mint (only `--check`), and the message for a last run that failed.
 - `ssh_run_all --script` was tried with a test script on .17 and .19, in Git Bash, 5.1 and 7,
   one machine after the other and with `--parallel`: arguments with spaces, quotes, `$HOME`
   and `*` arrive as typed, a script with Windows line ends runs, and its exit code counts.
