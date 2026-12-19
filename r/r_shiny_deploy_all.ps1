@@ -16,10 +16,13 @@
 # Another folder than Documents\GitHub: r_shiny_deploy_all.ps1 -Root ~\Projects pi@192.168.2.17
 # The machine is written as after ssh (as in ~\.ssh\machines.txt), or as user@host:port.
 # setup\shiny_server_install.ps1 installs Shiny Server there. It logs in three times (to look,
-# to copy, to put the apps in place), so use a key (setup\ssh_setup_keys.ps1) to type no
-# password. Needs ssh, scp and tar (all part of Windows 10 and 11) and git. The part that runs
-# on the machine is lib\shiny_deploy_server.sh, the same as for r_shiny_deploy_all.sh. The exit
-# code is 1 if an app could not be copied or does not start.
+# to copy, to put the apps in place), and once more to install packages, so use a key
+# (setup\ssh_setup_keys.ps1) to type no password. The packages are installed as
+# r_install_dependencies_all.ps1 does, with the system packages (apt) they need. Needs ssh, scp
+# and tar (all part of Windows 10 and 11) and git. The parts that run on the machine are
+# lib\shiny_deploy_server.sh and lib\r_dependencies_server.sh, the same as for
+# r_shiny_deploy_all.sh. The exit code is 1 if an app could not be copied or does not start, or
+# a package could not be installed.
 
 param(
   [Parameter(Position = 0, ValueFromRemainingArguments = $true)]
@@ -34,8 +37,11 @@ param(
 # the functions that several scripts share
 try { . "$PSScriptRoot/../lib/helpers.ps1" } catch { Write-Host $_; exit 1 }
 $serverPart = Join-Path $PSScriptRoot '../lib/shiny_deploy_server.sh'
-if (-not (Test-Path -LiteralPath $serverPart -PathType Leaf)) {
-  Write-Host 'lib\shiny_deploy_server.sh is missing next to this script'; exit 1
+$packagesPart = Join-Path $PSScriptRoot '../lib/r_dependencies_server.sh'
+foreach ($part in $serverPart, $packagesPart) {
+  if (-not (Test-Path -LiteralPath $part -PathType Leaf)) {
+    Write-Host "lib\$(Split-Path $part -Leaf) is missing next to this script"; exit 1
+  }
 }
 
 if (-not $Machine) {
@@ -278,6 +284,18 @@ try {
     $install = 1
   }
 
+  # the packages first, so that the apps find them when they start
+  $packagesFailed = $false
+  if ($install -eq 1) {
+    Invoke-RemoteScript $target $packagesPart @('--yes', ($missing -join ','))
+    $code = $LASTEXITCODE
+    if ($code -eq 255) {
+      Write-Host "ssh could not log in to $($Machine[0]), or lost the connection" -ForegroundColor Red; exit 1
+    }
+    $packagesFailed = $code -ne 0
+    Write-Host ''
+  }
+
   # the apps to the machine's /tmp; the part there takes them away when it is done. scp is
   # given the file without its folder, as it could take C: for the name of a machine
   $remoteBundle = '-'
@@ -293,14 +311,15 @@ try {
 
   # in place there. The part there ends with the summary
   $pairs = @(foreach ($app in $toCopy) { "$app=$($hash[$app])" })
-  $missingList = '-'
-  if ($missing.Count -gt 0) { $missingList = $missing -join ',' }
   $test = 1
   if ($NoTest) { $test = 0 }
-  Invoke-RemoteScript $target $serverPart (@('deploy', $remoteBundle, $install, $missingList, $test, $appsList) + $pairs)
+  Invoke-RemoteScript $target $serverPart (@('deploy', $remoteBundle, $test, $appsList) + $pairs)
   $code = $LASTEXITCODE
   if ($code -eq 255) {
     Write-Host "ssh could not log in to $($Machine[0]), or lost the connection" -ForegroundColor Red; exit 1
+  }
+  if ($packagesFailed) {
+    Write-Host ''; Write-Host 'Some R packages could not be installed (see above)' -ForegroundColor Red; exit 1
   }
   if ($code -eq 0) { Write-Host ''; Write-Host "Done: ${url}<app>/" -ForegroundColor Green }
   exit $code

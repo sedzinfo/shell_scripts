@@ -16,15 +16,20 @@
 # Another folder than ~/GitHub: ROOT=~/Projects r_shiny_deploy_all.sh pi@192.168.2.17
 # The machine is written as after ssh (a line of ~/.ssh/machines.txt works), or as
 # user@host:port; the options come before it. setup/shiny_server_install.sh installs Shiny
-# Server there. It logs in three times (to look, to copy, to put the apps in place), so use
-# a key (setup/ssh_setup_keys.sh) to type no password. Needs ssh, scp, tar and git. The exit
-# code is 1 if an app could not be copied or does not start.
+# Server there. It logs in three times (to look, to copy, to put the apps in place), and once
+# more to install packages, so use a key (setup/ssh_setup_keys.sh) to type no password. The
+# packages are installed as r_install_dependencies_all.sh does, with the system packages (apt)
+# they need. Needs ssh, scp, tar and git. The exit code is 1 if an app could not be copied or
+# does not start, or a package could not be installed.
 
 # the functions that several scripts share
 # shellcheck source-path=SCRIPTDIR
 . "$(dirname "${BASH_SOURCE[0]}")/../lib/helpers.sh" || exit 1
 server_part="$(dirname "${BASH_SOURCE[0]}")/../lib/shiny_deploy_server.sh"
-[ -f "$server_part" ] || { echo "lib/shiny_deploy_server.sh is missing next to this script"; exit 1; }
+packages_part="$(dirname "${BASH_SOURCE[0]}")/../lib/r_dependencies_server.sh"
+for part in "$server_part" "$packages_part"; do
+  [ -f "$part" ] || { echo "lib/${part##*/} is missing next to this script"; exit 1; }
+done
 
 root="${ROOT:-$HOME/GitHub}"; check=0; yes=0; test=1; only=""; next=""; machine_words=()
 # the options come first; from the first other word on, everything is the machine
@@ -232,6 +237,18 @@ else
   [ ${#missing[@]} -gt 0 ] && install=1
 fi
 
+# the packages first, so that the apps find them when they start
+packages_failed=0
+if [ $install -eq 1 ]; then
+  run_there "$packages_part" --yes "$(IFS=,; echo "${missing[*]}")"
+  code=$?
+  if [ $code -eq 255 ]; then
+    echo "${red}ssh could not log in to ${machine_words[*]}, or lost the connection${reset}"; exit 1
+  fi
+  [ $code -eq 0 ] || packages_failed=1
+  echo
+fi
+
 # the apps to the machine's /tmp; the part there takes them away when it is done
 remote_bundle=-
 if [ "$bundle" != - ]; then
@@ -245,12 +262,13 @@ fi
 # in place there. The part there ends with the summary
 pairs=()
 for app in "${to_copy[@]}"; do pairs+=("$app=${hash[$app]}"); done
-missing_list=-
-[ ${#missing[@]} -gt 0 ] && missing_list=$(IFS=,; echo "${missing[*]}")
-run_there "$server_part" deploy "$remote_bundle" "$install" "$missing_list" "$test" "$apps_list" "${pairs[@]}"
+run_there "$server_part" deploy "$remote_bundle" "$test" "$apps_list" "${pairs[@]}"
 code=$?
 if [ $code -eq 255 ]; then
   echo "${red}ssh could not log in to ${machine_words[*]}, or lost the connection${reset}"; exit 1
+fi
+if [ $packages_failed -eq 1 ]; then
+  echo; echo "${red}Some R packages could not be installed (see above)${reset}"; exit 1
 fi
 [ $code -eq 0 ] && { echo; echo "${green}Done: ${url}<app>/${reset}"; }
 exit $code

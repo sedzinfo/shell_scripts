@@ -7,11 +7,10 @@
 #                         the folder of the apps and whether you can write in it, the
 #                         addresses of the apps, which of PACKAGES the apps cannot find, and
 #                         the fingerprint of each of APPS copied there before
-#   deploy BUNDLE INSTALL PACKAGES TEST APPS APP=FINGERPRINT ...
+#   deploy BUNDLE TEST APPS APP=FINGERPRINT ...
 #                         puts each APP of BUNDLE (a .tar.gz with one folder per app) in the
-#                         folder of the apps, in place of the one there; installs PACKAGES
-#                         for all users when INSTALL is 1; and, when TEST is 1, opens each of
-#                         APPS once to see that it starts
+#                         folder of the apps, in place of the one there; and, when TEST is 1,
+#                         opens each of APPS once to see that it starts
 # The exit code is 1 if something failed.
 
 if [ -t 1 ]; then
@@ -100,8 +99,8 @@ if [ "$step" != deploy ]; then
   echo "Unknown step: $step"; exit 1
 fi
 
-bundle=$1; install=$2; packages=$3; test=$4; apps=$5
-shift 5
+bundle=$1; test=$2; apps=$3
+shift 3
 status=0
 failed() { echo "${red}$1${reset}"; status=1; }
 # the apps put in place, and those that were not or that do not start
@@ -148,33 +147,6 @@ if [ "$bundle" != - ]; then
   done
 fi
 
-packages_failed=0
-if [ "$install" = 1 ] && [ "$packages" != - ]; then
-  echo
-  banner "${bold}R packages $(words "$packages" | tr '\n' ' ')for all users${reset}"
-  release=$(. /etc/os-release 2> /dev/null && echo "${UBUNTU_CODENAME:-${VERSION_CODENAME:-}}")
-  # ready built by Posit on a PC, compiled from CRAN's sources on a Pi (as in
-  # shiny_server_install.sh)
-  repos=https://cloud.r-project.org
-  if [ "$(dpkg --print-architecture)" = amd64 ] && [ -n "$release" ] &&
-    curl -fsIL --max-time 30 "https://packagemanager.posit.co/cran/__linux__/$release/latest/src/contrib/PACKAGES" > /dev/null 2>&1; then
-    repos="https://packagemanager.posit.co/cran/__linux__/$release/latest"
-  fi
-  # into the library of all users; the user agent tells Posit's package manager which
-  # ready-built packages fit this R
-  if ! sudo Rscript -e "
-    options(repos = c(CRAN = '$repos'), HTTPUserAgent = sprintf('R/%s R (%s)', getRversion(),
-      paste(getRversion(), R.version[['platform']], R.version[['arch']], R.version[['os']])))
-    packages <- strsplit('$packages', ',')[[1]]
-    lib <- '/usr/local/lib/R/site-library'
-    dir.create(lib, recursive = TRUE, showWarnings = FALSE)
-    install.packages(packages, lib = lib)
-    missing <- packages[!nzchar(vapply(packages, function(p) system.file(package = p, lib.loc = lib), ''))]
-    if (length(missing)) stop('not installed: ', paste(missing, collapse = ', '))"; then
-    failed "Installing the R packages failed; the messages above say why"; packages_failed=1
-  fi
-fi
-
 if [ "$test" = 1 ] && [ "$apps" != - ] && ! command -v curl > /dev/null; then
   echo "${yellow}curl is missing, so the apps were not opened to see that they start${reset}"
 elif [ "$test" = 1 ] && [ "$apps" != - ]; then
@@ -210,7 +182,6 @@ fi
 echo
 banner "${bold}Summary${reset}"
 [ ${#bad[@]} -gt 0 ] && echo "${red}Failed: ${bad[*]}${reset}"
-[ $packages_failed -eq 1 ] && echo "${red}R packages could not be installed${reset}"
 [ $status -ne 0 ] && echo
 good=0
 for app in "${copied[@]}"; do

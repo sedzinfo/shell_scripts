@@ -2136,14 +2136,18 @@ Install eurostat shinycssloaders there for all users (sudo asks for the password
 
 - **What it copies**: `app.R`, `DESCRIPTION`, `NAMESPACE`, `R/`, `inst/` and `data/`, without
   the files git ignores, such as `.Renviron` and its secrets. Tests, articles and the site stay
-  here.
+  here. An app that needs a key, such as golemcrypto, gets it by hand, once: on the server, put
+  it in the `.Renviron` of the user `shiny` (`sudo -u shiny nano ~shiny/.Renviron`, then
+  `sudo chmod 600 ~shiny/.Renviron`) and restart Shiny Server
+  (`sudo systemctl restart shiny-server`). Not in the app's folder: a deploy replaces it.
 - **Only what changed**: an app's fingerprint (the SHA-256 of its files) is kept there in
   `.deploy_hash`, and an app that has not changed is not copied again. A new copy takes the
   place of the old folder at once, and Shiny Server starts the new app for new visitors.
 - **R packages**: the apps run as the user `shiny`, which sees only the packages installed for
   all users. It lists the ones the apps need (Imports and Depends of their DESCRIPTION, and
-  pkgload) that are missing there, and offers to install them with sudo: ready built by Posit
-  on a PC, compiled from CRAN on a Pi.
+  pkgload) that are missing there, and offers to install them with sudo, before it copies the
+  apps. It does it as `r_install_dependencies_all.sh` does, with the system packages (apt) they
+  need: ready built by Posit on a PC, compiled from CRAN on a Pi.
 - **The addresses**: the Tailscale address when the machine has one, without the port when a
   web server in front (Apache, nginx) passes port 80 on to Shiny Server, and the public address
   when Tailscale Funnel serves it.
@@ -2154,10 +2158,12 @@ Install eurostat shinycssloaders there for all users (sudo asks for the password
 
 Where you cannot write in the folder of the apps (`/srv/shiny-server` belongs to root), it
 copies with sudo, which asks for the password there. It logs in three times (to look, to copy,
-to put the apps in place), so with a key (`setup/ssh_setup_keys.sh`) no password is typed. The
-part that runs on the machine is [`lib/shiny_deploy_server.sh`](lib/shiny_deploy_server.sh),
-which it sends there with each login, so the machine needs no copy of it. The exit code is 1
-if an app could not be copied or does not start.
+to put the apps in place), and once more to install packages, so with a key
+(`setup/ssh_setup_keys.sh`) no password is typed for ssh. The parts that run on the machine,
+[`lib/shiny_deploy_server.sh`](lib/shiny_deploy_server.sh) and, for the packages,
+[`lib/r_dependencies_server.sh`](lib/r_dependencies_server.sh), are sent there over ssh, so the
+machine needs no copy of them. The exit code is 1 if an app could not be copied or does not
+start, or a package could not be installed.
 
 ## r_universe_all.sh
 
