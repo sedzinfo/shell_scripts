@@ -9,8 +9,8 @@ The git scripts work on `~/GitHub` by default; if that folder does not exist, th
 
 The scripts that are run once, to set up a computer or to leave it, are in [`setup/`](setup):
 `machine_new.sh`, `machine_leave.sh`, `ssh_setup_keys.sh`, `path_add.sh`,
-`shiny_server_install.sh`, `shiny_server_https.sh`, `tmux_setup.sh`,
-`rstudio_setup.sh` and `apt_upgrade_daily.sh`. The scripts for
+`shiny_server_install.sh`, `shiny_server_https.sh`, `tmux_setup.sh`
+and `apt_upgrade_daily.sh`. The scripts for
 git repositories (`git_*.sh`) are in [`git/`](git), those for R packages and Shiny apps
 (`r_*.sh`) in [`r/`](r), those for PDF files (`pdf_*.sh`) in [`pdf/`](pdf),
 and those that watch the machine and the network
@@ -148,7 +148,6 @@ section below, which shows how to use it. Every script also explains itself:
 | [`shiny_server_install`](#shiny_server_installsh) | Installs Shiny Server with R, here or on another machine (a Raspberry Pi too) | over ssh |
 | [`shiny_server_https`](#shiny_server_httpssh) | Puts Apache with https (Let's Encrypt) in front of Shiny Server | over ssh |
 | [`tmux_setup`](#tmux_setupsh) | Installs tmux with the settings and plugins kept in `setup/tmux.conf` | no |
-| [`rstudio_setup`](#rstudio_setupsh) | Gives RStudio the settings (and keybindings, snippets, themes, dictionary) kept in `setup/rstudio/` | yes |
 
 **This folder**
 
@@ -1071,8 +1070,7 @@ to do by hand. Afterwards restart (for the NVIDIA driver), or log out and in
 (for the `docker`, `vboxusers` and `wireshark` groups). Then `git_clone_all.sh`
 downloads your repositories and `r_install_dependencies.sh` the R packages each one
 needs; [`tmux_setup.sh`](#tmux_setupsh) gives tmux the settings and plugins kept in
-`setup/tmux.conf`, and [`rstudio_setup.sh`](#rstudio_setupsh) gives RStudio the settings
-kept in `setup/rstudio/`.
+`setup/tmux.conf`.
 
 ## path_add.sh
 
@@ -2236,96 +2234,6 @@ day (and its commit time is known), or could not be read; and when none of the p
 R-universe. Warnings (yellow) leave it 0, unless `--strict` is given: then they make it 1 too.
 It has no table of totals.
 
-## rstudio_setup.sh
-
-```bash
-setup/rstudio_setup.sh             # asks first
-setup/rstudio_setup.sh --dry-run   # only shows what it would do
-setup/rstudio_setup.sh --yes       # without asking
-```
-
-Sets up RStudio on a computer as this repository keeps it, in one go: the settings, and the
-keybindings, snippets, themes and custom dictionary, where the folder
-[`setup/rstudio/`](setup/rstudio) has them. RStudio keeps its files in `~/.config/rstudio`
-(Linux and macOS; `XDG_CONFIG_HOME` and `RSTUDIO_CONFIG_HOME` are read) and in
-`%APPDATA%\RStudio` (Windows). The script does not install RStudio (`machine_new.sh` does on
-Linux): without it, it says so and sets up the files anyway, which RStudio uses when it
-starts.
-
-The settings are merged. `setup/rstudio/rstudio-prefs.json` keeps only the choices that suit
-every computer (theme, panes, diagnostics, ...), never paths or programs (git, Python, the
-working folder), never `document_author`, and never Copilot (`copilot_enabled`, `assistant`),
-which sends your code to GitHub: turn it on by hand where you want it. Each key in it is set in
-the computer's
-`rstudio-prefs.json`; the keys only that computer has stay as they are. A setting that holds
-a group, such as `panes`, is replaced as a whole and shown part by part. It shows what
-changes, and asks:
-
-```text
-Comparing the RStudio of this computer with ~/GitHub/shell_scripts/setup/rstudio
-Dry run: nothing is changed
-
-################################################################################
-RStudio
-  RStudio is installed
-  RStudio is running: close it first (it writes its own settings back, which can
-  undo the new ones), and start it again after: it reads the other files when it starts
-
-################################################################################
-Settings  (in ~/.config/rstudio/rstudio-prefs.json)
-  ~/.config/rstudio/rstudio-prefs.json differs (key: old -> new):
-    editor_theme: "Modern" -> "Tomorrow Night Bright"
-    rmd_auto_date: false -> true
-    panes.sidebar_visible: true -> false
-    source_with_echo: (not set) -> true
-  Only this computer has these, so they stay as they are:
-    initial_working_directory, python_path, document_author
-  The old file is kept as ~/.config/rstudio/rstudio-prefs.json.<date and time>.bak
-
-################################################################################
-Files  (keybindings, snippets, themes, dictionaries)
-  keybindings/rstudio_bindings.json: differs (- what it has, + what it gets):
-    - {"insertChunk": "Ctrl+Alt+I"}
-    + {
-    +   "insertChunk": "Ctrl+Shift+I"
-    + }
-  It is replaced, and the old one kept as keybindings/rstudio_bindings.json.<date and time>.bak
-  snippets/r.snippets: differs (- what it has, + what it gets):
-    - 	old
-    - 	x
-    + 	${1:name} <- function() {
-    + 	}
-  It is replaced, and the old one kept as snippets/r.snippets.<date and time>.bak
-  themes/mine.rstheme: is missing: it is copied
-  dictionaries/custom/words.dic: is missing: it is copied
-
-################################################################################
-Summary
-Dry run: nothing was changed
-
-  steps   would do   failed   nothing to do
-      2          2        0               0
-
-Set up RStudio as above? [y/N]:
-```
-
-The other files are copied whole when they differ, with the lines that differ shown (`-` what
-the computer has, `+` what it gets); files that only the computer has stay. Whatever is
-replaced is kept next to it first, as `rstudio-prefs.json.2026-12-17_164300.bak`, and the new
-file keeps the permissions of the old one. A file that is a link (into a folder of dotfiles,
-say) is left alone, and the Summary says so. A settings file that is not valid JSON stops it,
-and nothing is changed; so does a folder where a file should be. Running it again changes
-nothing.
-
-Close RStudio first, and start it again afterwards: it keeps its settings in memory and writes
-them back when you change one in Tools > Global Options, which can undo the new ones, and it
-reads keybindings, snippets, themes and dictionaries only when it starts. The script says when
-RStudio is running. In bash it needs `jq` (offered to install, as in other scripts); the
-PowerShell script needs nothing more. When you change your settings in RStudio, copy the keys
-that suit every computer to `setup/rstudio/rstudio-prefs.json`. To share keybindings, snippets,
-themes or the dictionary, put the files in `setup/rstudio/keybindings`, `snippets`, `themes`
-and `dictionaries/custom`. The exit code is 1 if a step failed.
-
 ## shiny_server_install.sh
 
 ```bash
@@ -3006,8 +2914,6 @@ What is different on Windows:
   golemirt,golemcat`.
 - `r_screenshots_all.ps1` opens the apps in Chrome, or in Edge when Chrome is not installed,
   and installs the R packages it needs into your R library, as `sites_check.ps1` does.
-- `rstudio_setup.ps1` writes to `%APPDATA%\RStudio`, where RStudio keeps its settings on
-  Windows.
 - `sites_check.ps1` installs the R packages it needs into your R library, and opens the apps
   in Microsoft Edge when Chrome is not installed.
 - `speed_disk.ps1` names the drives by the numbers `Get-PhysicalDisk` shows (`speed_disk.ps1 0 1`;

@@ -1,2 +1,0 @@
-# text as it is in git, with LF also on Windows: RStudio and rstudio_setup get the same files everywhere
-setup/rstudio/** text eol=lf

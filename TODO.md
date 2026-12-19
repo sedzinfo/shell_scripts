@@ -50,13 +50,6 @@ are in the README section Checks. Set `SHELL_SCRIPTS_NO_PAUSE=1` (in PowerShell
 - Its installing of programs with apt was tried only with a stand-in for sudo, on a test home
   folder (2026-12-17); it was not run on a new computer, nor in a Wayland session.
 
-## rstudio_setup
-
-- A setting changed in RStudio reaches the repository only by hand. Decide whether a `--save`
-  that copies the shared keys back is wanted.
-- A read-only `rstudio-prefs.json` is replaced (after a backup, keeping its permissions).
-  Decide whether it should be left alone, as a link is.
-
 ## git_branches_all
 
 - `--delete-merged` has run only in test repositories (2026-12-17), never in a real one.
