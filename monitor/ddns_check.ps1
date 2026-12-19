@@ -265,8 +265,9 @@ function Invoke-NameServer {
     try {
       $records = @(Resolve-DnsName -Name $name -Type A -Server $server -DnsOnly -QuickTimeout -ErrorAction Stop)
     } catch {
-      # an answer that says there is no such record is an answer; a timeout is not
-      if ("$($_.Exception.Message)" -notmatch 'does not exist') { return $null }
+      # an answer that there is no such name (9003) or no such record (9501) is an answer; a
+      # timeout is not. The numbers are the same in every language of Windows, the messages not
+      if ($_.Exception.NativeErrorCode -notin 9003, 9501) { return $null }
       $records = @()
     }
     # (IP4Address, as IPAddress is an alias of it, which a thread does not always have yet)
