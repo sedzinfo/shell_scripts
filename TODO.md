@@ -6,13 +6,6 @@ repository has no `AGENTS.md` of its own. The checks that CI runs, and how to ru
 are in the README section Checks. Set `SHELL_SCRIPTS_NO_PAUSE=1` (in PowerShell
 `$env:SHELL_SCRIPTS_NO_PAUSE = '1'`) so that a script run by an agent does not wait for Enter.
 
-## The lint workflow
-
-- It fails since 2026-12-19: ShellCheck on names that `lib/helpers.sh` used for arrays and the
-  scripts use for numbers, PSScriptAnalyzer on two lines. Both are corrected, and
-  PSScriptAnalyzer finds nothing on MS-7D86, but ShellCheck is not there: look at the run after
-  the next push.
-
 ## apt_upgrade_daily and ssh_run_all --script (2026-12-18)
 
 - The timer is on the five Raspberry Pis (.17 to .21) since 2026-12-18. Left: both Mint machines
@@ -177,13 +170,6 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
 - Ghostscript 10.02.1 (Ubuntu 24.04, as on gigabyte) writes rubbish after the title, author and
   creator of a PDF that is encrypted with AES-256, and the checks do not compare them. 10.08.1
   does not (2026-12-19).
-
-## xlsx_compare
-
-- With two folders, an earlier `NAME_compare.xlsx` that lies in one of them counts as a
-  workbook ("Only in after"). `pdf_compress` leaves its own copies out. Decide.
-- Of two folders only the `.xlsx` files are compared, not `.xlsm` or `.xls` (two `.xlsm` files
-  given by name work). Decide whether they should be.
 
 ## hw_disks
 

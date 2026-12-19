@@ -12,15 +12,15 @@ The scripts that are run once, to set up a computer or to leave it, are in [`set
 `shiny_server_install.sh`, `shiny_server_https.sh`, `tmux_setup.sh`,
 `rstudio_setup.sh` and `apt_upgrade_daily.sh`. The scripts for
 git repositories (`git_*.sh`) are in [`git/`](git), those for R packages and Shiny apps
-(`r_*.sh`) in [`r/`](r), those for PDF files (`pdf_*.sh`) in [`pdf/`](pdf), those for Excel
-files (`xlsx_*.sh`) in [`xlsx/`](xlsx), and those that watch the machine and the network
+(`r_*.sh`) in [`r/`](r), those for PDF files (`pdf_*.sh`) in [`pdf/`](pdf),
+and those that watch the machine and the network
 (`hw_traffic.sh`, `hw_watch.sh`, `hw_disks.sh`, `speed_disk.sh`, `speed_lan.sh`,
 `lan_devices.sh`, `ssh_health_all.sh`, `ddns_check.sh`) in [`monitor/`](monitor); the rest
-stay in this folder. A new script in `git/` starts with `git_`, one in `r/` with `r_`, one in
-`pdf/` with `pdf_` and one in `xlsx/` with `xlsx_`: all these
+stay in this folder. A new script in `git/` starts with `git_`, one in `r/` with `r_` and one
+in `pdf/` with `pdf_`: all these
 folders are on the PATH together, so two scripts with the same name would clash, and the
 shell would silently run the first one it finds. `path_add.sh` puts this folder, `git/`,
-`r/`, `monitor/`, `pdf/` and `xlsx/` on the PATH, so that
+`r/`, `monitor/` and `pdf/` on the PATH, so that
 the other scripts run by name from any folder; `setup/` stays off it, so its scripts are run
 with their path, such as
 `~/GitHub/shell_scripts/setup/machine_new.sh`.
@@ -30,8 +30,7 @@ missing program, are in [`lib/`](lib): [`helpers.sh`](lib/helpers.sh) for the ba
 [`helpers.ps1`](lib/helpers.ps1) for the PowerShell ones. The scripts load them from there
 (like `setup/`, `lib/` stays off the PATH). So a script runs from this folder, or from a copy
 of all of it: one copied on its own stops, saying that `lib/helpers.sh` (or
-`lib/helpers.ps1`) is not there. `lib/` also holds code that both twins of a script run, such
-as the R code of `xlsx_compare` ([`xlsx_compare.R`](lib/xlsx_compare.R)).
+`lib/helpers.ps1`) is not there.
 
 Every script asks before it deletes, overwrites, pushes or installs anything, after
 showing what that is. Where a script has `--yes` (`-Yes` on Windows), that answers
@@ -137,19 +136,13 @@ section below, which shows how to use it. Every script also explains itself:
 | [`pdf_fonts`](#pdf_fontssh) | Lists the fonts of PDF files and flags the ones that are not embedded or whose text cannot be searched; with many files, the fonts that only some use (a fallback font) | yes |
 | [`pdf_compress`](#pdf_compresssh) | Makes PDF files smaller for e-mail, with the size before and after, and checks that pages, text, comments, links and fonts are still there | yes |
 
-**[`xlsx/`](xlsx): Excel files**
-
-| Script | What it does | Windows |
-|---|---|---|
-| [`xlsx_compare`](#xlsx_comparesh) | Compares two Excel workbooks, or two folders of them, cell by cell, and writes all the differences to an .xlsx report | yes |
-
 **[`setup/`](setup): run once, with their path**
 
 | Script | What it does | Windows |
 |---|---|---|
 | [`machine_new`](#machine_newsh) | Sets up a new Linux Mint computer with the programs of the old one | no |
 | [`machine_leave`](#machine_leavesh) | Before handing back a computer: checks that all is on GitHub, then removes your repositories and logins | yes |
-| [`path_add`](#path_addsh) | Puts this folder, `git/`, `r/`, `monitor/`, `pdf/` and `xlsx/` on the PATH | yes |
+| [`path_add`](#path_addsh) | Puts this folder, `git/`, `r/`, `monitor/` and `pdf/` on the PATH | yes |
 | [`ssh_setup_keys`](#ssh_setup_keyssh) | Logins without a password to every machine of `~/.ssh/machines.txt` | yes |
 | [`apt_upgrade_daily`](#apt_upgrade_dailysh) | Makes a Linux machine update itself every night (apt update, dist-upgrade and autoremove); on every machine with `ssh_run_all.sh --script` | with `ssh_run_all.ps1` |
 | [`shiny_server_install`](#shiny_server_installsh) | Installs Shiny Server with R, here or on another machine (a Raspberry Pi too) | over ssh |
@@ -1087,13 +1080,13 @@ kept in `setup/rstudio/`.
 ~/GitHub/shell_scripts/setup/path_add.sh
 ```
 
-Adds the shell_scripts folder and its `git/`, `r/`, `monitor/`, `pdf/` and `xlsx/` folders to your PATH, so that
+Adds the shell_scripts folder and its `git/`, `r/`, `monitor/` and `pdf/` folders to your PATH, so that
 their scripts run by name from any folder: `git_status_all.sh` instead of
 `~/GitHub/shell_scripts/git/git_status_all.sh`, and `hw_watch.sh` instead of `~/GitHub/shell_scripts/monitor/hw_watch.sh`. It adds one line to
 `~/.bashrc`, which every new terminal reads (and to `~/.zshrc`, if there is one):
 
 ```bash
-export PATH="$HOME/GitHub/shell_scripts:$HOME/GitHub/shell_scripts/git:$HOME/GitHub/shell_scripts/r:$HOME/GitHub/shell_scripts/monitor:$HOME/GitHub/shell_scripts/pdf:$HOME/GitHub/shell_scripts/xlsx:$PATH"
+export PATH="$HOME/GitHub/shell_scripts:$HOME/GitHub/shell_scripts/git:$HOME/GitHub/shell_scripts/r:$HOME/GitHub/shell_scripts/monitor:$HOME/GitHub/shell_scripts/pdf:$PATH"
 ```
 
 It adds the folder above `setup/`, wherever that is, and running it again changes nothing;
@@ -2885,93 +2878,6 @@ them). In a running tmux,
 `tmux source-file ~/.tmux.conf` loads the updated plugins. The exit code is 1 if a
 plugin could not be updated or a script of it cannot run.
 
-## xlsx_compare.sh
-
-```bash
-xlsx_compare.sh before.xlsx after.xlsx            # makes after_compare.xlsx, next to after.xlsx
-xlsx_compare.sh before.xlsx after.xlsx diff.xlsx  # into diff.xlsx (a folder gets NAME_compare.xlsx)
-xlsx_compare.sh before after                      # two folders: into after/compare/
-xlsx_compare.sh before after out                  # ... or into the folder out
-xlsx_compare.sh --tolerance 1e-9 before.xlsx after.xlsx   # numbers this close are the same
-xlsx_compare.sh --formulas before.xlsx after.xlsx         # compare formulas, not their values
-xlsx_compare.sh --limit 50 before.xlsx after.xlsx         # list 50 cells of each kind, not 20
-xlsx_compare.sh --no-report before.xlsx after.xlsx        # only say it, write no report
-xlsx_compare.sh --yes before.xlsx after.xlsx              # replaces a report without asking
-```
-
-Compares two Excel workbooks cell by cell and says what is different: the sheets that are in
-one of them only; for each sheet the cells that changed, as `Sheet!B7: old -> new` in reading
-order (the first 20 of each kind in each sheet, then how many more); and the cells that are filled in one of
-them only. All the differences go to an .xlsx report (up to the 1048575 rows of an Excel sheet; if there are more, the terminal says so) with a row for each: the sheet, the cell,
-the value before, the value after, the kind of difference and the type of both values. Sheets
-are matched by name, not by place.
-
-Cells are read as they are stored: a number is a number and a text is a text, so the text `"1"` is
-not the number 1 (the terminal puts such a text in quotes). Numbers are compared exactly;
-`--tolerance` gives the most two numbers may be apart (1e-12 of rounding noise is a change without
-it). A date or a time is what its format shows. An empty cell, a cell with an empty text and a cell
-that is not there are the same. Text is compared exactly, with its spaces and capitals. A formula
-has the value Excel saved with it: a file made by a program that did not calculate has none, and
-`--formulas` compares the formulas instead (a cell with a formula is shown as `=A1+A2`). Formats,
-colors and charts are not compared: a sheet that is a chart is named after `Not compared:`. Two
-folders are paired by file name; the .xlsx files found on one side only are listed. A pair without
-differences gets no report (one of an earlier run stays, and the line says so).
-
-Reports that are there already are replaced only after a `y`. With two folders the script lists
-them and asks once, before it compares anything; answer no and it stops (`--no-report` compares
-without writing reports). With two files it asks after comparing, and only when they differ.
-Without a terminal nothing is replaced unless `--yes` is given, and two folders with a report
-that is there already are then not compared.
-
-Two files print just the comparison, with no banner and no Summary. Two folders get a banner for
-each pair and end with a `Summary` and the table of how many pairs got a report, failed or
-needed none. Two folders, where `real.xlsx` has changes and `ετήσια έκθεση.xlsx` (a Greek name,
-with a space) has none:
-
-```text
-################################################################################
-real.xlsx
-  Sheets:         3 before, 3 after
-  Compared:       3 sheets, 2 changed
-  Cells:          3 changed, 1 filled only in before, 1 filled only in after
-
-  Data
-    Changed: 2 cells
-      Data!B2: 0.1 -> 0.15
-      Data!A3: 2 -> "2"
-    Filled only in before: 1 cell
-      Data!C5: d -> (empty)
-
-  Ελληνικά
-    Filled only in after: 1 cell
-      Ελληνικά!B9: (empty) -> 8.5
-  Output:         after/compare/real_compare.xlsx
-
-################################################################################
-ετήσια έκθεση.xlsx
-  Sheets:         3 before, 3 after
-  Compared:       3 sheets, none changed
-  Output:         none (no differences)
-
-################################################################################
-Summary
-  With differences:     real.xlsx
-  Without differences:  ετήσια έκθεση.xlsx
-  Only in before:       old.xlsx
-  Only in after:        new.xlsx
-
-  pairs   succeeded   failed   nothing done
-      2           1        0              1
-```
-
-It needs R with the `openxlsx2` package; on Linux it offers to install R with apt, and the
-package into your R library (with `--yes` it installs the package without asking). The exit
-code is 1 for a file that could not be read, a report that could not be made or that exists
-without `--yes` and without a terminal, and a wrong option or argument; differences between
-the workbooks are not an error.
-
-(The R code is in `lib/xlsx_compare.R`, which the .sh and the .ps1 both run.)
-
 ## Windows
 
 The `.ps1` scripts do the same as the bash ones, with the same arguments and questions, in
@@ -3142,9 +3048,7 @@ What is different on Windows:
   `Get-Service ssh-agent | Set-Service -StartupType Automatic; Start-Service ssh-agent`.
 - `tmux_setup.sh` and `tmux_update_plugins.sh` have no Windows version: tmux runs on Linux and
   macOS (and in WSL).
-- `xlsx_compare.ps1` installs R with winget (`RProject.R`), and the R package openxlsx2 into
-  your R library, without asking, when they are missing. On Windows the files of two folders
-  are paired whatever the case of their names.
+- `pdf_compare.ps1` pairs the files of two folders whatever the case of their names.
 
 ## Checks
 
@@ -3171,7 +3075,7 @@ When a script or this README changes, the workflow also runs
 without running any of them, and checks the rules they follow: a `.sh` has a `.ps1` next to
 it, unless its row says it has none, and a `.ps1` has its `.sh`; each script has one row, in
 the table of its folder, and one section, which the row links to; `--help` and `-?` show its
-help; the scripts in `git/`, `r/`, `pdf/` and `xlsx/` start with their prefix, and no two
+help; the scripts in `git/`, `r/` and `pdf/` start with their prefix, and no two
 scripts share a name. The links to headings and the lists at the top of this README must also
 be right, and `path_add` must put every folder with scripts on the PATH, except `setup/`. On a
 computer, in this folder: `bash .github/check_scripts.sh`.

@@ -14,7 +14,7 @@
 #   is comments with text, and it has a -h|--help case; a .ps1 starts with comment help that has
 #   .SYNOPSIS, no line of it starts with a dot and a word that is no help keyword (".xlsx
 #   report" turns the help off), and a function right after it has two blank lines before it
-# - names: the scripts in git/, r/, pdf/ and xlsx/ start with git_, r_, pdf_ and xlsx_, and only
+# - names: the scripts in git/, r/ and pdf/ start with git_, r_ and pdf_, and only
 #   they do; no two scripts share a name; setup/path_add puts every folder with scripts on the
 #   PATH, but setup/
 # The lint workflow runs it on GitHub. By hand, in the folder of the repository:
@@ -390,17 +390,17 @@ for key in "${keys[@]}"; do
     problem "$main" "README row" "line ${row_line[$name]} links to #${row_anchor[$name]}, but the section is #${sec_slug[$name]}"
   fi
 
-  # The README: "A new script in git/ starts with git_, one in r/ with r_, one in pdf/ with
-  # pdf_ and one in xlsx/ with xlsx_", and git_*.sh, r_*.sh, pdf_*.sh and xlsx_*.sh are there
+  # The README: "A new script in git/ starts with git_, one in r/ with r_ and one in pdf/
+  # with pdf_", and git_*.sh, r_*.sh and pdf_*.sh are there
   case $dir in
-    git | r | pdf | xlsx)
+    git | r | pdf)
       case $name in
         "${dir}_"*) ;;
         *) problem "$main" names "a script in $dir/ starts with ${dir}_" ;;
       esac
       ;;
   esac
-  for prefix in git r pdf xlsx; do
+  for prefix in git r pdf; do
     case $name in
       "${prefix}_"*) if [ "$dir" != "$prefix" ]; then problem "$main" names "a script that starts with ${prefix}_ belongs in $prefix/"; fi ;;
     esac

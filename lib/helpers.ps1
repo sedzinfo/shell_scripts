@@ -581,8 +581,8 @@ function Confirm-Replace([string[]]$outputs, [string]$question, [string]$no = 'N
   return $true
 }
 
-# Four functions for the scripts that compare two files, or the files with the same name in two
-# folders (pdf_compare.ps1 and xlsx_compare.ps1), which call them in this order.
+# Four functions for a script that compares two files, or the files with the same name in two
+# folders (pdf_compare.ps1), which calls them in this order.
 
 # whether two paths are folders ($true) or files ($false); $what is what the files are called,
 # such as 'PDF files'. Ends the script when one is not there, or when they are a file and a

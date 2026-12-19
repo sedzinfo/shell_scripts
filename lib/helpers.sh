@@ -412,8 +412,8 @@ ask_replace() {
   yes=1
 }
 
-# Four functions for the scripts that compare two files, or the files with the same name in two
-# folders (pdf_compare.sh and xlsx_compare.sh), which call them in this order. The script sets
+# Four functions for a script that compares two files, or the files with the same name in two
+# folders (pdf_compare.sh), which calls them in this order. The script sets
 # before_arg and after_arg, and output_arg, the output, which may be empty.
 
 # whether before_arg and after_arg are two files or two folders: into folders (0 or 1), and the

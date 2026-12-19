@@ -1,6 +1,6 @@
 # .SYNOPSIS
-# Adds the shell_scripts folder (the one above this setup folder) and its git, r, monitor, pdf
-# and xlsx folders to your PATH, so that their scripts run by name from any folder, in every new window:
+# Adds the shell_scripts folder (the one above this setup folder) and its git, r, monitor
+# and pdf folders to your PATH, so that their scripts run by name from any folder, in every new window:
 # git_status_all.ps1 instead of & "$HOME\Documents\GitHub\shell_scripts\git\git_status_all.ps1",
 # and hw_watch.ps1 instead of & "$HOME\Documents\GitHub\shell_scripts\monitor\hw_watch.ps1". The
 # setup scripts, which are run once, stay off the PATH. The folders go at the end of the
@@ -22,7 +22,7 @@ if ($args.Count -gt 0) { Write-Host "Unknown argument: $($args[0]) (path_add.ps1
 # setup\ (run once) and lib\ (loaded by the bash scripts, never run) stay off the PATH
 $top = Split-Path -Parent $PSScriptRoot
 $folders = @($top)
-foreach ($sub in 'git', 'r', 'monitor', 'pdf', 'xlsx') {
+foreach ($sub in 'git', 'r', 'monitor', 'pdf') {
   $folder = Join-Path $top $sub
   if (Test-Path -LiteralPath $folder -PathType Container) { $folders += $folder }
 }
