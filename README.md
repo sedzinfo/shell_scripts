@@ -3027,7 +3027,10 @@ What is different on Windows:
   *no answer* instead of *refused*.
 - `git_actions_all.ps1` asks GitHub about one repository at a time, so it is slower.
   `git_status_all.ps1`, `git_branches_all.ps1`, `git_pull_all.ps1` and `git_push_all.ps1` fetch
-  8 at a time, as their bash versions do.
+  8 at a time, as their bash versions do. When a fetch is tried again on its own, the Git
+  Credential Manager and the ssh of Windows can ask in the window, but not Git's own ssh (the one
+  git uses unless `core.sshCommand` names another) or git's own password prompt: that fetch
+  fails again, and what git said is shown.
 - `git_clone_all.ps1` needs only git, and clones over HTTPS, which git logs in to through the
   Git Credential Manager as GitHub Desktop does; `-Ssh` clones over SSH. For private
   repositories: `$env:GITHUB_TOKEN = 'ghp_...'; .\git\git_clone_all.ps1; Remove-Item Env:GITHUB_TOKEN`.

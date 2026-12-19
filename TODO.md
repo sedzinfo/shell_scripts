@@ -142,10 +142,13 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
   which `Get-Disk` leaves out. A dynamic drive has no volume of its own, so it is only read,
   straight from the drive. Only `-List` ran (5.1 and 7); a real run on them needs fio and
   PowerShell run as administrator.
-- When a fetch that needed a password, a passphrase or a new host key fails again on its second
-  try, `git_pull_all.ps1` shows what git said on the first try and `git_pull_all.sh` what it
-  said on the second: `Invoke-FetchAll` sends the errors of the second try to `$null`
-  (2026-12-18). Both say then that the fetch failed.
+- The second try of a fetch that needed a password, a passphrase or a new host key (in
+  `Invoke-FetchAll`) cannot ask with Git's own ssh, which git uses here, nor at git's own
+  password prompt: they reach the window only when git's errors go to it, and the script reads
+  them (2026-12-18, tried in a hidden console; so did the `2> $null` before). The Git Credential
+  Manager and the ssh of Windows ask. Decide whether the errors of the second try should go to
+  the window instead (the message would then show there, not under the repository's banner), or
+  whether `core.sshCommand` should name the ssh of Windows.
 - `pdf_comments.ps1` (mutool 1.28.5) and `pdf_compare.ps1` (`-Text` too) ran on MS-7D86 in
   Windows PowerShell 5.1 and PowerShell 7 (2026-12-18), Greek names and text included, with the
   same output as their bash versions in Git Bash. Not tried: `pdf_compare.ps1` with a real typst
@@ -153,11 +156,12 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
 - `git_branches_all.ps1`, `git_emails_all.ps1`, `pdf_grep.ps1`, `r_screenshots_all.ps1` and
   `rstudio_setup.ps1` (2026-12-17) have run only in PowerShell 7 on Linux, with the same output
   as their bash versions. Not tried on Windows: Windows PowerShell 5.1; Greek text in its
-  console (`pdf_grep.ps1` sets it to UTF-8 while it runs); Git for Windows' paths, which decide which folders are worktrees of one
-  repository (`git_branches_all`); the Unicode tables of the .NET Framework, which take the
-  accents off in `pdf_grep` and may differ from perl's for rare letters; Office files read
-  with .NET (`git_emails_all`); Edge instead of Chrome, and `processx` stopping an app and its
-  Rscript there (`r_screenshots_all`); and `%APPDATA%\RStudio` (`rstudio_setup`).
+  console (`pdf_grep.ps1` sets it to UTF-8 while it runs); Git for Windows' paths, which decide
+  which folders are worktrees of one repository (`git_branches_all`); the Unicode tables of the
+  .NET Framework, which take the accents off in `pdf_grep` and may differ from perl's for rare
+  letters; Office files read with .NET (`git_emails_all`); Edge instead of Chrome, and
+  `processx` stopping an app and its Rscript there (`r_screenshots_all`); and
+  `%APPDATA%\RStudio` (`rstudio_setup`).
 
 ## The table at the end
 
@@ -329,8 +333,10 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
   SATA SSDs, 3 hard disks and 2 NVMe drives of MS-7D86. Not tried on Windows: `-Strict` with
   real counters, and a drive with real problems.
 - A drive that hangs was tried only with a stand-in for smartctl (2026-12-18): `hw_disks.ps1`
-  goes on after 60 seconds and shows `unread`. In `hw_disks.sh`, `timeout` waits for smartctl to
-  end, so one that the kernel holds could still hold the script. Not tried.
+  goes on after 60 seconds and shows `unread`. With that change (d7cdb7b) the script has not run
+  as administrator on the real drives yet: run it once in a PowerShell window run as
+  administrator, and check that the table is as before. In `hw_disks.sh`, `timeout` waits for
+  smartctl to end, so one that the kernel holds could still hold the script. Not tried.
 - The two Intel 520 SSDs of MS-7D86 show 946,165 and 946,117 hours, which is 108 years: the
   drives themselves count wrong, as Windows reads the same numbers (2026-12-18). Decide whether
   hours that cannot be true should show `-`.
@@ -501,10 +507,6 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
   2026-12-15. A failed or running run, a workflow with no successful run or no runs, and
   a workflow GitHub does not have were tried only with made-up answers from GitHub, as
   none happened for real.
-- The `.sh` and the `.ps1` sort the changed files differently: bash's `sort` (en_US) puts
-  `README.md` between `R/design.R` and `R/plot_normal.R`, `Sort-Object` does not, and
-  `_pkgdown.yml` comes first in one and last in the other. With more than 8 files they
-  then show different ones. This was so before 2026-12-15 too.
 - A site that is committed but not pushed shows as "up to date", though GitHub still shows the
   old one: "not pushed" is said only when `docs/` is not committed.
 
