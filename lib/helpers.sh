@@ -2,6 +2,8 @@
 # The functions that several scripts of this folder share. The scripts load this
 # file (it is not run by itself, and it is not on the PATH, like setup/), so a
 # change here changes every script that uses the function.
+# For ShellCheck a name is one variable in this file and in the scripts, also when it is local: an
+# array here gets a name that no script uses for a number or a text.
 
 # colors on a terminal, not in a file or the mail of cron
 # shellcheck disable=SC2034 # used by the scripts that load this file
@@ -9,6 +11,11 @@ if [ -t 1 ]; then
   red=$'\e[31m'; yellow=$'\e[33m'; green=$'\e[32m'; grey=$'\e[90m'; bold=$'\e[1m'; reset=$'\e[0m'
 else
   red=''; yellow=''; green=''; grey=''; bold=''; reset=''
+fi
+
+# jq for Windows, as Git Bash finds it, ends its lines with \r\n unless it gets -b
+if [[ "$OSTYPE" =~ ^(msys|cygwin) ]] && command -v jq > /dev/null; then
+  jq() { command jq -b "$@"; }
 fi
 
 # a line of 80 # characters, between the parts of what a script shows
@@ -154,24 +161,24 @@ pkgdown_site() {
 # by itself), only once, and only where apt exists; with no, the script goes on
 # and shows what it can.
 check_packages() {
-  local entry program package purpose answer packages=() missing_lines=()
+  local entry program package purpose answer to_install=() missing_lines=()
   for entry in "$@"; do
     IFS=: read -r program package purpose <<< "$entry"
     if ! command -v "$program" > /dev/null; then
-      packages+=("$package")
+      to_install+=("$package")
       missing_lines+=("$(printf '%-14s %-26s package %s' "$program" "($purpose)" "$package")")
     fi
   done
-  [ ${#packages[@]} -eq 0 ] && return 0
+  [ ${#to_install[@]} -eq 0 ] && return 0
   echo "Missing:"
   printf '  %s\n' "${missing_lines[@]}"
   if command -v apt-get > /dev/null && [ -t 0 ]; then
-    read -r -p "Install them now with sudo apt install ${packages[*]}? [y/N]: " answer
+    read -r -p "Install them now with sudo apt install ${to_install[*]}? [y/N]: " answer
     if [[ "$answer" =~ ^[Yy]([Ee][Ss])?$ ]]; then
-      sudo apt install -y "${packages[@]}"
+      sudo apt install -y "${to_install[@]}"
     fi
   else
-    echo "Install them with the package manager of this system: ${packages[*]}"
+    echo "Install them with the package manager of this system: ${to_install[*]}"
   fi
 }
 
@@ -195,14 +202,14 @@ in_parallel() {
 in_order() {  # WORK SHOW argument ...
   local work=$1 show=$2 next=0 i
   shift 2
-  local args=("$@") started=()
+  local args=("$@") pids=()
   for ((i = 0; i < ${#args[@]}; i++)); do
     while [ $next -lt ${#args[@]} ] && [ $((next - i)) -lt 8 ]; do
       "$work" "${args[next]}" &
-      started[next]=$!
+      pids[next]=$!
       next=$((next + 1))
     done
-    wait "${started[i]}"
+    wait "${pids[i]}"
     "$show" "${args[i]}"
   done
 }
@@ -260,9 +267,7 @@ fetch_result() {
 
 # whether a folder of a git repository, or the whole repository, has files in Git LFS: files whose
 # filter attribute, from the .gitattributes files of the repository, is lfs
-uses_lfs() {
-  git -C "$1" ls-files 2> /dev/null | git -C "$1" check-attr --stdin filter 2> /dev/null | grep -q ': filter: lfs$'
-}
+uses_lfs() { [ -n "$(git -C "$1" ls-files ':(attr:filter=lfs)' 2> /dev/null)" ]; }
 
 # the token for GitHub: GITHUB_TOKEN, else the GitHub CLI's when it is logged in (gh auth
 # login); nothing without either
@@ -438,7 +443,7 @@ _compare_name() {
 }
 
 # what is compared, into arrays with one entry for each pair: the files in befores and afters,
-# what the pair is called in titles, and its output in outputs. $1 is the ending of the files,
+# what the pair is called in pair_titles, and its output in outputs. $1 is the ending of the files,
 # such as pdf, and $2 what one is called, such as PDF. For two files the output is
 # NAME_compare.pdf next to the second one, or output_arg; a folder there (or what ends in /) gets
 # NAME_compare.pdf. Two folders are paired by the names of their files: the outputs go into the
@@ -448,7 +453,7 @@ _compare_name() {
 # shellcheck disable=SC2154 # output_arg is set by the script that loads this file
 pair_up() {
   local name names_before names_after
-  befores=(); afters=(); outputs=(); titles=(); only_before=(); only_after=(); outdir=''
+  befores=(); afters=(); outputs=(); pair_titles=(); only_before=(); only_after=(); outdir=''
   if [ "$folders" -eq 0 ]; then
     befores=("$before_arg"); afters=("$after_arg")
     name=$(_compare_name "$1" "$after_arg")
@@ -460,8 +465,8 @@ pair_up() {
       outputs=("$output_arg")
     fi
     name=$(basename -- "$after_arg")
-    titles=("$name")
-    [ "$(basename -- "$before_arg")" = "$name" ] || titles=("$(basename -- "$before_arg") -> $name")
+    pair_titles=("$name")
+    [ "$(basename -- "$before_arg")" = "$name" ] || pair_titles=("$(basename -- "$before_arg") -> $name")
     return 0
   fi
   # without the ~$ files that Excel keeps next to an open workbook
@@ -472,7 +477,7 @@ pair_up() {
     [ -n "$name" ] || continue
     if grep -qxF -- "$name" <<< "$names_after"; then
       befores+=("$(join_name "$before_arg" "$name")"); afters+=("$(join_name "$after_arg" "$name")")
-      outputs+=("$(join_name "$outdir" "$(_compare_name "$1" "$name")")"); titles+=("$name")
+      outputs+=("$(join_name "$outdir" "$(_compare_name "$1" "$name")")"); pair_titles+=("$name")
     else
       only_before+=("$name")
     fi
@@ -509,29 +514,29 @@ check_outputs() {
 # in one folder only and of those that failed, and the table of totals. Returns 1 when one failed
 # shellcheck disable=SC2154 # result is set by the script that loads this file
 compare_pairs() {
-  local i changed was_made made=0 nothing=0 width=$((${#2} + 11)) with=() without=() failed=()
+  local i changed was_made made=0 nothing=0 width=$((${#2} + 11)) pairs_changed=() pairs_same=() pairs_failed=()
   for i in "${!befores[@]}"; do
     if [ "$folders" -eq 1 ]; then
       [ "$i" -gt 0 ] && echo
-      banner "${bold}${titles[i]}${reset}"
+      banner "${bold}${pair_titles[i]}${reset}"
     fi
-    if ! "$1" "${befores[i]}" "${afters[i]}" "${outputs[i]}"; then failed+=("${titles[i]}"); continue; fi
+    if ! "$1" "${befores[i]}" "${afters[i]}" "${outputs[i]}"; then pairs_failed+=("${pair_titles[i]}"); continue; fi
     read -r changed was_made < "$result"
     if [ "$was_made" -eq 1 ]; then made=$((made + 1)); else nothing=$((nothing + 1)); fi
-    if [ "$changed" -gt 0 ]; then with+=("${titles[i]}"); else without+=("${titles[i]}"); fi
+    if [ "$changed" -gt 0 ]; then pairs_changed+=("${pair_titles[i]}"); else pairs_same+=("${pair_titles[i]}"); fi
   done
   if [ "$folders" -eq 1 ]; then
     echo
     banner "${bold}Summary${reset}"
-    _name_line "With $2" "${with[@]}"
-    _name_line "Without $2" "${without[@]}"
+    _name_line "With $2" "${pairs_changed[@]}"
+    _name_line "Without $2" "${pairs_same[@]}"
     _name_line "Only in before" "${only_before[@]}"
     _name_line "Only in after" "${only_after[@]}"
-    [ ${#failed[@]} -gt 0 ] && printf '%s%s%s\n' "$red" "$(_name_line Failed "${failed[@]}")" "$reset"
+    [ ${#pairs_failed[@]} -gt 0 ] && printf '%s%s%s\n' "$red" "$(_name_line Failed "${pairs_failed[@]}")" "$reset"
     echo
-    totals pairs $made ${#failed[@]} $nothing
+    totals pairs $made ${#pairs_failed[@]} $nothing
   fi
-  [ ${#failed[@]} -eq 0 ]
+  [ ${#pairs_failed[@]} -eq 0 ]
 }
 
 # for compare_pairs: a title, padded to its width, and the names after it; nothing without names
@@ -607,7 +612,7 @@ resolve_machine() {
 # shellcheck disable=SC2034 # each script uses some of the arrays
 read_machines() {
   local line number=0
-  local -A seen=()
+  local -A m_seen=()
   m_lines=(); m_names=(); m_users=(); m_hosts=(); m_ports=(); m_jumps=(); m_destinations=()
   while IFS= read -r line || [ -n "$line" ]; do
     number=$((number + 1))
@@ -618,8 +623,8 @@ read_machines() {
     if ! resolve_machine; then
       echo "${yellow}line $number is not a machine ssh understands, skipped: $line${reset}"; continue
     fi
-    [ -n "${seen[$machine_name]:-}" ] && continue
-    seen[$machine_name]=1
+    [ -n "${m_seen[$machine_name]:-}" ] && continue
+    m_seen[$machine_name]=1
     m_lines+=("$line"); m_names+=("$machine_name"); m_users+=("$machine_user"); m_hosts+=("$machine_host")
     m_ports+=("$machine_port"); m_jumps+=("$machine_jump"); m_destinations+=("$destination")
   done < "$1"

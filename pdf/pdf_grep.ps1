@@ -84,12 +84,12 @@ $utf8 = New-Object Text.UTF8Encoding $false
 # The folding of a character, the same matches as pdf_grep.sh finds: letters with accents lose
 # them, capitals become small, the final sigma becomes sigma, a ligature becomes its letters
 # (FormKD, as NFKD in pdf_grep.sh). A character is a UTF-16 unit, or a pair of them. What was
-# folded before is kept
-$foldCache = New-Object 'Collections.Generic.Dictionary[string,string]'
+# folded before is kept, by each thread of Invoke-Parallel for itself, as they run at the same time
 function Get-Fold([string]$unit) {
   if ($exactMode) { return $unit }
+  if ($null -eq $script:foldCache) { $script:foldCache = New-Object 'Collections.Generic.Dictionary[string,string]' }
   $folded = $null
-  if ($foldCache.TryGetValue($unit, [ref]$folded)) { return $folded }
+  if ($script:foldCache.TryGetValue($unit, [ref]$folded)) { return $folded }
   try {
     $builder = New-Object Text.StringBuilder
     foreach ($ch in $unit.Normalize([Text.NormalizationForm]::FormKD).ToCharArray()) {
@@ -104,7 +104,7 @@ function Get-Fold([string]$unit) {
   } catch {
     $folded = $unit
   }
-  $foldCache[$unit] = $folded
+  $script:foldCache[$unit] = $folded
   return $folded
 }
 
@@ -313,8 +313,6 @@ function Search-File($entry) {
   }
   $text = [IO.File]::ReadAllText($textFile, $utf8)
   [IO.File]::Delete($textFile)
-  # each file has its own cache, as the threads run at the same time
-  $foldCache = New-Object 'Collections.Generic.Dictionary[string,string]'
   $result = Search-Text $text
   $answer.Total = $result.total; $answer.Lines = $result.lines
   return $answer

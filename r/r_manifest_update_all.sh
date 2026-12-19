@@ -65,8 +65,7 @@ check_manifests() {
     checked=$((checked + 1))
     # the title once, above the first app: none when no app is found
     [ $checked -eq 1 ] && banner "Apps"
-    # without the \r that jq for Windows (in Git Bash) puts at the end of each line
-    listed=$(jq -r '.files | keys[]' "$dir/manifest.json" | tr -d '\r' | sort)
+    listed=$(jq -r '.files | keys[]' "$dir/manifest.json" | sort)
     # what the app needs: tracked files of R/ and inst/, and the files at the top a golem app runs from
     needed=$(git -C "$dir" ls-files -- R inst app.R DESCRIPTION NAMESPACE 2> /dev/null | sort)
     # .rscignore leaves files or folders out of a deploy on purpose (one name per line)

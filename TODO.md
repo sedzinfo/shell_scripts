@@ -1,23 +1,17 @@
 # TODO
 
-## Next: the 8 scripts of 2026-12-17, on Windows
-
-`r_universe_all`, `pdf_info`, `pdf_fonts`, `hw_disks`, `ssh_health_all`, `ddns_check` and
-`xlsx_compare` ran in Windows PowerShell 5.1 on MS-7D86 on 2026-12-17, on real files and
-machines, and `pdf_compress` on 2026-12-18. All 8 ran in PowerShell 7.7.1 too (2026-12-18),
-with the same output and exit codes. Their sections below say what was not tried.
-
 For whoever picks this up: the rules for these scripts are in `AGENTS.md`
 of the sedzinfo repository (github.com/sedzinfo/sedzinfo, section shell_scripts), as this
 repository has no `AGENTS.md` of its own. The checks that CI runs, and how to run them by hand,
 are in the README section Checks. Set `SHELL_SCRIPTS_NO_PAUSE=1` (in PowerShell
 `$env:SHELL_SCRIPTS_NO_PAUSE = '1'`) so that a script run by an agent does not wait for Enter.
 
-- Decide the questions in the sections of `r_universe_all` (a 404), `ddns_check` (a name server
-  that does not answer) and `ssh_health_all` (the `SSH_HEALTH_ROOT` test hook). For
-  `r_universe_all`, also whether `git check-attr` is a good enough test for Git LFS: unlike
-  `git lfs ls-files`, it cannot see a file that matches the LFS pattern but was committed as a
-  normal file.
+## The lint workflow
+
+- It fails since 2026-12-19: ShellCheck on names that `lib/helpers.sh` used for arrays and the
+  scripts use for numbers, PSScriptAnalyzer on two lines. Both are corrected, and
+  PSScriptAnalyzer finds nothing on MS-7D86, but ShellCheck is not there: look at the run after
+  the next push.
 
 ## apt_upgrade_daily and ssh_run_all --script (2026-12-18)
 
@@ -86,23 +80,16 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
 - Added 2026-12-15 (`lib/helpers.sh`, `lib/helpers.ps1`). On Linux it ran in gnome-terminal
   windows opened the way Nemo's *Run in Terminal* opens them, but not yet from a real
   double-click in Nemo.
-- On Windows it works in Windows PowerShell 5.1 (*Run with PowerShell*, 2026-12-15). Not tried
-  in PowerShell 7.
 - `hw_traffic.sh` was not tried, as speedometer is not installed on this PC: if speedometer
   ends normally on Ctrl+C, its window waits for Enter.
 
 ## Windows
 
-- All the `.ps1` scripts were checked on MS-7D86 in Windows PowerShell 5.1 (2026-12-15). Not
-  tried there: PowerShell 7 (installed 2026-12-18), but for the 8 new scripts, `ssh_run_all`,
-  `ssh_health_all`, `git_status_all`, `git_actions_all`, `git_push_prepared_all`,
-  `r_manifest_update_all` (`-Check`), `r_pkgdown_all`, `r_article_caches_stale_all`,
-  `r_prepare_all` (`-Only pkgdown`), `r_install_dependencies_all` (`-Check`), `setup/path_add`
-  and `speed_disk -List`; a real run
-  of `speed_disk.ps1` (no fio, only a stand-in for it), of `speed_lan.ps1` (this PC
-  has iperf3, but the Pis, gigabyte and Z390M do not) and of the scripts that change a machine (only their `-Check`); and installing a
-  program with winget, but for mutool (`pdf_compress`) and smartmontools (`hw_disks`,
-  2026-12-18): of the others only that winget has them.
+- Not run for real on Windows yet: `speed_disk.ps1` (only with a stand-in for fio, whose
+  installer asks for an administrator), `speed_lan.ps1` (none of the Linux machines has iperf3),
+  the scripts that change a machine (only their `-Check`), a PDF given as a symbolic link (only
+  an administrator can make one), and installing with winget anything but mutool, typst, Poppler
+  and smartmontools, or the OpenSSH Client as a Windows feature.
 - `speed_disk.ps1` takes its drives from `Get-PhysicalDisk` since 2026-12-18, as `hw_disks.ps1`
   does, so it now sees the two Intel SSDs of MS-7D86 (drives 0 and 1): they are dynamic disks,
   which `Get-Disk` leaves out. A dynamic drive has no volume of its own, so it is only read,
@@ -115,20 +102,6 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
   Manager and the ssh of Windows ask. Decide whether the errors of the second try should go to
   the window instead (the message would then show there, not under the repository's banner), or
   whether `core.sshCommand` should name the ssh of Windows.
-- `pdf_comments.ps1` (mutool 1.28.5) and `pdf_compare.ps1` (`-Text` too) ran on MS-7D86 in
-  Windows PowerShell 5.1 and PowerShell 7 (2026-12-18), Greek names and text included, with the
-  same output as their bash versions in Git Bash. Not tried: `pdf_compare.ps1` with a real typst
-  (a stand-in was used), with the Poppler of winget (MiKTeX's was used) and with a linked PDF.
-- `git_branches_all.ps1`, `git_emails_all.ps1`, `pdf_grep.ps1`, `r_screenshots_all.ps1` and
-  `rstudio_setup.ps1` (2026-12-17) have run only in PowerShell 7 on Linux, with the same output
-  as their bash versions. Not tried on Windows: Windows PowerShell 5.1; Greek text in its
-  console (`pdf_grep.ps1` sets it to UTF-8 while it runs); Git for Windows' paths, which decide
-  which folders are worktrees of one repository (`git_branches_all`); the Unicode tables of the
-  .NET Framework, which take the accents off in `pdf_grep` and may differ from perl's for rare
-  letters; Office files read with .NET (`git_emails_all`); Edge instead of Chrome, and
-  `processx` stopping an app and its Rscript there (`r_screenshots_all`); and
-  `%APPDATA%\RStudio` (`rstudio_setup`). Since then only `git_branches_all.ps1 -NoFetch` ran in
-  5.1 (2026-12-19): no other branches in 26 repositories.
 
 ## The table at the end
 
@@ -140,11 +113,6 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
   named has a `_pkgdown.yml`; so does `document` when none has roxygen comments. Nothing went
   wrong then: `r_pkgdown_all` and `r_document_all` end with 1 when they find nothing to do. All the
   packages have both now. Decide whether those two should count them as "nothing done" instead.
-
-## The bash scripts in Git Bash
-
-- `r_screenshots_all.sh` and `sites_check.sh` have not run as a whole in Git Bash: only the
-  `Rscript -e` lines that were made one line on 2026-12-18.
 
 ## tmux_setup
 
@@ -173,12 +141,6 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
 
 ## pdf_grep
 
-- Ligatures and the like (NFKD, 2026-12-17): the two reviews of the change were stopped before
-  they finished. Done: 23 cases and 73 edge cases gave the same output in both twins (one
-  difference the edge-case review saw, `-c ﬆ`, did not happen when run by hand), and old
-  against new on the 293 BoC reports differed in one report only, where a rater typed «έχω»
-  with the accent as a separate character («ε΄χω»), which is now found, as intended. Not done:
-  old against new timing, the `.ps1` on the real reports, and the review's written findings.
 - `|` separates patterns, so a `|` itself cannot be searched for. Decide whether that needs an
   option.
 
@@ -191,10 +153,6 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
 
 ## r_screenshots_all
 
-- Run on copies of golemcat and golemirt only (2026-12-17). Not run on golemcrypto (it needs
-  `COINMARKETCAP_APIKEY`), golemenviro (its `run_app()` has an argument without a default,
-  `prometheus_url`, so it stops with "did not start"), golemworldbank, golemeurostat and
-  golemstockindices (they download data).
 - An app with no navigation bar (a single page) is skipped and gets no picture. Decide whether
   it should get one desktop and one phone picture of the page as it is.
 - Only the visible part of the page is saved, so a long phone page is cut. Decide whether a
@@ -204,39 +162,28 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
 
 ## pdf_info
 
-- `pdf_info.ps1` ran in Windows PowerShell 5.1 with the pdfinfo of MiKTeX (2026-12-17), Greek
-  file names too. Not tried on Windows: Greek titles, an encrypted PDF, and the pdfinfo of the
-  Poppler that winget installs (it may word "Encrypted:" or the dates differently).
 - It does not count comments or form fields: pdfinfo only says whether there is a form.
   Counting them needs mutool and a JavaScript program, as in `pdf_comments`. Decide whether it
   is worth a second program.
 
 ## pdf_fonts
 
-- `pdf_fonts.ps1` ran in Windows PowerShell 5.1 with the pdffonts of MiKTeX (2026-12-17). Not
-  tried on Windows: the pdffonts of the Poppler that winget installs (its table could have
-  other columns).
 - A font counts as searchable when it has a ToUnicode map or a plain Latin encoding (WinAnsi,
   MacRoman, Standard, MacExpert, PDFDoc). A font with a `Custom` encoding and no map (often a
   Type 1 symbol font) shows as not searchable, which can be too strict. Decide.
 
 ## pdf_compress
 
-- `pdf_compress.ps1` ran in Windows PowerShell 5.1 (2026-12-18) with Ghostscript 10.08.1 and
-  the mutool 1.28.5 of winget, on 8 PDFs, a Greek name and a broken file among them. Not tried:
-  the Poppler of winget (the pdfinfo of MiKTeX was used), and the question before a copy is
-  replaced, in a real terminal.
-- Not tried on a scanned PDF (only images), an encrypted PDF or a tagged (accessible) one.
-  Ghostscript drops the tags of an accessible PDF, and the script does not check for them.
+- Ghostscript 10.02.1 (Ubuntu 24.04, as on gigabyte) writes rubbish after the title, author and
+  creator of a PDF that is encrypted with AES-256, and the checks do not compare them. 10.08.1
+  does not (2026-12-19).
 
 ## xlsx_compare
 
-- `xlsx_compare.ps1` ran in Windows PowerShell 5.1 (2026-12-17), with Greek file and sheet
-  names, and installed openxlsx2 itself. Not tried: R installed by winget, chart sheets and
-  `.xlsm` files.
 - With two folders, an earlier `NAME_compare.xlsx` that lies in one of them counts as a
   workbook ("Only in after"). `pdf_compress` leaves its own copies out. Decide.
-- Only `.xlsx` files are compared, not `.xlsm` or `.xls`. Decide whether they should be.
+- Of two folders only the `.xlsx` files are compared, not `.xlsm` or `.xls` (two `.xlsm` files
+  given by name work). Decide whether they should be.
 
 ## hw_disks
 
@@ -270,10 +217,6 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
 
 ## ssh_health_all
 
-- `ssh_health_all.ps1` ran in Windows PowerShell 5.1 on the 8 machines of the list, Raspberry
-  Pis among them (2026-12-17, 25 s); `ssh_health_all.sh` gave the same table in Git Bash
-  (2026-12-18, 54 s). Not tried: machines that cannot be reached, ask for a password or have an
-  unknown host key.
 - On Raspberry Pi OS a reboot is taken as due when the modules of the running kernel are gone
   from `/lib/modules`. Not tried on a real Pi: if a kernel upgrade there keeps the old modules
   until `apt autoremove`, the check misses the reboot.
@@ -282,20 +225,14 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
 
 ## ddns_check
 
-- `ddns_check.ps1` ran in Windows PowerShell 5.1 (2026-12-17) with the real name, `-Ports`,
-  `-From` a real machine, and a name that does not exist. Not tried on Windows:
-  `Resolve-DnsName` in a Windows in another language (it tells a "does not exist" answer from a
-  timeout by the error message), a name server that does not answer, and adding the OpenSSH
-  Client. `ddns_check.sh` was not tried with a real `--from` machine.
 - A name server that does not answer counts as a problem. Decide whether that is too strict
   for cron (a server down for a minute), and whether cron should run it.
 
 ## r_universe_all
 
-- `r_universe_all.ps1` ran in Windows PowerShell 5.1 (2026-12-17), with every package current.
-  Not tried there: a package that is behind (the time of a commit read from the API is a date
-  in 7 and text in 5.1), `git check-attr --stdin` with non-ASCII file names, and
-  `git ls-remote` without a time limit.
+- A package counts as using Git LFS when a `.gitattributes` sends a file of it to the `lfs`
+  filter. Unlike `git lfs ls-files`, that cannot see a file that matches the pattern but was
+  committed as a normal file. Decide whether it is good enough.
 - The API does not say whether a build failed after `* DONE` (on R-universe's side): the script
   guesses from "no job has an error" and shows the link. Decide whether it should fetch the
   log, which needs the GitHub API.
@@ -312,10 +249,6 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
 
 ## Fewer scripts
 
-- `git_push_prepared_all --as-is`, `r_manifest_update_all --check` and `r_pkgdown_all --check` /
-  `--stale` took the place of three scripts on 2026-12-19. Not tried: Linux, shellcheck and
-  PSScriptAnalyzer (not on MS-7D86; the lint workflow runs them after a push), and answering
-  their questions in a real terminal.
 - `shiny_server_install` and `shiny_server_https` send themselves over ssh, and their `.ps1`
   versions only send the `.sh` there (2026-12-18). `ssh_run_all --script` does the same for
   `apt_upgrade_daily`, but it cannot pick one machine of the list (`ssh_health_all` can, by

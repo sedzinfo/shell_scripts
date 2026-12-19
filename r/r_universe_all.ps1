@@ -122,15 +122,7 @@ $tops = @{}
 function Get-TopCommit($package) {
   if (-not $tops.ContainsKey($package.Slug)) {
     $sha = ''
-    $saved = @{}
-    $quiet = @{ GIT_TERMINAL_PROMPT = '0'; GCM_INTERACTIVE = 'never' }
-    foreach ($key in $quiet.Keys) { $saved[$key] = [Environment]::GetEnvironmentVariable($key); [Environment]::SetEnvironmentVariable($key, $quiet[$key]) }
-    $ssh = if ($env:GIT_SSH_COMMAND) { $env:GIT_SSH_COMMAND } else { 'ssh' }
-    $savedSsh = $env:GIT_SSH_COMMAND; $env:GIT_SSH_COMMAND = "$ssh -o BatchMode=yes"
-    $line = git -C $package.Dir ls-remote origin HEAD 2> $null | Select-Object -First 1
-    $env:GIT_SSH_COMMAND = $savedSsh
-    foreach ($key in $quiet.Keys) { [Environment]::SetEnvironmentVariable($key, $saved[$key]) }
-    if ($line -match '^([0-9a-f]{40})\s') { $sha = $Matches[1] }
+    if ((Invoke-GitAll $package.Dir 'ls-remote origin HEAD' 30).Output -match '^([0-9a-f]{40})\s') { $sha = $Matches[1] }
     if (-not $sha) {
       if (-not $script:token) { $script:token = Get-GitHubToken }
       $answer = Get-GitHub "repos/$($package.Slug)/commits/HEAD"

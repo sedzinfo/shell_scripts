@@ -2199,12 +2199,12 @@ Not in the universe, nor in its registry: golemmarkets, rrlpm
 
 - **commit**: *current* (green) when the commit that R-universe built is the commit at the top
   of the default branch of origin (asked with `git ls-remote`, which costs none of GitHub's
-  limit of requests, else with the GitHub API); *behind* when it built an older one: yellow
-  (a warning) while the commit at the top of origin is less than 24 hours old, or its time is
-  not known, as R-universe needs time after a push (often an hour); red (a problem) after that,
-  as then the build of it probably failed. The time of that commit comes from the local clone
-  when it has the commit, else from the API (one more request, only for a package that is
-  behind). *unknown* (red) when the top of origin could not be read
+  limit of requests, or with the GitHub API when that fails or takes 30 seconds); *behind* when
+  it built an older one: yellow (a warning) while the commit at the top of origin is less than
+  24 hours old, or its time is not known, as R-universe needs time after a push (often an hour);
+  red (a problem) after that, as then the build of it probably failed. The time of that commit
+  comes from the local clone when it has the commit, else from the API (one more request, only
+  for a package that is behind). *unknown* (red) when the top of origin could not be read
 - **build**: *success* (green), *failure* (red), or *none* (red): the registry lists the package
   but R-universe has no package of it, as when its first build failed
 - **DESCRIPTION** and **universe**: the version here and the version on R-universe; yellow
@@ -2221,9 +2221,9 @@ the build failed but no job reports an error, it says so: if the log ends after 
 failed, not the package; such a failure is reported at
 https://github.com/r-universe-org/help/issues (the script does not fetch the log: it shows the
 link). A package with files in Git LFS is flagged (the files of its folder that the
-`.gitattributes` of the repository sends to the `lfs` filter, as `git check-attr` says), as
-R-universe gets the pointer files, not the data and the build may break. A `.gitattributes`
-with LFS patterns but no such file does not count.
+`.gitattributes` of the repository sends to the `lfs` filter), as R-universe gets the pointer
+files, not the data, and the build may break. A `.gitattributes` with LFS patterns but no such
+file does not count.
 
 Below the table: the packages that the registry lists but that were not built and are not in
 the folder (red), and the packages that are not in the universe, nor in its registry (gray; most
@@ -3070,8 +3070,7 @@ What is different on Windows:
   `| Out-File -Encoding utf8 fonts.tsv`. PowerShell takes `--` itself, so a file name that
   starts with a dash is written `./-odd.pdf`.
 - `r_actions_all.ps1`, `r_pkgdown_all.ps1` and `r_universe_all.ps1` need neither curl nor
-  jq, as PowerShell asks GitHub (and R-universe) itself; `r_universe_all.ps1` gives
-  `git ls-remote` no time limit (the bash script gives it 30 seconds). A token for one run:
+  jq, as PowerShell asks GitHub (and R-universe) itself. A token for one run:
   `$env:GITHUB_TOKEN = 'ghp_...'; .\r\r_actions_all.ps1; Remove-Item Env:GITHUB_TOKEN`.
 - `r_cmd_check_all.ps1` (and so `git_push_prepared_all.ps1`) builds packages with C/C++ code
   only with Rtools installed; `-Manual` and `r_pdf_all.ps1` need LaTeX, which they install as

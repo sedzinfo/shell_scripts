@@ -53,7 +53,7 @@ ask_folder
 root=$(cd "$root" && pwd)
 [ -n "$to" ] || to="${XDG_PICTURES_DIR:-$HOME/Pictures}/r_screenshots_all_$(date +%Y-%m-%d_%H%M%S)"
 # the folder is made by R when the first picture is taken, so a run that does nothing leaves none
-case "$to" in /*) ;; *) to="$PWD/$to" ;; esac
+case "$to" in /*|[A-Za-z]:[/\\]*) ;; *) to="$PWD/$to" ;; esac
 
 # R is needed, so without it it stops
 check_packages 'Rscript:r-base-core:runs R'

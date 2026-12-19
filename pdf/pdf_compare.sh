@@ -386,5 +386,5 @@ compare_pair() (  # before, after, output
 pair_up pdf PDF
 check_outputs
 ask_replace
-[ "$folders" -eq 0 ] && banner "${bold}${titles[0]}${reset}"
+[ "$folders" -eq 0 ] && banner "${bold}${pair_titles[0]}${reset}"
 compare_pairs compare_pair changes

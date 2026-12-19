@@ -129,7 +129,8 @@ read_file() {
   local file="$1" error pages
   if ! head -c 1024 "$file" 2> /dev/null | grep -aq '%PDF-'; then
     error="'$file' is not a PDF."
-  elif ! info=$(pdfinfo -enc UTF-8 -isodates "$file" 2> /dev/null) || ! printf '%s\n' "$info" | grep -q '^Pages:'; then
+  # (bash warns about a null byte in a title, as ghostscript 10.02 can write, and leaves it out)
+  elif ! { info=$(pdfinfo -enc UTF-8 -isodates "$file" 2> /dev/null); } 2> /dev/null || ! printf '%s\n' "$info" | grep -q '^Pages:'; then
     error=$(pdf_problem "$file" "$file")
   fi
   if [ -n "$error" ]; then

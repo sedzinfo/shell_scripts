@@ -145,6 +145,9 @@ fonts_left_out() {
   awk 'NR > 2 && $(NF - 4) == "no" { n++ } END { print n + 0 }' <<< "$list"
 }
 
+# whether pdfinfo says yes for a fact of a PDF, such as Tagged
+says_yes() { pdfinfo "$1" 2> /dev/null | grep -aq "^$2: *yes"; }  # file, fact
+
 # the numbers that mutool prints: comments, links and form fields; nothing when it cannot read
 # the file
 counts_of() { mutool run "$counter" "$1" 2> /dev/null | tail -n 1; }
@@ -230,10 +233,9 @@ compress_one() (  # file, output
   [ "$fields_before" -gt 0 ] && checked+=", $(count "$fields_before" 'form field')"
   echo "  Checked:       $checked, same as before"
   # what ghostscript does not keep is told, and is no failure: the copy is still good to send
-  info_before=$'\n'$(pdfinfo in.pdf 2> /dev/null); info_after=$'\n'$(pdfinfo out.pdf 2> /dev/null)
   for entry in 'Tagged=the tags for screen readers' 'Encrypted=the encryption (what it forbids is allowed in the copy)'; do
-    yes_line=$'\n'"${entry%%=*}: +yes"
-    if [[ $info_before =~ $yes_line && ! $info_after =~ $yes_line ]]; then echo "  ${yellow}Lost:          ${entry#*=}${reset}"; fi
+    fact=${entry%%=*}
+    if says_yes in.pdf "$fact" && ! says_yes out.pdf "$fact"; then echo "  ${yellow}Lost:          ${entry#*=}${reset}"; fi
   done
   cd - > /dev/null || exit 1
   mkdir -p -- "$(dirname -- "$output")" && mv -f -- "$work/out.pdf" "$output" 2> /dev/null || {

@@ -127,7 +127,8 @@ foreach ($origin in Invoke-GitAll $dirs 'remote get-url origin') {
 $need_pdf = $false
 if (-not (Get-Command mutool -ErrorAction SilentlyContinue)) {
   foreach ($dir in $repos) {
-    if (@(Split-Nul (git -C $dir ls-files -z -- '*.[pP][dD][fF]' 2> $null)).Count -gt 0) { $need_pdf = $true; break }
+    $pdf_files = @(Split-Nul (git -C $dir ls-files -z -- '*.[pP][dD][fF]' 2> $null))
+    if ($pdf_files.Count -gt 0) { $need_pdf = $true; break }
   }
 }
 if ($need_pdf) { Install-Missing 'mutool:ArtifexSoftware.mutool:reads PDF files' }

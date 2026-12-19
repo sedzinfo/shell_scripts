@@ -305,17 +305,28 @@ function Invoke-Parallel([string]$function, [object[]]$items, [string[]]$variabl
 
 # runs git with the same arguments in each of the folders, 8 at a time, as starting git takes
 # 0.2 seconds on Windows. Returns, in the order of the folders, how each went: its Folder, its
-# exit Code, its Output, and what it Said (errors and warnings). The git commands get $variables
-# as environment variables. They have no window, so they must not ask anything
-function Invoke-GitAll([string[]]$folders, [string]$arguments, [hashtable]$variables = @{}) {
+# exit Code, its Output, and what it Said (errors and warnings). They have no window, so git, ssh
+# and the Git Credential Manager ask nothing: where they would ask, the command fails. With
+# $seconds, a git that takes longer is ended, as a server that does not answer would hold it up
+function Invoke-GitAll([string[]]$folders, [string]$arguments, [int]$seconds = 0) {
   # a git that does not start ends the script: the answers after it would be of other folders
   $ErrorActionPreference = 'Stop'
   $git = (Get-Command git -CommandType Application | Select-Object -First 1).Source
+  $ssh = if ($env:GIT_SSH_COMMAND) { $env:GIT_SSH_COMMAND } else { 'ssh' }
+  $quiet = @{ GIT_TERMINAL_PROMPT = '0'; GCM_INTERACTIVE = 'never'; GIT_SSH_COMMAND = "$ssh -o BatchMode=yes" }
+  # whether a git still runs; one that is late is ended, with the programs it started
+  $stillRuns = {
+    param($run)
+    if ($seconds -gt 0 -and $run.Clock.Elapsed.TotalSeconds -ge $seconds -and -not $run.Process.HasExited) {
+      cmd /c "taskkill /T /F /PID $($run.Process.Id) > nul 2>&1"
+    }
+    return -not $run.Process.HasExited
+  }
   $runs = @()
   foreach ($folder in $folders) {
-    while (@($runs | Where-Object { -not $_.Process.HasExited }).Count -ge 8) { Start-Sleep -Milliseconds 20 }
+    while (@($runs | Where-Object { & $stillRuns $_ }).Count -ge 8) { Start-Sleep -Milliseconds 20 }
     $info = New-Object System.Diagnostics.ProcessStartInfo $git, "-C `"$folder`" $arguments"
-    foreach ($name in $variables.Keys) { $info.EnvironmentVariables[$name] = $variables[$name] }
+    foreach ($name in $quiet.Keys) { $info.EnvironmentVariables[$name] = $quiet[$name] }
     $info.UseShellExecute = $false
     $info.CreateNoWindow = $true
     # read as UTF-8, so that names with Greek or other letters are right
@@ -324,11 +335,12 @@ function Invoke-GitAll([string[]]$folders, [string]$arguments, [hashtable]$varia
     $process = [System.Diagnostics.Process]::Start($info)
     # both are read while it runs, so that a long answer cannot hold it up
     $runs += [pscustomobject]@{
-      Folder = $folder; Process = $process
+      Folder = $folder; Process = $process; Clock = [Diagnostics.Stopwatch]::StartNew()
       Output = $process.StandardOutput.ReadToEndAsync(); Said = $process.StandardError.ReadToEndAsync()
     }
   }
   foreach ($run in $runs) {
+    while ($seconds -gt 0 -and (& $stillRuns $run)) { Start-Sleep -Milliseconds 20 }
     $run.Process.WaitForExit()
     [pscustomobject]@{
       Folder = $run.Folder; Code = $run.Process.ExitCode; Output = $run.Output.Result; Said = $run.Said.Result
@@ -348,10 +360,7 @@ function Invoke-FetchAll([string[]]$folders, [string]$options) {
   if ($folders.Count -eq 0) { return }
   $activity = "Fetching $(Format-Count $folders.Count 'repository')"
   Write-Progress -Activity $activity
-  # no question from git, from ssh, or in a window of the Git Credential Manager
-  $ssh = if ($env:GIT_SSH_COMMAND) { $env:GIT_SSH_COMMAND } else { 'ssh' }
-  $quiet = @{ GIT_TERMINAL_PROMPT = '0'; GCM_INTERACTIVE = 'never'; GIT_SSH_COMMAND = "$ssh -o BatchMode=yes" }
-  $fetches = @(Invoke-GitAll $folders "fetch -q $options" $quiet)
+  $fetches = @(Invoke-GitAll $folders "fetch -q $options")
   Write-Progress -Activity $activity -Completed
   foreach ($fetch in $fetches) {
     $script:fetchSaid[$fetch.Folder] = "$($fetch.Said)".TrimEnd()
@@ -382,11 +391,7 @@ function Split-Nul($output) {
 # whether a folder of a git repository, or the whole repository, has files in Git LFS, as uses_lfs
 # in helpers.sh: files whose filter attribute, from the .gitattributes files of the repository, is
 # lfs
-function Test-UsesLfs([string]$dir) {
-  $files = @(git -C $dir ls-files 2> $null)
-  if ($files.Count -eq 0) { return $false }
-  return @($files | git -C $dir check-attr --stdin filter 2> $null | Where-Object { $_ -cmatch ': filter: lfs$' }).Count -gt 0
-}
+function Test-UsesLfs([string]$dir) { return @(git -C $dir ls-files ':(attr:filter=lfs)' 2> $null).Count -gt 0 }
 
 # the token for GitHub: $env:GITHUB_TOKEN, else the GitHub CLI's when it is logged in (gh auth
 # login); nothing without either
