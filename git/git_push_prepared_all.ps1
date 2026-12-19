@@ -11,6 +11,10 @@
 #   git_push_prepared_all.ps1 -DryRun                     only shows what it would do
 #   git_push_prepared_all.ps1 -Strict                     notes also stop a push
 #   git_push_prepared_all.ps1 -Yes                        without asking first
+#   git_push_prepared_all.ps1 -AsIs                       pushes the commits as they are, as git
+#                                                         push would: nothing is prepared,
+#                                                         committed or checked, and uncommitted
+#                                                         changes stay here
 # The folder is given as a path (~\GitHub, ., ..\work, C:\work): a plain word is a repository.
 # The help pages, website and manifest are made from the files on disk, so a package with
 # uncommitted changes is not prepared, and its repository is not pushed: commit or stash them
@@ -28,7 +32,8 @@ param(
   [string[]]$Names,
   [switch]$DryRun,
   [switch]$Strict,
-  [switch]$Yes
+  [switch]$Yes,
+  [switch]$AsIs
 )
 
 # the functions that several scripts share
@@ -45,6 +50,10 @@ foreach ($arg in $Names) {
   } else {
     $only += $arg
   }
+}
+
+if ($AsIs -and $Strict) {
+  Write-Host '-Strict is about the check, which -AsIs leaves out: give one of them'; exit 1
 }
 
 # the folder given, or Documents\GitHub (where GitHub Desktop puts the repositories), or ~\GitHub
@@ -385,6 +394,7 @@ function Format-Line([string]$repo, [string]$branch, [string]$commits, [string]$
 Write-Banner 'Repositories'
 Write-Host "Looking for commits not on GitHub yet in $Root"
 if ($Strict) { Write-Host 'Strict: notes also stop a push' }
+if ($AsIs) { Write-Host 'As they are: no R package is prepared or checked' }
 if ($DryRun) { Write-Host 'Dry run: nothing is changed or pushed' }
 
 # the repositories, and a misspelled name, which would otherwise push nothing, quietly
@@ -444,8 +454,9 @@ foreach ($folder in $folders) {
     $summary += Format-Line $repo $branch $ahead '' "not pushed: $(Format-Count $behind 'commit') on GitHub to pull first (git_pull_all.ps1)"
     continue
   }
-  # the packages to prepare; uncommitted files they are made from stop it here
-  $packages = @(Get-ChangedPackages $dir $upstream $sha 'prepare')
+  # the packages to prepare (none with -AsIs); uncommitted files they are made from stop it here
+  $packages = @()
+  if (-not $AsIs) { $packages = @(Get-ChangedPackages $dir $upstream $sha 'prepare') }
   $sources = @(Get-UncommittedSources $dir $packages)
   if ($sources.Count -gt 0) {
     $not_pushed += $repo; $blocked += '{0,-32} {1}' -f $repo, (Format-OneLine $sources)
@@ -470,7 +481,12 @@ if ($blocked.Count -gt 0) {
 # what is pushed, and the question before anything is changed
 if ($todo.Count -gt 0) {
   Write-Host ''
-  Write-Host 'Commits to push, once the R packages they change are prepared and pass the check:'
+  if ($AsIs) {
+    Write-Host 'Commits to push:'; $question = 'Push them?'
+  } else {
+    Write-Host 'Commits to push, once the R packages they change are prepared and pass the check:'
+    $question = 'Prepare and check them, and push the ones that pass?'
+  }
   # the titles of the columns, in gray; "uncommitted" (the files that stay here) only when
   # there are some
   $titles = '{0,-32} {1,-12} {2,7}' -f 'repository', 'branch', 'commits'
@@ -479,16 +495,41 @@ if ($todo.Count -gt 0) {
   foreach ($item in $todo) {
     Write-Host ('  {0,-32} {1,-12} {2,7}' -f $item.Repo, $item.Branch, $item.Ahead) -NoNewline
     if ($item.Uncommitted -gt 0) { Write-Host (' {0,11}' -f $item.Uncommitted) -ForegroundColor DarkGray } else { Write-Host '' }
+    # the commits are shown here with -AsIs, as no part for each repository follows
+    if ($AsIs) {
+      git -C $item.Dir log -n 5 --format='    %h %s' "$($item.Upstream)..$($item.Sha)" | ForEach-Object { Write-Host $_ }
+      if ($item.Ahead -gt 5) { Write-Host '    ...' }
+    }
   }
   if (-not $DryRun -and -not $Yes) {
     if ([Console]::IsInputRedirected) { Write-Host 'Not a terminal, so nothing can be asked: add -Yes to push'; exit 1 }
-    if (-not (Test-Yes 'Prepare and check them, and push the ones that pass?')) { Write-Host 'Nothing was changed or pushed'; exit 0 }
+    if (-not (Test-Yes $question)) { Write-Host 'Nothing was changed or pushed'; exit 0 }
   }
 }
 
 try {
   foreach ($item in $todo) {
     $dir = $item.Dir; $repo = $item.Repo; $sha = $item.Sha; $upstream = $item.Upstream; $ahead = $item.Ahead
+    # with -AsIs, the commit that was listed goes to the branch on GitHub, and that is all
+    if ($AsIs) {
+      $target = "$($item.Remote)/$($item.Merge -replace '^refs/heads/', '')"; $start = Get-Date
+      if ($DryRun) {
+        $pushed++; $summary += Format-Line $repo $item.Branch $ahead '' "would push to $target"
+        continue
+      }
+      $output = @(git -C $dir push -q $item.Remote "${sha}:$($item.Merge)" 2>&1 | ConvertTo-Text)
+      if ($LASTEXITCODE -eq 0) {
+        $result = "pushed to $target"; $pushed++
+      } else {
+        # why, without the lines of git that say only that it failed (To ..., hints)
+        $why = @($output | ForEach-Object { $_.Trim() } |
+            Where-Object { $_ -and $_ -notmatch '^To |^hint:|failed to push some refs' }) -join '; '
+        if (-not $why) { $why = $output | Select-Object -Last 1 }
+        $result = "push failed: $why"; $not_pushed += $repo
+      }
+      $summary += Format-Line $repo $item.Branch $ahead (Get-Duration $start) $result
+      continue
+    }
     Write-Host ''
     Write-Banner "$repo  ($($item.Branch), $(Format-Count $ahead 'commit') to push)"
     # no pager: git writes to the console here, where it would wait for a key

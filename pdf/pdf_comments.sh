@@ -191,8 +191,9 @@ function show(item, depth) {
   if (item.marked) lines.push(pad + "  Marked text: " + item.marked);
   var body = item.text || "(no text)";
   body.split("\n").forEach(function (line) { lines.push(pad + "  " + line); });
+  // a tab or a line break in a value would begin another column or line
   tsv.push([item.page, item.kind, item.author, item.date, item.marked, item.text, item.reply ? "yes" : ""]
-    .join("\t").replace(/\n/g, " "));
+    .map(function (value) { return String(value).replace(/[\t\n]/g, " "); }).join("\t"));
   item.replies.sort(byDate);
   item.replies.forEach(function (reply) { lines.push(""); show(reply, depth + 1); });
 }

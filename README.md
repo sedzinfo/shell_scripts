@@ -86,8 +86,7 @@ section below, which shows how to use it. Every script also explains itself:
 |---|---|---|
 | [`git_status_all`](#git_status_allsh) | What is not on GitHub yet, one line per repository | yes |
 | [`git_pull_all`](#git_pull_allsh) | Pulls every repository (fast-forward only) | yes |
-| [`git_push_prepared_all`](#git_push_prepared_allsh) | Pushes every repository, once the R packages its commits change are prepared (help pages, website, manifest), committed and pass R CMD check | yes |
-| [`git_push_all`](#git_push_allsh) | Pushes every repository, without checking anything first | yes |
+| [`git_push_prepared_all`](#git_push_prepared_allsh) | Pushes every repository, once the R packages its commits change are prepared (help pages, website, manifest), committed and pass R CMD check; or as it is, without checking anything | yes |
 | [`git_clone_all`](#git_clone_allsh) | Clones the repositories of a GitHub user that are not here yet | yes |
 | [`git_actions_all`](#git_actions_allsh) | The latest GitHub Actions run of every workflow of every repository, problems first | yes |
 | [`git_large_files_all`](#git_large_files_allsh) | Finds the files that GitHub would refuse or warn about, and the files for Git LFS | yes |
@@ -103,13 +102,11 @@ section below, which shows how to use it. Every script also explains itself:
 | [`r_document_all`](#r_document_allsh) | Updates the help pages and NAMESPACE from roxygen, as `devtools::document()` does | yes |
 | [`r_install_all`](#r_install_allsh) | Installs every R package from its folder, as `devtools::install()` does | yes |
 | [`r_cmd_check_all`](#r_cmd_check_allsh) | Runs R CMD check on every package and lists the errors, warnings and notes | yes |
-| [`r_pkgdown_all`](#r_pkgdown_allsh) | Builds the pkgdown website of every package | yes |
-| [`r_manifest_update_all`](#r_manifest_update_allsh) | Regenerates the `manifest.json` of the Shiny apps, which Posit Connect Cloud deploys from | yes |
+| [`r_pkgdown_all`](#r_pkgdown_allsh) | Builds the pkgdown website of every package, or only the ones that are out of date, or lists which are | yes |
+| [`r_manifest_update_all`](#r_manifest_update_allsh) | Regenerates the `manifest.json` of the Shiny apps, which Posit Connect Cloud deploys from, or checks that each lists every file its app needs | yes |
 | [`r_pdf_all`](#r_pdf_allsh) | Makes the PDF reference manual of every package | yes |
 | [`r_screenshots_all`](#r_screenshots_allsh) | Takes clean screenshots of the Shiny apps for their READMEs, one per tab, desktop and phone | yes |
-| [`r_pkgdown_stale_all`](#r_pkgdown_stale_allsh) | Lists the pkgdown websites that are older than what they show | yes |
 | [`r_article_caches_stale_all`](#r_article_caches_stale_allsh) | Finds the knitr caches of articles that are older than the functions they use | yes |
-| [`r_manifest_check_all`](#r_manifest_check_allsh) | Checks that each app's `manifest.json` lists every file it needs, and only files on GitHub | yes |
 | [`r_actions_all`](#r_actions_allsh) | Did the latest GitHub Actions build and check of every R package pass? | yes |
 | [`r_universe_all`](#r_universe_allsh) | Is every R package built on R-universe from its latest commit, and did its checks pass? | yes |
 | [`r_install_dependencies`](#r_install_dependenciessh) | Installs what the R code of one repository needs: system packages, then R packages | yes |
@@ -428,7 +425,10 @@ repository by mistake. Nothing is changed. It looks in every file that git track
 Other binary files and Git LFS pointer files are skipped, and it says how many. An address
 needs a domain with a dot and a top-level domain of letters, so `pi@192.168.2.17` and
 `user@host` (ssh logins) are not addresses; `git@github.com` and names such as `logo@2x.png`
-are left out too. Only repositories whose origin is on your own GitHub account are looked
+are left out too. It does not find an address that Word splits into two parts inside a file
+(after a change of format in the middle of it), one in a picture, such as a scanned page of a
+PDF, or one in a text file in UTF-16, which counts as binary.
+Only repositories whose origin is on your own GitHub account are looked
 at; the others, such as an organization's, are listed as skipped.
 
 Your addresses are not in the script (the repository is public). They are in a private file
@@ -593,43 +593,6 @@ Repositories on a detached HEAD or without an upstream branch are skipped, and a
 reset is never offered when GitHub could not be reached. At the end it lists what
 was pulled and what was not; the exit code is 1 if anything was not pulled.
 
-## git_push_all.sh
-
-```bash
-git_push_all.sh                    # every repository in ~/GitHub
-git_push_all.sh golemcrypto rwf    # only these repositories
-git_push_all.sh --dry-run          # only shows what it would push
-git_push_all.sh --yes              # pushes without asking first
-```
-
-Pushes the commits that are not on GitHub yet, as `git push` in each repository would,
-without checking anything first ([`git_push_prepared_all.sh`](#git_push_prepared_allsh)
-prepares the R packages and runs R CMD check before it pushes). It fetches every repository
-first (8 at a time, as in `git_status_all.sh`), then lists the
-repositories with commits to push, with their commits, and asks:
-
-```text
-################################################################################
-Repositories
-Commits to push in /home/dimitrios/GitHub:
-  repository                       branch       commits uncommitted
-  golemcrypto                      main               1
-    a8834f3 Update TODO.md
-  sedzinfo                         main               1           2
-    20d3ec1 Fix typo in function naming guidance
-Push them? [y/N]:
-```
-
-Nothing is committed: uncommitted changes (the uncommitted column, shown when there are
-any) stay as they are and are not pushed. Only the commit that was listed is pushed, to
-the branch's upstream, so commits made while it runs wait for the next run. A repository
-behind GitHub is not pushed (pull first, with `git_pull_all.sh`), and one on a detached
-HEAD or without an upstream branch is skipped. A name that matches no repository stops it
-before anything is fetched. At the end, a summary table (repository, branch, commits,
-result) of what happened to each repository; for a push that fails, it shows git's reason
-(such as a rule on GitHub that rejects it). The exit code is 1 if any repository with
-commits to push was not pushed.
-
 ## git_push_prepared_all.sh
 
 ```bash
@@ -638,6 +601,7 @@ git_push_prepared_all.sh golemcrypto rwf    # only these repositories
 git_push_prepared_all.sh --dry-run          # only shows what it would do
 git_push_prepared_all.sh --strict           # notes also stop a push
 git_push_prepared_all.sh --yes              # pushes without asking first
+git_push_prepared_all.sh --as-is            # pushes without preparing or checking anything
 ```
 
 Pushes the commits that are not on GitHub yet, as `git push` in each repository would, but
@@ -739,6 +703,24 @@ prepare in each repository, but changes and pushes nothing. At the end, a summar
 how long its preparing, check and push took. The logs of the steps, the checks and the pushes
 are in `~/.cache/git_push_prepared_all`. The exit code is 1 if any repository with commits to
 push was not pushed. Needs R, and the scripts it runs in the `r` folder next to `git`.
+
+With `--as-is` it pushes the commits as they are, as `git push` in each repository would:
+nothing is prepared, committed or checked, and a repository whose packages have uncommitted
+changes is pushed too. It lists the repositories with their commits, and asks:
+
+```text
+Commits to push:
+  repository                       branch       commits uncommitted
+  golemcrypto                      main               1
+    a8834f3 Update TODO.md
+  sedzinfo                         main               1           2
+    20d3ec1 Fix typo in function naming guidance
+Push them? [y/N]:
+```
+
+Uncommitted changes (the uncommitted column, shown when there are any) stay here. Only the
+commit that was listed is pushed, so commits made while it runs wait for the next run. For a
+push that fails, the summary shows git's reason (such as a rule on GitHub that rejects it).
 
 ## git_status_all.sh
 
@@ -1228,7 +1210,9 @@ With `--text`, each pair also prints the text that changed, after its other line
 page whose text changed (not the pages that changed only in look), the lines removed (`-`)
 and added (`+`), in reading order. The heading is the page of the second file, with its
 number in the first file when the page moved. A page that was added or removed whole gets
-one line saying so, not its text. At most 20 lines are shown for a page, and the heading says
+one line saying so, not its text. A line is a line of the page as `pdftotext -layout` gives it,
+so in a table, or a page with columns, a change in one cell shows the whole row. At most 20
+lines are shown for a page, and the heading says
 how many more there are. When the changed part of a page is very long (over a million pairs
 of lines to match), its lines are shown all removed, then all added. The output PDF is the
 same with or without `--text`. Two files, where the Greek text of page 3 changed and a page
@@ -1486,7 +1470,8 @@ like the PDF (one that points nowhere is a file not found); a link to a folder i
 A file whose name starts with a dash is given after `--` (bash) or as `./name` (both). The exit
 code is like that of grep: 0 when something was found, 1 when nothing was found, and 2 when a
 file could not be read (missing, not a PDF, protected by a password) or another error
-happened, even if something was found in the other files.
+happened, even if something was found in the other files. On Windows an option that does not
+exist gives 1, as PowerShell refuses it before the script starts.
 
 ## pdf_info.sh
 
@@ -1651,6 +1636,9 @@ changed; a record older than the cache, or a function it names that the package 
 longer has, sends it back to git. A cache without that record is compared through git:
 each function as it was in the last commit before the cache was written (in any file of
 `R/`, as a function may have moved since), against the function now, committed or not.
+The cache is as old as its oldest result, leaving out those of chunks that were renamed or
+deleted, which knitr keeps. The old result of a chunk that is no longer cached (`cache=FALSE`)
+still counts, so such an article can be called stale when it is not.
 The exit code is 1 if a stale cache is left, also when one could not be deleted because a
 program has a file of it open, and 0 for packages without cached articles, so it can run
 before every build. `r_pkgdown_all.sh` runs it by itself, with `--clean` before a build and
@@ -1853,22 +1841,6 @@ Install? [y/N]:
 sudo asks for the password there (over ssh too, in the same terminal). On Windows the machine
 is a Linux one, as Windows has no apt. The exit code is 1 if a package could not be installed.
 
-## r_manifest_check_all.sh
-
-```bash
-r_manifest_check_all.sh                   # every app in ~/GitHub with a manifest.json
-r_manifest_check_all.sh golemirt golemcat # only these
-```
-
-Posit Connect Cloud deploys an app from GitHub with the files its `manifest.json` lists, so a
-file the manifest leaves out is missing from the live app, which then fails at start or misses
-a tab, and a file it lists but git does not track cannot be found. For each app it reports:
-**missing**, files git tracks in `R/` and `inst/` (and `app.R`, `DESCRIPTION`, `NAMESPACE`)
-that the manifest does not list, unless `.rscignore` leaves them out; **not on GitHub**, files
-the manifest lists that git does not track; **deleted**, files the manifest lists that no
-longer exist. `r_manifest_update_all.sh <app>` writes the manifest anew. Needs `jq` (it
-offers to install it). The exit code is 1 if any app has a problem.
-
 ## r_manifest_update_all.sh
 
 ```bash
@@ -1876,6 +1848,7 @@ r_manifest_update_all.sh              # every app in ~/GitHub that has a manifes
 r_manifest_update_all.sh golemirt     # only the apps named (also makes a first manifest)
 r_manifest_update_all.sh --yes        # without asking first
 r_manifest_update_all.sh --no-push    # only writes them: no commit, no push
+r_manifest_update_all.sh --check      # only checks them: nothing is changed
 ROOT=~/Projects r_manifest_update_all.sh
 ```
 
@@ -1899,6 +1872,16 @@ could not be pushed.
 
 The versions written are the ones installed on the computer it runs on, so run
 it where the apps work.
+
+With `--check` nothing is written: it checks that each manifest lists the files its app needs.
+Posit Connect Cloud deploys an app from GitHub with the files its `manifest.json` lists, so a
+file the manifest leaves out is missing from the live app, which then fails at start or misses
+a tab, and a file it lists but git does not track cannot be found. For each app it reports:
+**missing**, files git tracks in `R/` and `inst/` (and `app.R`, `DESCRIPTION`, `NAMESPACE`)
+that the manifest does not list, unless `.rscignore` leaves them out; **not on GitHub**, files
+the manifest lists that git does not track; **deleted**, files the manifest lists that no
+longer exist. It needs `jq` (it offers to install it), but not R. The exit code is then 1 if
+any app has a problem.
 
 ## r_pdf_all.sh
 
@@ -1936,6 +1919,8 @@ r_pkgdown_all.sh                   # the site of every R package in ~/GitHub
 r_pkgdown_all.sh rwf mleirt        # only these (package or folder names)
 r_pkgdown_all.sh --no-examples     # without running the examples (quicker)
 r_pkgdown_all.sh --yes             # without asking first
+r_pkgdown_all.sh --check           # only lists which sites are out of date
+r_pkgdown_all.sh --stale           # lists them, and builds only the ones out of date
 ```
 
 Builds the pkgdown website of each R package that has a `_pkgdown.yml`, with
@@ -1976,27 +1961,24 @@ without a `_pkgdown.yml` are listed and skipped (`pkgdown::use_pkgdown()` sets
 one up). The logs are in `~/.cache/r_pkgdown_all`; the exit code is 1 if any
 build failed. Needs R, pkgdown (it offers to install it) and pandoc.
 
-## r_pkgdown_stale_all.sh
+### Sites that are out of date
 
-```bash
-r_pkgdown_stale_all.sh                 # every package in ~/GitHub with a _pkgdown.yml
-r_pkgdown_stale_all.sh golemcat rwf    # only these
-```
-
-Finds the websites that no longer show what the package is. For each package with a
-`_pkgdown.yml` it compares the site (`last_built` in `docs/pkgdown.yml`, or the last commit of `docs/` when later, since a
+`--check` finds the websites that no longer show what the package is, and changes nothing.
+`--stale` lists the same and then builds only the sites that are stale or were never built.
+For each package with a `_pkgdown.yml` they compare the site (`last_built` in `docs/pkgdown.yml`, or the last commit of `docs/` when later, since a
 lazy build does not rewrite `last_built`) with what it shows: `R/`, `man/`, `README.md`, `DESCRIPTION`, `NEWS.md`, `_pkgdown.yml`,
 `pkgdown/` and `vignettes/`. Changes are dated by their commits, not by the dates of the
 files, which a pull or a clone rewrites: when the built site is committed, what was committed
 after the commit that brought it counts (what was committed with it is in it); when it is built
 but not committed, what was committed after it was built. Uncommitted files count by their
 date. Each site is **up to date**, **stale** (with the files changed since), **never built**,
-or **not pushed** (built, but `docs/` not committed, so GitHub shows the old one).
-`r_pkgdown_all.sh <package>` or `r_prepare_all.sh <package> --only pkgdown` builds it again.
+or **not pushed** (built, but `docs/` not committed, or committed and not pushed yet, so
+GitHub shows the old one).
+A site that is only not pushed is not built again: commit and push it.
 
 Some sites are built on GitHub, not here: their `docs/` is in `.gitignore`, and a workflow
 that runs pkgdown (`pkgdown.yaml` in rghcard and rsnp) builds and publishes the site on every
-push. For these the script asks GitHub for the latest successful run of that workflow on the
+push, so `--stale` does not build them. For these the script asks GitHub for the latest successful run of that workflow on the
 default branch, and compares the site with the commit that run built. Every uncommitted change
 counts, since GitHub has none of them. Under a stale site it says what brings it up to date:
 commit and push, push, or start the workflow (Run workflow). The latest run is also shown
@@ -2013,7 +1995,7 @@ rsnp                         stale: built 13/12/2026 12:52 on GitHub, 1 file(s) 
 
 Asking GitHub needs `curl` and `jq` (offered when missing, only when there is such a site),
 and for a private repository a token: `GITHUB_TOKEN`, or the GitHub CLI's (`gh auth login`).
-The exit code is 1 if any site needs attention.
+With `--check` the exit code is 1 if any site needs attention, and R is not needed.
 
 ## r_prepare_all.sh
 
@@ -3019,6 +3001,9 @@ What is different on Windows:
   needs, such as roxygen2 and pkgdown, which go into your R library. Without winget, the
   script only says what is missing. R is found where its installer put it, even though it is
   not on the PATH.
+- Most bash scripts run in Git Bash too, but the `.ps1` ones are the ones for Windows. There the
+  R scripts need the `bin` folder of R on the PATH, where its installer does not put it, or
+  they stop with *Missing: Rscript*.
 - `ddns_check.ps1` asks the name servers with `Resolve-DnsName -Server`, the public address
   with `Invoke-RestMethod` and the ports with `System.Net.Sockets.TcpClient`, so it needs
   neither `dig` nor `curl`; only `-From` and the list need ssh (the OpenSSH Client, added as a
@@ -3026,7 +3011,7 @@ What is different on Windows:
   closed port only after about 2 seconds, so with `-Timeout 1` a closed port can show
   *no answer* instead of *refused*.
 - `git_actions_all.ps1` asks GitHub about one repository at a time, so it is slower.
-  `git_status_all.ps1`, `git_branches_all.ps1`, `git_pull_all.ps1` and `git_push_all.ps1` fetch
+  `git_status_all.ps1`, `git_branches_all.ps1`, `git_pull_all.ps1` and `git_push_prepared_all.ps1` fetch
   8 at a time, as their bash versions do. When a fetch is tried again on its own, the Git
   Credential Manager and the ssh of Windows can ask in the window, but not Git's own ssh (the one
   git uses unless `core.sshCommand` names another) or git's own password prompt: that fetch
@@ -3079,7 +3064,7 @@ What is different on Windows:
   scripts do. In Windows PowerShell 5.1, `>` writes UTF-16, so write a `--tsv` file with
   `| Out-File -Encoding utf8 fonts.tsv`. PowerShell takes `--` itself, so a file name that
   starts with a dash is written `./-odd.pdf`.
-- `r_actions_all.ps1`, `r_pkgdown_stale_all.ps1` and `r_universe_all.ps1` need neither curl nor
+- `r_actions_all.ps1`, `r_pkgdown_all.ps1` and `r_universe_all.ps1` need neither curl nor
   jq, as PowerShell asks GitHub (and R-universe) itself; `r_universe_all.ps1` gives
   `git ls-remote` no time limit (the bash script gives it 30 seconds). A token for one run:
   `$env:GITHUB_TOKEN = 'ghp_...'; .\r\r_actions_all.ps1; Remove-Item Env:GITHUB_TOKEN`.

@@ -18,17 +18,9 @@ are in the README section Checks. Set `SHELL_SCRIPTS_NO_PAUSE=1` (in PowerShell
   `r_universe_all`, also whether `git check-attr` is a good enough test for Git LFS: unlike
   `git lfs ls-files`, it cannot see a file that matches the LFS pattern but was committed as a
   normal file.
-- Choices made without asking, to change if they are wrong: `pdf_compress` keeps a copy only
-  when it is at least 10% smaller; with `--universe`, `r_universe_all` leaves out the packages
-  of the universe that are not in the folder; `hw_disks.sh` does not run itself again with sudo.
 
 ## apt_upgrade_daily and ssh_run_all --script (2026-12-18)
 
-- `setup/apt_upgrade_daily.sh` is still 100644 in git, so a clone on Linux cannot run it by
-  name, and the lint workflow fails. GitHub Desktop drops a change of mode when it commits (as
-  in 5b1b8b7), so it takes a commit from PowerShell. This one commits the mode alone, also
-  while the file has other changes:
-  `git update-index --cacheinfo "100755,$(git rev-parse HEAD:setup/apt_upgrade_daily.sh),setup/apt_upgrade_daily.sh"; git commit -m "Make apt_upgrade_daily.sh executable"`
 - The timer is on the five Raspberry Pis (.17 to .21) since 2026-12-18. Left: both Mint machines
   (gigabyte and Z390M), from a terminal, as sudo asks for a password there (on 2026-12-18 it got
   none, and nothing changed): `ssh_run_all.ps1 -Script setup\apt_upgrade_daily.sh` (a machine
@@ -40,32 +32,6 @@ are in the README section Checks. Set `SHELL_SCRIPTS_NO_PAUSE=1` (in PowerShell
 - On .20 the timer was put in before the fix for systemd 257 (2026-12-18), so systemd says of
   every unit there that it "changed on disk", until its next reload or restart. It does no harm;
   `sudo systemctl daemon-reload` ends it (sudo asks for a password there).
-- The check for a release that gets no more updates (2026-12-18): `--check` on all 8 machines
-  (linaro alone gets the message), a run without a terminal and `--remove` on linaro (both
-  exit 0, nothing changed), and the test of the hosts with made-up sources (archive.debian.org
-  with a port or a user, `archive.raspberrypi.com` and `archive.ubuntu.com`, which are current,
-  a `mirror+file:` source, none at all). Not tried: a machine that has the timer when its
-  release ends (the message then says that `--remove` takes it away).
-- Tried on .21 (Raspberry Pi OS, Debian 12), through `ssh_run_all.sh` in Git Bash and
-  `ssh_run_all.ps1` in Windows PowerShell 5.1 and PowerShell 7: put in, run again unchanged, a
-  unit file changed by hand, the timer turned off by hand, `--check`, `--remove`, no terminal
-  without `--yes`, and the questions answered through a terminal. Turning the timer on was
-  changed after that, for systemd 257, and tried on .17 and .21 in the same ways, and with a
-  unit file deleted by hand. The commands of a run passed `apt-get -s` with all their options
-  on .21 and linaro (apt 1.8 there ignores the lock option it does not know), and
-  `systemd-analyze verify`. A sudo that asks for a password was tried on .20. Not tried:
-  Linux Mint (only `--check`), and the message for a last run that failed.
-- `ssh_run_all --script` was tried with a test script on .17 and .19, in Git Bash, 5.1 and 7,
-  one machine after the other and with `--parallel`: arguments with spaces, quotes, `$HOME`
-  and `*` arrive as typed, a script with Windows line ends runs, and its exit code counts.
-- Choices made without asking, to change if they are wrong: 04:00, at a random moment in the
-  hour after; the name of the units, apt-dist-upgrade (Debian's own apt-daily-upgrade is too
-  alike); no restart after an update that needs one (`ssh_health_all` shows it); no banner and
-  no Summary, as the script prints a few lines under the banner `ssh_run_all` gives each
-  machine; and "with `ssh_run_all.ps1`" in the Windows column of the README, as there is no
-  `apt_upgrade_daily.ps1`. For a release that gets no more updates: only the hosts
-  archive.debian.org and old-releases.ubuntu.com count, and only when every source is one of
-  them; exit code 0, as nothing failed, so `ssh_run_all` counts that machine as succeeded.
 
 ## linaro (192.168.2.24, ASUS Tinker Board, Debian 10)
 
@@ -130,11 +96,11 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
 - All the `.ps1` scripts were checked on MS-7D86 in Windows PowerShell 5.1 (2026-12-15). Not
   tried there: PowerShell 7 (installed 2026-12-18), but for the 8 new scripts, `ssh_run_all`,
   `ssh_health_all`, `git_status_all`, `git_actions_all`, `git_push_prepared_all`,
-  `r_manifest_check_all`, `r_pkgdown_stale_all`, `r_pkgdown_all`, `r_article_caches_stale_all`,
+  `r_manifest_update_all` (`-Check`), `r_pkgdown_all`, `r_article_caches_stale_all`,
   `r_prepare_all` (`-Only pkgdown`), `r_install_dependencies_all` (`-Check`), `setup/path_add`
   and `speed_disk -List`; a real run
-  of `speed_disk.ps1` (no fio, only a stand-in for it), of `speed_lan.ps1` (no machine has
-  iperf3) and of the scripts that change a machine (only their `-Check`); and installing a
+  of `speed_disk.ps1` (no fio, only a stand-in for it), of `speed_lan.ps1` (this PC
+  has iperf3, but the Pis, gigabyte and Z390M do not) and of the scripts that change a machine (only their `-Check`); and installing a
   program with winget, but for mutool (`pdf_compress`) and smartmontools (`hw_disks`,
   2026-12-18): of the others only that winget has them.
 - `speed_disk.ps1` takes its drives from `Get-PhysicalDisk` since 2026-12-18, as `hw_disks.ps1`
@@ -161,7 +127,8 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
   .NET Framework, which take the accents off in `pdf_grep` and may differ from perl's for rare
   letters; Office files read with .NET (`git_emails_all`); Edge instead of Chrome, and
   `processx` stopping an app and its Rscript there (`r_screenshots_all`); and
-  `%APPDATA%\RStudio` (`rstudio_setup`).
+  `%APPDATA%\RStudio` (`rstudio_setup`). Since then only `git_branches_all.ps1 -NoFetch` ran in
+  5.1 (2026-12-19): no other branches in 26 repositories.
 
 ## The table at the end
 
@@ -176,17 +143,8 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
 
 ## The bash scripts in Git Bash
 
-- On Windows the `.ps1` versions are the ones to use; these notes matter only for running the
-  `.sh` ones there. The R installer does not put R's `bin` folder on the PATH, so in Git Bash
-  the R scripts stop with "Missing: Rscript" until it is added (the `.ps1` versions find R
-  themselves).
 - `r_screenshots_all.sh` and `sites_check.sh` have not run as a whole in Git Bash: only the
   `Rscript -e` lines that were made one line on 2026-12-18.
-- `r_install_dependencies.sh` (fixed 2026-12-18) gave the same output in Git Bash as the `.ps1`,
-  on a package, a package with a missing dependency and a folder of `.R` files, up to the
-  question before installing; on Linux (gigabyte) the same output as before. Not tried: an
-  install from Git Bash, and macOS, where it now leaves out the compilers and the system
-  packages too.
 
 ## tmux_setup
 
@@ -195,15 +153,10 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
 
 ## rstudio_setup
 
-- `setup/rstudio/` has only `rstudio-prefs.json`: this computer has no keybindings, snippets,
-  themes or dictionary words of its own (2026-12-17). Add them when there are some.
 - A setting changed in RStudio reaches the repository only by hand. Decide whether a `--save`
   that copies the shared keys back is wanted.
 - A read-only `rstudio-prefs.json` is replaced (after a backup, keeping its permissions).
   Decide whether it should be left alone, as a link is.
-- Git for Windows may check the files of `setup/rstudio/` out with CRLF line ends, and then
-  every file looks changed next to a copy made on Linux. A `.gitattributes` line
-  (`setup/rstudio/** text eol=lf`) would prevent it.
 
 ## git_branches_all
 
@@ -214,16 +167,11 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
   through `GIT_CONFIG_COUNT` (git 2.31 or newer). An argument for git options would be plainer.
 - The titles of `totals` / `Write-Totals` are fixed, so the deleted branches show as
   *succeeded* and the kept ones as *nothing done*.
-- A branch merged with *Squash and merge* or *Rebase and merge* is never found merged; that
-  would take the GitHub API, or comparing patches (`git cherry`).
 
 ## git_emails_all
 
 - `~/.config/shell_scripts/emails.txt` does not exist yet, so on `~/GitHub` only the output
   without it was seen (2026-12-17).
-- Not found: an address that Word splits into two runs inside a `.docx` (the XML is read as it
-  is), text in a PDF that is only an image (no OCR), and addresses in UTF-16 text files, which
-  count as binary.
 - Only `git@github.com`, `git@gitlab.com` and `git@bitbucket.org` are left out as logins.
   Decide whether `git@` of any other host (Codeberg, Azure DevOps) should be too.
 - It takes about 14 s for 24 repositories (the `.ps1` 22 s), one after the other;
@@ -237,20 +185,14 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
   against new on the 293 BoC reports differed in one report only, where a rater typed «έχω»
   with the accent as a separate character («ε΄χω»), which is now found, as intended. Not done:
   old against new timing, the `.ps1` on the real reports, and the review's written findings.
-- A phrase that the page breaks over two lines is not found, as each line is searched alone.
 - `|` separates patterns, so a `|` itself cannot be searched for. Decide whether that needs an
   option.
 - Files are read one at a time: the 293 final BoC reports took 22 s with the `.sh` and 111 s
   with the `.ps1` (2026-12-17). `in_parallel` could read 8 at a time, and the `.ps1` is the one
   that needs it.
-- `pdf_grep.ps1` cannot take `--` (PowerShell takes it itself), and a wrong option ends with
-  PowerShell's exit code 1, not 2.
 
 ## pdf_compare
 
-- The lines of `--text` come from `pdftotext -layout`: on a page with columns or a table, a
-  line holds the cells of a whole row, so a change in one cell shows the whole row removed and
-  added.
 - `--text` lines up the lines of a changed part only up to 1,000,000 pairs (about 100 MB in
   bash); a longer part is shown all removed, then all added. Say if the limit should be
   another number. `pdf_compare.ps1` takes memory for the whole page, so a page with a long
@@ -287,16 +229,6 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
 - A font counts as searchable when it has a ToUnicode map or a plain Latin encoding (WinAnsi,
   MacRoman, Standard, MacExpert, PDFDoc). A font with a `Custom` encoding and no map (often a
   Type 1 symbol font) shows as not searchable, which can be too strict. Decide.
-- A font written straight into a page, not as an object of its own, shows `[none]` in the last
-  column of pdffonts instead of two numbers, and both versions then say "unexpected output of
-  pdffonts" (2026-12-18, with a hand-made PDF; real ones rarely have such a font). The patterns
-  in `read_fonts` and `Read-Fonts` could accept `[none]` there.
-
-## pdf_comments
-
-- In the table of `--tsv`, a tab in the author or the text of a comment stays a tab, so that row
-  gets a column too many (2026-12-18). The table is made by the JavaScript program, the same in
-  the `.sh` and the `.ps1`: it could turn tabs into spaces, as it does with line breaks.
 
 ## pdf_compress
 
@@ -328,10 +260,6 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
   smartctl output as root (sudo needs a password here), a real SD card, a real USB drive that
   needs `-d sat`, and a drive with real problems. The NVMe self-test keys come from smartctl's
   documentation, not from a drive.
-- `hw_disks.ps1` ran as administrator on 2026-12-18 (5.1 and 7, with the same table): it
-  installed smartctl 7.5 with winget, and the table agrees with smartctl's own answers for the 2
-  SATA SSDs, 3 hard disks and 2 NVMe drives of MS-7D86. Not tried on Windows: `-Strict` with
-  real counters, and a drive with real problems.
 - A drive that hangs was tried only with a stand-in for smartctl (2026-12-18): `hw_disks.ps1`
   goes on after 60 seconds and shows `unread`. With that change (d7cdb7b) the script has not run
   as administrator on the real drives yet: run it once in a PowerShell window run as
@@ -360,19 +288,6 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
   Pis among them (2026-12-17, 25 s); `ssh_health_all.sh` gave the same table in Git Bash
   (2026-12-18, 54 s). Not tried: machines that cannot be reached, ask for a password or have an
   unknown host key.
-- The columns `looping` and `systemd` (2026-12-18) ran on the 8 machines in Git Bash, 5.1 and 7,
-  with the same table (linaro's hostapd looping, systemd 241 to 257). The judging of made-up
-  answers gave the same in all three: a start stuck with and without the jobs it waits for,
-  one still starting before and at 30 minutes, maintenance, stopping, no systemd, nothing
-  known, and the limits of restarts at less than a day, 2 days and 11.5 days of uptime. The
-  `awk` that leaves out failed and stopped services was tried on made-up `systemctl show`
-  output. Not tried for real: a stuck start (no machine has one now), maintenance, stopping.
-- Choices made without asking, to change if they are wrong: the names `looping` and
-  `systemd`; 10 restarts a day as the limit (an average since the boot, as systemd's count
-  `NRestarts` runs from the boot or the last start by hand); 30 minutes before a start counts
-  as stuck; `degraded` shown without a color, as the `failed` column already says why. The
-  table is now 18 columns, about 170 characters wide with the real machines; to see whether
-  that is too wide for the terminals it runs in.
 - On Raspberry Pi OS a reboot is taken as due when the modules of the running kernel are gone
   from `/lib/modules`. Not tried on a real Pi: if a kernel upgrade there keeps the old modules
   until `apt autoremove`, the check misses the reboot.
@@ -400,9 +315,6 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
   Not tried there: a package that is behind (the time of a commit read from the API is a date
   in 7 and text in 5.1), `git check-attr --stdin` with non-ASCII file names, and
   `git ls-remote` without a time limit.
-- The failure paths (a failed build, a job with an ERROR, a package in the registry but not
-  built, a universe that cannot be read) were tried with stand-in answers; the only real failed
-  build was geotargets, in the rOpenSci universe.
 - The API does not say whether a build failed after `* DONE` (on R-universe's side): the script
   guesses from "no job has an error" and shows the link. Decide whether it should fetch the
   log, which needs the GitHub API.
@@ -439,8 +351,8 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
   (in `ssh_run_all.ps1` and `ssh_health_all.ps1`). `ddns_check.ps1` and `lan_devices.ps1` each
   build their own runspace pool: an `Invoke-Parallel` in lib, the counterpart of `in_parallel`,
   could serve both.
-- `branch_of` / `Get-Branch` (the branch, read without `--short`) is copied in `git_pull_all`,
-  `git_push_all` and `git_push_prepared_all`, bash and PowerShell (2026-12-18). It could move
+- `branch_of` / `Get-Branch` (the branch, read without `--short`) is copied in `git_pull_all`
+  and `git_push_prepared_all`, bash and PowerShell (2026-12-18). It could move
   into lib, which takes the copy of `git_push_prepared_all` out: decide.
 - The packing of a script for ssh (gzip, then base64, without the `\r`) is copied in
   `setup/shiny_server_install`, `setup/shiny_server_https`, `r_install_dependencies_all`,
@@ -448,7 +360,7 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
   (`ssh_health_all` packs with base64 only). `shiny_server_install.sh` and
   `shiny_server_https.sh` cannot load lib, as they run on the machine too.
 - PowerShell has no counterpart in lib of `ask_folder` and of `package_files` /
-  `package_name` / `wanted` (2026-12-18): 24 `.ps1` files ask for the folder with a loop of
+  `package_name` / `wanted` (2026-12-18): 21 `.ps1` files ask for the folder with a loop of
   their own, and 11 search for the DESCRIPTION files with code of their own. These are the
   lines the scripts repeat most; two functions in `lib/helpers.ps1` could take them.
 - Also copied (2026-12-18): `Install-Missing`, the same 23 lines in `git_clone_all.ps1` and
@@ -464,28 +376,12 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
   leaves out (2026-12-18). `pdf_compare.sh` leaves it out itself (`! -xtype d`); `pdf_info.sh`
   and `pdf_fonts.sh` do not. With that test in `pdf_names`, all would.
 
-## r_install_dependencies
-
-- For a package with no dependencies at all, `r_install_dependencies.sh` cannot work out the
-  system packages: pak stops with "`refs` must be a character vector without `NA`, but it is
-  NULL", and the script says "System packages: not known" (seen with a test package,
-  2026-12-16). Real packages have dependencies, so this only matters for an empty one.
-
 ## Fewer scripts
 
-- There are 54 scripts, and it is hard to tell them apart (2026-12-17). The README's table
-  "Which script does what" lists them, and each one answers `--help` (`-?` on Windows).
-  Decide whether these become options of another script, which would leave 51:
-  - `r_manifest_check_all` as `r_manifest_update_all --check`, the way `--check` means
-    "only shows what it would do" in the other scripts.
-  - `r_pkgdown_stale_all` as `r_pkgdown_all --stale`, which would build only the sites
-    that are out of date.
-  - `git_push_all` as an option of `git_push_prepared_all` that skips the preparing and the
-    check (2026-12-18). 54 of the substantial lines of `git_push_all.sh` are in
-    `git_push_prepared_all.sh` too, and for commits that change no R package
-    `git_push_prepared_all` already pushes as `git_push_all` does. The option would keep the
-    one thing only `git_push_all` does: push a repository whose packages have uncommitted
-    changes.
+- `git_push_prepared_all --as-is`, `r_manifest_update_all --check` and `r_pkgdown_all --check` /
+  `--stale` took the place of three scripts on 2026-12-19. Not tried: Linux, shellcheck and
+  PSScriptAnalyzer (not on MS-7D86; the lint workflow runs them after a push), and answering
+  their questions in a real terminal.
 - `shiny_server_install` and `shiny_server_https` send themselves over ssh, and their `.ps1`
   versions only send the `.sh` there (2026-12-18). `ssh_run_all --script` does the same for
   `apt_upgrade_daily`, but it cannot pick one machine of the list (`ssh_health_all` can, by
@@ -496,19 +392,9 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
 
 ## r_article_caches_stale_all
 
-- knitr keeps the cache of a chunk that was renamed or deleted, and the script dates a cache by
-  its oldest file (2026-12-18). For a cache without a record it then compares from too early a
-  date, so it can call an article stale that is not, which is then built again for nothing. In
-  rwf only `FUNCTIONS_STATISTICAL` has such files, of two chunks whose names were respelled.
-
-## r_pkgdown_stale_all
-
-- The sites that GitHub builds (rghcard, rsnp) are read from their pkgdown workflow since
-  2026-12-15. A failed or running run, a workflow with no successful run or no runs, and
-  a workflow GitHub does not have were tried only with made-up answers from GitHub, as
-  none happened for real.
-- A site that is committed but not pushed shows as "up to date", though GitHub still shows the
-  old one: "not pushed" is said only when `docs/` is not committed.
+- The caches in rwf have their record under the script's old name, `r_article_caches.txt`, which
+  the script no longer reads, so it compares them through git (2026-12-19). The next `--clean`
+  or `--accept` writes them under the new name; the old files can then be deleted.
 
 ## shiny_server_install
 
@@ -520,20 +406,8 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
   `site_dir` is `/opt/shiny-server/samples/sample-apps`, left over from an earlier Posit
   install) and the apps are still there.
 
-## shiny_server_https
-
-- Only `--check` has run (both versions, on gigabyte and the Pi 5, 2026-12-13). The Apache
-  site it writes was tried in a throwaway Apache on gigabyte, on ports 18080 and 18443, in
-  front of the real Shiny Server: the redirect, Let's Encrypt's check files, https and
-  websockets work, and the tailnet address still reaches Shiny Server. Not run for real yet,
-  so no certificate has been requested.
-
 ## r_shiny_deploy_all
 
-- Run for real on gigabyte (2026-12-13, 19:27 and 20:30): the 7 apps were copied and
-  `eurostat` and `shinycssloaders` installed. At 20:45, 6 apps answered with 200 at
-  `http://100.100.242.66/<app>/`; golemcrypto answered with 500 (see the next item). Not
-  tried on a Pi, where `/srv/shiny-server` belongs to root and the copy goes through sudo.
 - golemcrypto fails on the server: `run_app()` calls `set_api_key()`, which stops without
   `COINMARKETCAP_APIKEY`. `.Renviron` is not copied, and its `app.R` reads
   `~/GitHub/golemcrypto/.Renviron`, which the user `shiny` does not have. Decide how the key
@@ -554,5 +428,3 @@ voltage, with no D-Bus session as root) and `smartd` (no disk to watch on the eM
 - On a Raspberry Pi it compiles every package from CRAN. Debian has many of them ready
   built in apt (`r-cran-<name>`, as `shiny_server_install.sh` uses), which would take
   minutes instead of hours, but they are older versions, in `/usr/lib/R/site-library`.
-- Repositories that are not R packages (vignettes, analyses) are not read, so the packages
-  only their `.R`/`.qmd` files load are not installed for all users.

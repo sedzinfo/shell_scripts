@@ -112,8 +112,9 @@ cat > "$tmp/needs.R" << 'EOF'
   cat(length(wanted), "R packages needed,", length(missing), "not installed\n")
   out <- if (length(missing)) paste("R", missing) else character()
   # the system packages, for all wanted packages and what they depend on: only on Linux, the
-  # only system pak knows them for (R packages for Windows and macOS come ready built)
-  if (Sys.info()[["sysname"]] == "Linux") {
+  # only system pak knows them for (R packages for Windows and macOS come ready built); pak
+  # refuses an empty list
+  if (Sys.info()[["sysname"]] == "Linux" && length(wanted)) {
     s <- tryCatch(
       if (nzchar(platform)) pak::pkg_sysreqs(wanted, dependencies = NA, sysreqs_platform = platform)
       else pak::pkg_sysreqs(wanted, dependencies = NA),

@@ -199,6 +199,32 @@ write_record <- function(cache, uses) {
   writeLines(paste(uses, vapply(uses, function(n) functions[[n]]$hash, ""), sep = "\t"), file.path(cache, record_name))
 }
 
+# the results in a cache that belong to a chunk the article still has: knitr leaves the ones
+# of a chunk that was renamed or deleted, and their date says nothing about the page. A file
+# is called <chunk label>_<32 hex digits>.rdb, and a chunk without a label is
+# unnamed-chunk-<number>. When in doubt a result counts: an article can then be built once
+# too often, but a stale one is not missed
+current_results <- function(results, lines) {
+  # chunks, or labels, that the headers in the article do not show
+  if (any(grepl("child\\s*[=:]|knit_child|knit_expand|read_chunk|unnamed.chunk.label|duplicate.label", lines))) {
+    return(results)
+  }
+  opens <- grepl("^[\\s>]*```+\\s*\\{", lines, perl = TRUE)
+  headers <- lines[opens | grepl("^[\\s>]*\\S{1,3}\\|\\s*label", lines, perl = TRUE)]
+  labels <- sub("_[0-9a-f]{32}\\.rdb$", "", basename(results))
+  current <- vapply(labels, function(label) {
+    if (grepl("^unnamed-chunk-[0-9]+$", label)) {
+      return(as.numeric(sub("^unnamed-chunk-", "", label)) <= sum(opens))
+    }
+    # the whole label: compute_standard is not in {r compute_standard_error}
+    return(any(grepl(paste0("(?<![\\w.-])\\Q", label, "\\E(?![\\w.-])"), headers, perl = TRUE)))
+  }, NA)
+  if (!any(current)) {
+    return(results)
+  }
+  return(results[current])
+}
+
 articles <- list.files(file.path(package, "vignettes"), pattern = "\\.(Rmd|rmd|qmd)$", recursive = TRUE, full.names = TRUE)
 for (article in articles) {
   cache <- file.path(dirname(article), paste0(tools::file_path_sans_ext(basename(article)), "_cache"))
@@ -223,7 +249,7 @@ for (article in articles) {
     cat("\n")
     next
   }
-  written <- file.mtime(results)
+  written <- file.mtime(current_results(results, lines))
   cached_at <- min(written)
   # a record written before the cache was (by --clean, then the code changed before the
   # build) does not tell what the cache was made with: git does

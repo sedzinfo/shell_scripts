@@ -84,9 +84,10 @@ read_fonts() {
   if [[ "$out" != name[[:space:]]* ]]; then read_error="'$1' gave unexpected output of pdffonts."; return 1; fi
   while IFS= read -r line; do
     [[ "$line" =~ [^[:space:]] ]] || continue
-    # from the right: the object and its generation, then uni, sub, emb, the encoding and the
-    # type; what is left is the name, which can hold spaces
-    [[ "$line" =~ ^(.*[^[:space:]])[[:space:]]+([^[:space:]]+)[[:space:]]+(yes|no)[[:space:]]+(yes|no)[[:space:]]+(yes|no)[[:space:]]+[0-9]+[[:space:]]+[0-9]+[[:space:]]*$ ]] || { read_error="'$1' gave unexpected output of pdffonts."; return 1; }
+    # from the right: the object and its generation ([none] for a font written straight into a
+    # page), then uni, sub, emb, the encoding and the type; what is left is the name, which can
+    # hold spaces
+    [[ "$line" =~ ^(.*[^[:space:]])[[:space:]]+([^[:space:]]+)[[:space:]]+(yes|no)[[:space:]]+(yes|no)[[:space:]]+(yes|no)[[:space:]]+([0-9]+[[:space:]]+[0-9]+|\[none\])[[:space:]]*$ ]] || { read_error="'$1' gave unexpected output of pdffonts."; return 1; }
     rest=${BASH_REMATCH[1]}; encoding=${BASH_REMATCH[2]}; emb=${BASH_REMATCH[3]}; sub=${BASH_REMATCH[4]}; uni=${BASH_REMATCH[5]}
     type=''
     for t in "${font_types[@]}"; do

@@ -85,7 +85,7 @@ foreach ($arg in $args2) {
 # reads the fonts of a file: a list of objects (Name, Type, Emb, Sub, Search), or $null when it
 # fails, with the reason in $script:readError
 $typePattern = 'CID Type 0C \(OT\)|CID TrueType \(OT\)|Type 1C \(OT\)|TrueType \(OT\)|CID Type 0C|CID Type 0|CID TrueType|Type 1C|Type 1|Type 3|TrueType|unknown'
-$linePattern = "^(.+?)\s+($typePattern)\s+(\S+)\s+(yes|no)\s+(yes|no)\s+(yes|no)\s+\d+\s+\d+\s*$"
+$linePattern = "^(.+?)\s+($typePattern)\s+(\S+)\s+(yes|no)\s+(yes|no)\s+(yes|no)\s+(?:\d+\s+\d+|\[none\])\s*$"
 function Read-Fonts([string]$file) {
   $script:readError = ''
   $errFile = Join-Path ([IO.Path]::GetTempPath()) "pdf_fonts_$PID.err"

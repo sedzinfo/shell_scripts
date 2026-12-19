@@ -11,6 +11,10 @@
 #   git_push_prepared_all.sh --dry-run                    only shows what it would do
 #   git_push_prepared_all.sh --strict                     notes also stop a push
 #   git_push_prepared_all.sh --yes                        without asking first
+#   git_push_prepared_all.sh --as-is                      pushes the commits as they are, as git
+#                                                         push would: nothing is prepared,
+#                                                         committed or checked, and uncommitted
+#                                                         changes stay here
 # The folder is given as a path (~/GitHub, ., ../work): a plain word is a repository.
 # The help pages, website and manifest are made from the files on disk, so a package
 # with uncommitted changes is not prepared, and its repository is not pushed: commit
@@ -28,12 +32,13 @@
 # shellcheck source-path=SCRIPTDIR
 . "$(dirname "${BASH_SOURCE[0]}")/../lib/helpers.sh" || exit 1
 
-root="$HOME/GitHub"; dry_run=0; strict=0; yes=0; only=(); root_given=0
+root="$HOME/GitHub"; dry_run=0; strict=0; yes=0; as_is=0; only=(); root_given=0
 for arg in "$@"; do
   case "$arg" in
     --dry-run) dry_run=1 ;;
     --strict)  strict=1 ;;
     --yes)     yes=1 ;;
+    --as-is)   as_is=1 ;;
     -h|--help) sed -n '2,/^$/{s/^# \{0,1\}//;p}' "$0"; exit 0 ;;
     -*)        echo "Unknown option: $arg (see --help)"; exit 1 ;;
     *)
@@ -45,6 +50,9 @@ for arg in "$@"; do
       fi ;;
   esac
 done
+if [ $as_is -eq 1 ] && [ $strict -eq 1 ]; then
+  echo "--strict is about the check, which --as-is leaves out: give one of them"; exit 1
+fi
 
 ask_folder
 root=$(cd "$root" && pwd)
@@ -274,6 +282,7 @@ line() { printf '%-32s %-12s %7s %7s %s' "$1" "$2" "$3" "$4" "$5"; }
 banner "Repositories"
 echo "Looking for commits not on GitHub yet in $root"
 [ $strict -eq 1 ] && echo "Strict: notes also stop a push"
+[ $as_is -eq 1 ] && echo "As they are: no R package is prepared or checked"
 [ $dry_run -eq 1 ] && echo "Dry run: nothing is changed or pushed"
 
 # the repositories, and a misspelled name, which would otherwise push nothing, quietly
@@ -347,8 +356,9 @@ for dir in "${folders[@]}"; do
     summary+=("$(line "$repo" "$branch" "$ahead" "" "not pushed: $(count "$behind" commit) on GitHub to pull first (git_pull_all.sh)")")
     continue
   fi
-  # the packages to prepare; uncommitted files they are made from stop it here
-  prep=$(changed_packages "$dir" "$upstream" "$sha" prepare)
+  # the packages to prepare (none with --as-is); uncommitted files they are made from stop it here
+  prep=""
+  [ $as_is -eq 0 ] && prep=$(changed_packages "$dir" "$upstream" "$sha" prepare)
   sources=$(uncommitted_sources "$dir" "$prep")
   if [ -n "$sources" ]; then
     not_pushed+=("$repo"); blocked+=("$(printf '%-32s %s' "$repo" "$(on_one_line "$sources")")")
@@ -374,7 +384,12 @@ fi
 # what is pushed, and the question before anything is changed
 if [ ${#dirs[@]} -gt 0 ]; then
   echo
-  echo "Commits to push, once the R packages they change are prepared and pass the check:"
+  if [ $as_is -eq 1 ]; then
+    echo "Commits to push:"; question="Push them?"
+  else
+    echo "Commits to push, once the R packages they change are prepared and pass the check:"
+    question="Prepare and check them, and push the ones that pass?"
+  fi
   # the titles of the columns, in grey; "uncommitted" (the files that stay here) only when
   # there are some
   titles=$(printf '%-32s %-12s %7s' repository branch commits)
@@ -386,17 +401,39 @@ if [ ${#dirs[@]} -gt 0 ]; then
     printf '  %-32s %-12s %7s' "${repos[$i]}" "${branches[$i]}" "${aheads[$i]}"
     [ "${uncommitted[$i]}" -gt 0 ] && printf ' %s%11s%s' "$grey" "${uncommitted[$i]}" "$reset"
     echo
+    # the commits are shown here with --as-is, as no part for each repository follows
+    if [ $as_is -eq 1 ]; then
+      git -C "${dirs[$i]}" log --format='    %h %s' "${upstreams[$i]}..${shas[$i]}" | head -n 5
+      [ "${aheads[$i]}" -gt 5 ] && echo "    ..."
+    fi
   done
   if [ $dry_run -eq 0 ] && [ $yes -eq 0 ]; then
     if [ ! -t 0 ]; then
       echo "Not a terminal, so nothing can be asked: add --yes to push"; exit 1
     fi
-    yes_no "Prepare and check them, and push the ones that pass?" || { echo "Nothing was changed or pushed"; exit 0; }
+    yes_no "$question" || { echo "Nothing was changed or pushed"; exit 0; }
   fi
 fi
 
 for i in "${!dirs[@]}"; do
   dir=${dirs[$i]}; repo=${repos[$i]}; sha=${shas[$i]}; upstream=${upstreams[$i]}; ahead=${aheads[$i]}
+  # with --as-is, the commit that was listed goes to the branch on GitHub, and that is all
+  if [ $as_is -eq 1 ]; then
+    target="${remotes[$i]}/${merges[$i]#refs/heads/}"; start=$SECONDS
+    if [ $dry_run -eq 1 ]; then
+      pushed=$((pushed + 1)); summary+=("$(line "$repo" "${branches[$i]}" "$ahead" "" "would push to $target")")
+      continue
+    fi
+    if output=$(git -C "$dir" push -q "${remotes[$i]}" "$sha:${merges[$i]}" 2>&1); then
+      result="pushed to $target"; pushed=$((pushed + 1))
+    else
+      # why, without git's lines that say only that it failed (To ..., hints)
+      why=$(grep -v -e '^To ' -e '^hint:' -e 'failed to push some refs' <<< "$output" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | paste -sd '|' | sed 's/|/; /g')
+      result="push failed: ${why:-$(tail -n 1 <<< "$output")}"; not_pushed+=("$repo")
+    fi
+    summary+=("$(line "$repo" "${branches[$i]}" "$ahead" "$(duration $((SECONDS - start)))" "$result")")
+    continue
+  fi
   echo
   banner "${bold}$repo${reset}  (${branches[$i]}, $(count "$ahead" commit) to push)"
   git -C "$dir" log --format='  %h %s' "$upstream..$sha" | head -n 5
