@@ -358,26 +358,192 @@ function Get-FullPath([string]$path) {
   return $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($path)
 }
 
+# an argument as a program's command line needs it: in double quotes when it has spaces or
+# quotes, with the quotes (and the backslashes before them) escaped
+function ConvertTo-Argument([string]$value) {
+  if ($value -ne '' -and $value -notmatch '[\s"]') { return $value }
+  return '"' + (($value -replace '(\\*)"', '$1$1\"') -replace '(\\+)$', '$1$1') + '"'
+}
+
+# starts a program whose output goes to files (Start-Process gives it no terminal, so nothing it
+# asks can be answered). Windows PowerShell 5.1 passes arguments to programs in a way of its own
+# (it drops empty ones and the quotes inside them), so the command line is written here, the
+# same for 5.1 and PowerShell 7. With -Output what it prints goes to that file, and its errors to
+# the same name with .err. Returns the process, or with -Wait its exit code
+function Start-Program([string]$Program, [string[]]$Arguments, [string]$Output, [switch]$Wait) {
+  $start = @{
+    FilePath     = $Program
+    ArgumentList = (($Arguments | ForEach-Object { ConvertTo-Argument $_ }) -join ' ')
+    NoNewWindow  = $true
+    PassThru     = $true
+  }
+  if ($Output) { $start.RedirectStandardOutput = $Output; $start.RedirectStandardError = "$Output.err" }
+  $process = Start-Process @start
+  $null = $process.Handle   # without it Windows PowerShell 5.1 loses the exit code
+  if (-not $Wait) { return $process }
+  $process.WaitForExit()
+  return $process.ExitCode
+}
+
+# what a program printed, and its errors, after Start-Program -Output
+function Read-Output([string]$path) {
+  $text = ''
+  foreach ($part in $path, "$path.err") {
+    if (Test-Path -LiteralPath $part) { $text += [IO.File]::ReadAllText($part, [Text.Encoding]::UTF8) }
+  }
+  return $text
+}
+
+# an argument for a program that is called directly (& ssh ...), as only then the terminal is
+# the program's. Windows PowerShell 5.1 and PowerShell before 7.3 drop the quotes inside the
+# arguments they give to programs; for those, the quotes (and the backslashes before them) are
+# escaped here
+function Protect-Argument([string]$value) {
+  $legacy = $PSVersionTable.PSVersion -lt [version]'7.3' -or
+    (Get-Variable PSNativeCommandArgumentPassing -ValueOnly -ErrorAction SilentlyContinue) -eq 'Legacy'
+  if (-not $legacy) { return $value }
+  $value = $value -replace '(\\*)"', '$1$1\"'
+  if ($value -match '\s') { $value = $value -replace '(\\+)$', '$1$1' }
+  return $value
+}
+
+# ssh, and the other $programs of the OpenSSH Client that a script needs, such as ssh-keygen. It
+# is a Windows feature: added when missing, after Windows asks for administrator approval. A new
+# program is on the PATH of new windows only: this one gets it too. Without it the script ends
+function Add-OpenSsh([string[]]$programs = 'ssh') {
+  if (@($programs | Where-Object { -not (Get-Command $_ -ErrorAction SilentlyContinue) }).Count -gt 0) {
+    Write-Host 'Adding the OpenSSH Client (a Windows feature) ...'
+    try {
+      Start-Process powershell -Verb RunAs -Wait -ArgumentList '-NoProfile', '-Command', 'Add-WindowsCapability -Online -Name OpenSSH.Client~~~~0.0.1.0'
+    } catch { }
+    $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
+  }
+  foreach ($program in $programs) {
+    if (-not (Get-Command $program -ErrorAction SilentlyContinue)) {
+      Write-Host "$program is needed: Settings > System > Optional features > OpenSSH Client"; exit 1
+    }
+  }
+}
+
 # the parts of a line of a list of machines (such as machines.txt) that matter for logging in
-# (port, user, jump host, identity, -o settings), and the machine; forwards (-L -R -D), flags
-# such as -N or -t, and a command after the machine are left out. The twin of parse_line in
-# helpers.sh: Login is the list of arguments, Destination the machine
+# (port, user, jump host, identity, -o settings), as the list Login, and the machine, as
+# Destination. Left out are forwards (-L -R -D), which are in the list Skipped, flags such as -N
+# or -t, and a command after the machine. PortWarning is the -P 5000 of a line that has one: -P
+# is a tag for ~\.ssh\config, and the port is -p (-P is the port of scp). The twin of parse_line
+# in helpers.sh
 function ConvertFrom-MachineLine([string]$line) {
   $words = @($line.Trim() -split '\s+')
   if ($words[0] -ceq 'ssh') { $words = @($words | Select-Object -Skip 1) }
-  $login = @(); $destination = ''
+  $login = @(); $skipped = @(); $destination = ''; $warning = ''
   for ($i = 0; $i -lt $words.Count; $i++) {
     $word = $words[$i]
-    if ($word -cmatch '^-[DLRWwOQS]$') { $i++ }
-    elseif ($word -cmatch '^-[DLRWwOQS].') { }
-    elseif ($word -cmatch '^-[BbcEeFIiJlmopP]$') { $login += $word, $words[$i + 1]; $i++ }
+    if ($word -cmatch '^-[DLRWwOQS]$') { $skipped += "$word $($words[$i + 1])"; $i++ }
+    elseif ($word -cmatch '^-[DLRWwOQS].') { $skipped += $word }
+    elseif ($word -cmatch '^-[BbcEeFIiJlmopP]$') {
+      if ($word -ceq '-P' -and (Test-Number $words[$i + 1])) { $warning = "-P $($words[$i + 1])" }
+      $login += $word, $words[$i + 1]; $i++
+    }
     elseif ($word -cmatch '^-[BbcEeFIiJlmopP].') { $login += $word }
     elseif ($word -ceq '-4' -or $word -ceq '-6') { $login += $word }
     elseif ($word -like '-*') { }
     elseif (-not $destination) { $destination = $word }
     else { break }
   }
-  return [pscustomobject]@{ Login = $login; Destination = $destination }
+  return [pscustomobject]@{ Login = $login; Destination = $destination; Skipped = $skipped; PortWarning = $warning }
+}
+
+# the same for the words that name a machine on a command line, such as pi@192.168.2.17 or
+# me@myhost.example.com -p 5000: user@host:port, as ssh_run_all.ps1 names the machines, is
+# user@host -p port for ssh. The twin of parse_machine in helpers.sh
+function ConvertFrom-MachineName([string]$words) {
+  $machine = ConvertFrom-MachineLine $words
+  if ($machine.Destination -match '^([^@]+@)?([^:@/]+):([0-9]+)$') {
+    $machine.Destination = $Matches[1] + $Matches[2]
+    $machine.Login += '-p', $Matches[3]
+  }
+  return $machine
+}
+
+# how ssh understands a machine (ssh -G, so ~\.ssh\config applies): its User, HostName, Port and
+# Jump host (empty without one), and its Name, user@host:port, with the jump host, as the same
+# address behind two jump hosts is two machines. Nothing when ssh does not understand it. The
+# twin of resolve_machine in helpers.sh
+function Resolve-Machine($machine) {
+  if (-not $machine.Destination) { return $null }
+  $out = [IO.Path]::GetTempFileName()
+  try {
+    if ((Start-Program 'ssh' (@('-G') + $machine.Login + $machine.Destination) -Output $out -Wait) -ne 0) { return $null }
+    $settings = @{}; $jump = ''; $via = ''
+    foreach ($line in [IO.File]::ReadAllLines($out)) {
+      $name, $value = $line -split ' ', 2
+      if ($name -in 'user', 'hostname', 'port') { $settings[$name] = $value }
+      if ($name -in 'proxyjump', 'proxycommand' -and $value -ne 'none') { $jump = $value; $via = " via $value" }
+    }
+    return [pscustomobject]@{
+      User = $settings.user; HostName = $settings.hostname; Port = $settings.port; Jump = $jump
+      Name = "$($settings.user)@$($settings.hostname):$($settings.port)$via"
+    }
+  } finally {
+    Remove-Item -LiteralPath $out, "$out.err" -ErrorAction SilentlyContinue
+  }
+}
+
+# the machines of a list (a file; setup\ssh_setup_keys.ps1 says how to write it), each once: its
+# Login and Destination (see ConvertFrom-MachineLine), its Line, and the Name, User, HostName,
+# Port and Jump of Resolve-Machine. Says which lines ssh does not understand, but not with
+# -Quiet. Put it in @( ): a list with one machine gives that machine. The twin of read_machines
+# in helpers.sh
+function Read-MachineList([string]$file, [switch]$Quiet) {
+  $seen = @{}; $number = 0
+  # .NET reads paths from the folder the process started in, not from PowerShell's
+  foreach ($line in [IO.File]::ReadAllLines((Resolve-Path -LiteralPath $file).ProviderPath)) {
+    $number++
+    $line = $line.Trim()
+    if (-not $line -or $line.StartsWith('#')) { continue }
+    $machine = ConvertFrom-MachineLine $line
+    $resolved = Resolve-Machine $machine
+    if (-not $resolved) {
+      if (-not $Quiet) { Write-Host "line $number is not a machine ssh understands, skipped: $line" -ForegroundColor Yellow }
+      continue
+    }
+    if ($seen.ContainsKey($resolved.Name)) { continue }
+    $seen[$resolved.Name] = $true
+    [pscustomobject]@{
+      Login = $machine.Login; Destination = $machine.Destination; Line = $line; Name = $resolved.Name
+      User = $resolved.User; HostName = $resolved.HostName; Port = $resolved.Port; Jump = $resolved.Jump
+    }
+  }
+}
+
+# the command that runs a script of this computer (a file) on another machine, with the
+# arguments. The script is packed into one word of letters and digits that every shell passes on
+# as it is (gzip, then base64), without the \r of a copy saved with Windows line ends;
+# bash <(...) runs it there with the terminal still free for its questions, and for those of
+# sudo. Each argument is in single quotes, a ' in it as '\''. The twin of remote_script in
+# helpers.sh
+function Get-RemoteScript([string]$file, [string[]]$arguments) {
+  $text = [IO.File]::ReadAllText((Resolve-Path -LiteralPath $file).ProviderPath).Replace("`r", '')
+  $bytes = [Text.Encoding]::UTF8.GetBytes($text)
+  $memory = New-Object IO.MemoryStream
+  $gzip = New-Object IO.Compression.GZipStream($memory, [IO.Compression.CompressionMode]::Compress)
+  $gzip.Write($bytes, 0, $bytes.Length)
+  $gzip.Close()
+  $command = 'bash -c ''bash <(echo ' + [Convert]::ToBase64String($memory.ToArray()) + ' | base64 -d | gunzip) "$@"'' bash'
+  foreach ($word in $arguments) { $command += " '" + ($word -replace "'", "'\''") + "'" }
+  return $command
+}
+
+# runs a script of this computer (a file) on a machine (see ConvertFrom-MachineName), with the
+# arguments. There is a terminal there when the input is one here, so that the script and sudo
+# can ask there, but not with -NoTerminal. $LASTEXITCODE is then the exit code of the script, or
+# 255, the code of ssh, when ssh could not log in or lost the connection. The twin of run_there
+# in helpers.sh
+function Invoke-RemoteScript($machine, [string]$file, [string[]]$arguments, [switch]$NoTerminal) {
+  $tty = if ($NoTerminal -or [Console]::IsInputRedirected) { '-T' } else { '-t' }
+  # LogLevel=ERROR leaves out "Connection to ... closed." at the end
+  $words = @($tty, '-o', 'ConnectTimeout=10', '-o', 'LogLevel=ERROR') + $machine.Login +
+    @($machine.Destination, (Get-RemoteScript $file $arguments)) | ForEach-Object { Protect-Argument $_ }
+  & ssh @words
 }
 
 # whether the script at this path has a window of its own, which closes as soon as the script

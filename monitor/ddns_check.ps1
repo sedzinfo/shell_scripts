@@ -98,47 +98,16 @@ if ($env:DDNS_IP_SERVICES) {
   }
 }
 
-$usesSsh = $From -or (Test-Path -LiteralPath $file -PathType Leaf)
-# ssh is the OpenSSH Client, a Windows feature: added when missing, after Windows asks for
-# administrator approval (as ssh_run_all.ps1 does). A new program is on the PATH of new
-# windows only: this one gets it too
-if ($usesSsh -and -not (Get-Command ssh -ErrorAction SilentlyContinue)) {
-  Write-Host 'Adding the OpenSSH Client (a Windows feature) ...'
-  try {
-    Start-Process powershell -Verb RunAs -Wait -ArgumentList '-NoProfile', '-Command', 'Add-WindowsCapability -Online -Name OpenSSH.Client~~~~0.0.1.0'
-  } catch { }
-  $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
-  if (-not (Get-Command ssh -ErrorAction SilentlyContinue)) {
-    Write-Host 'ssh is needed: Settings > System > Optional features > OpenSSH Client'; exit 1
-  }
-}
+if ($From -or (Test-Path -LiteralPath $file -PathType Leaf)) { Add-OpenSsh }
 # the name servers are asked with Resolve-DnsName, which Windows has; elsewhere with dig
 $hasResolve = [bool](Get-Command Resolve-DnsName -ErrorAction SilentlyContinue)
 $hasDig = [bool](Get-Command dig -ErrorAction SilentlyContinue)
 
-# the machines of the list, as ssh resolves each line (so ~\.ssh\config applies): the line,
-# the host name in lower case, the port, and whether there is a jump host
+# the machines of the list, with the host names in lower case; the lines that ssh does not
+# understand are left out without a word
 $machines = @()
-if (Test-Path -LiteralPath $file -PathType Leaf) {
-  # read as UTF-8, as ssh_run_all.ps1 does; .NET reads paths from the folder the process
-  # started in, not from PowerShell's
-  foreach ($line in [IO.File]::ReadAllLines((Resolve-Path -LiteralPath $file).ProviderPath)) {
-    $line = $line.Trim()
-    if (-not $line -or $line.StartsWith('#')) { continue }
-    $machine = ConvertFrom-MachineLine $line
-    if (-not $machine.Destination) { continue }
-    $resolved = & ssh -G @($machine.Login) $machine.Destination 2> $null
-    if ($LASTEXITCODE -ne 0) { continue }
-    $settings = @{ jump = $false }
-    foreach ($setting in $resolved) {
-      $key, $value = "$setting" -split ' ', 2
-      if ($key -eq 'hostname') { $settings.hostname = $value.ToLower() }
-      if ($key -eq 'port') { $settings.port = $value }
-      if ($key -in 'proxyjump', 'proxycommand' -and $value -ne 'none') { $settings.jump = $true }
-    }
-    $machines += [pscustomobject]@{ Line = $line; HostName = $settings.hostname; Port = $settings.port; Jump = $settings.jump }
-  }
-}
+if (Test-Path -LiteralPath $file -PathType Leaf) { $machines = @(Read-MachineList $file -Quiet) }
+foreach ($machine in $machines) { $machine.HostName = $machine.HostName.ToLower() }
 
 # without names, the DNS names of the list, each once
 if ($names.Count -eq 0) {

@@ -307,19 +307,23 @@ pdf_names() {
 
 # the parts of a line of a list of machines (such as ~/.ssh/machines.txt) that matter for
 # logging in (port, user, jump host, identity, -o settings), into login_args, and the machine,
-# into destination; forwards (-L -R -D), flags such as -N or -t, and a command after the
-# machine are left out
+# into destination. Left out are forwards (-L -R -D), which go into skipped_args, flags such as
+# -N or -t, and a command after the machine. port_warning is the -P 5000 of a line that has
+# one: -P is a tag for ~/.ssh/config, and the port is -p (-P is the port of scp)
+# shellcheck disable=SC2034 # skipped_args and port_warning are for setup/ssh_setup_keys.sh
 parse_line() {
-  local words=() word i=0
+  local words=() word value i=0
   read -r -a words <<< "$1"
   [ "${words[0]:-}" = ssh ] && words=("${words[@]:1}")
-  login_args=(); destination=""
+  login_args=(); skipped_args=(); destination=""; port_warning=""
   while [ $i -lt ${#words[@]} ]; do
-    word=${words[$i]}
+    word=${words[$i]}; value=${words[$((i + 1))]:-}
     case "$word" in
-      -[DLRWwOQS])           i=$((i + 2)) ;;
-      -[DLRWwOQS]?*)         i=$((i + 1)) ;;
-      -[BbcEeFIiJlmopP])     login_args+=("$word" "${words[$((i + 1))]:-}"); i=$((i + 2)) ;;
+      -[DLRWwOQS])           skipped_args+=("$word $value"); i=$((i + 2)) ;;
+      -[DLRWwOQS]?*)         skipped_args+=("$word"); i=$((i + 1)) ;;
+      -[BbcEeFIiJlmopP])
+        [ "$word" = -P ] && is_number "$value" && port_warning="-P $value"
+        login_args+=("$word" "$value"); i=$((i + 2)) ;;
       -[BbcEeFIiJlmopP]?*)   login_args+=("$word"); i=$((i + 1)) ;;
       -4|-6)                 login_args+=("$word"); i=$((i + 1)) ;;
       -*)                    i=$((i + 1)) ;;
@@ -328,6 +332,88 @@ parse_line() {
         destination=$word; i=$((i + 1)) ;;
     esac
   done
+}
+
+# the same for the words that name a machine on a command line, such as pi@192.168.2.17 or
+# me@myhost.example.com -p 5000: user@host:port, as ssh_run_all.sh names the machines, is
+# user@host -p port for ssh. Returns 1 when the words name no machine
+parse_machine() {
+  parse_line "$*"
+  if [[ "$destination" =~ ^([^@]+@)?([^:@/]+):([0-9]+)$ ]]; then
+    destination=${BASH_REMATCH[1]}${BASH_REMATCH[2]}
+    login_args+=(-p "${BASH_REMATCH[3]}")
+  fi
+  [ -n "$destination" ]
+}
+
+# how ssh understands the machine in login_args and destination (ssh -G, so ~/.ssh/config
+# applies): its user, host and port and its jump host (empty without one), into machine_user,
+# machine_host, machine_port and machine_jump, and into machine_name user@host:port, with the
+# jump host, as the same address behind two jump hosts is two machines. Returns 1 when ssh does
+# not understand it
+resolve_machine() {
+  local settings key value
+  machine_user=""; machine_host=""; machine_port=""; machine_jump=""; machine_name=""
+  [ -n "$destination" ] && settings=$(ssh -G "${login_args[@]}" "$destination" 2> /dev/null) || return 1
+  while read -r key value; do
+    case "$key" in
+      user)                   machine_user=$value ;;
+      hostname)               machine_host=$value ;;
+      port)                   machine_port=$value ;;
+      proxyjump|proxycommand) [ "$value" = none ] || machine_jump=$value ;;
+    esac
+  done <<< "$settings"
+  machine_name="$machine_user@$machine_host:$machine_port${machine_jump:+ via $machine_jump}"
+}
+
+# the machines of a list (a file; setup/ssh_setup_keys.sh says how to write it), each once, into
+# arrays with one entry per machine: its line in m_lines, what resolve_machine says of it in
+# m_names, m_users, m_hosts, m_ports and m_jumps, and the machine as it is written in
+# m_destinations. Prints the lines that ssh does not understand
+# shellcheck disable=SC2034 # each script uses some of the arrays
+read_machines() {
+  local line number=0
+  local -A seen=()
+  m_lines=(); m_names=(); m_users=(); m_hosts=(); m_ports=(); m_jumps=(); m_destinations=()
+  while IFS= read -r line || [ -n "$line" ]; do
+    number=$((number + 1))
+    # without the spaces around it, and the \r of a file saved on Windows
+    line=${line#"${line%%[![:space:]]*}"}; line=${line%"${line##*[![:space:]]}"}
+    if [ -z "$line" ] || [ "${line:0:1}" = "#" ]; then continue; fi
+    parse_line "$line"
+    if ! resolve_machine; then
+      echo "${yellow}line $number is not a machine ssh understands, skipped: $line${reset}"; continue
+    fi
+    [ -n "${seen[$machine_name]:-}" ] && continue
+    seen[$machine_name]=1
+    m_lines+=("$line"); m_names+=("$machine_name"); m_users+=("$machine_user"); m_hosts+=("$machine_host")
+    m_ports+=("$machine_port"); m_jumps+=("$machine_jump"); m_destinations+=("$destination")
+  done < "$1"
+}
+
+# the command that runs a script of this computer (a file) on another machine, with the
+# arguments that follow it. The script is packed into one word of letters and digits that every
+# shell passes on as it is (gzip, then base64), without the \r of a copy saved with Windows line
+# ends; bash <(...) runs it there with the terminal still free for its questions, and for those
+# of sudo. Each argument is in single quotes, a ' in it as '\''
+remote_script() {
+  local word
+  printf "bash -c 'bash <(echo %s | base64 -d | gunzip) \"\$@\"' bash" \
+    "$(tr -d '\r' < "$1" | gzip -9 | base64 | tr -d '\n')"
+  for word in "${@:2}"; do printf " '%s'" "${word//\'/\'\\\'\'}"; done
+}
+
+# runs a script of this computer on the machine in login_args and destination (see
+# parse_machine), with the arguments that follow it. There is a terminal there when the input is
+# one here, so that the script and sudo can ask there. Returns the exit code of the script, or
+# 255, the code of ssh, when ssh could not log in or lost the connection
+run_there() {
+  local tty=-T
+  [ -t 0 ] && tty=-t
+  # LogLevel=ERROR leaves out "Connection to ... closed." at the end; MSYS_NO_PATHCONV keeps Git
+  # Bash from turning a /tmp/... in the command into a path of Windows
+  MSYS_NO_PATHCONV=1 ssh "$tty" -o ConnectTimeout=10 -o LogLevel=ERROR "${login_args[@]}" "$destination" \
+    "$(remote_script "$@")"
 }
 
 # whether the script has a window of its own, which closes as soon as the script ends: it

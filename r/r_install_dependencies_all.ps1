@@ -141,45 +141,12 @@ if ($ownNeeded.Count -gt 0) {
 }
 if ($wanted.Count -eq 0) { Write-Host 'No R packages to install'; exit 0 }
 
-# the parts of the machine's words that matter for logging in (port, user, jump host,
-# identity, -o settings), and the machine (the same as in ssh_run_all.ps1)
-$words = @($Machine[0].Trim() -split '\s+')
-if ($words[0] -ceq 'ssh') { $words = @($words | Select-Object -Skip 1) }
-$login = @(); $destination = ''
-for ($i = 0; $i -lt $words.Count; $i++) {
-  $word = $words[$i]
-  if ($word -cmatch '^-[DLRWwOQS]$') { $i++ }
-  elseif ($word -cmatch '^-[DLRWwOQS].') { }
-  elseif ($word -cmatch '^-[BbcEeFIiJlmopP]$') { $login += $word, $words[$i + 1]; $i++ }
-  elseif ($word -cmatch '^-[BbcEeFIiJlmopP].') { $login += $word }
-  elseif ($word -ceq '-4' -or $word -ceq '-6') { $login += $word }
-  elseif ($word -like '-*') { }
-  elseif (-not $destination) { $destination = $word }
-  else { break }
-}
-if (-not $destination) {
+# the part that runs there is sent over ssh
+$target = ConvertFrom-MachineName $Machine[0]
+if (-not $target.Destination) {
   Write-Host 'Which machine? For example: r_install_dependencies_all.ps1 pi@192.168.2.17'; exit 1
 }
-# user@host:port, as ssh_run_all.ps1 names the machines, is user@host -p port for ssh
-if ($destination -match '^([^@]+@)?([^:@/]+):([0-9]+)$') {
-  $destination = $Matches[1] + $Matches[2]
-  $login += '-p', $Matches[3]
-}
-
-# the part that runs there, packed into one word of letters and digits that every shell passes
-# on as it is (gzip, then base64), without the \r of a copy saved with Windows line ends
-$bytes = [Text.Encoding]::UTF8.GetBytes([IO.File]::ReadAllText((Resolve-Path $serverPart)).Replace("`r", ''))
-$memory = New-Object IO.MemoryStream
-$gzip = New-Object IO.Compression.GZipStream($memory, [IO.Compression.CompressionMode]::Compress)
-$gzip.Write($bytes, 0, $bytes.Length)
-$gzip.Close()
-$payload = [Convert]::ToBase64String($memory.ToArray())
-
-# a terminal there when this window is one, so that it and sudo can ask there. Called
-# directly, so that what you type reaches ssh
-if ([Console]::IsInputRedirected) { $tty = '-T' } else { $tty = '-t' }
-$remote = "bash -c 'bash <(echo $payload | base64 -d | gunzip) $($options -join ' ') $($wanted -join ',')'"
-& ssh $tty -o ConnectTimeout=10 -o LogLevel=ERROR @login $destination $remote
+Invoke-RemoteScript $target $serverPart ($options + ($wanted -join ','))
 $code = $LASTEXITCODE
 # 255 is the code of ssh when it cannot log in
 if ($code -eq 255) {

@@ -52,20 +52,7 @@ $List = $List.Trim().Trim('"') -replace '^~', $HOME
 if (-not (Test-Path -LiteralPath $List -PathType Leaf)) {
   Write-Host "No list of machines: $List (the top of setup\ssh_setup_keys.ps1 says how to write it)"; exit 1
 }
-# ssh is the OpenSSH Client, a Windows feature: added when missing, after Windows asks for
-# administrator approval. A new program is on the PATH of new windows only: this one gets it too
-if (-not (Get-Command ssh -ErrorAction SilentlyContinue)) {
-  Write-Host 'Adding the OpenSSH Client (a Windows feature) ...'
-  try {
-    Start-Process powershell -Verb RunAs -Wait -ArgumentList '-NoProfile', '-Command', 'Add-WindowsCapability -Online -Name OpenSSH.Client~~~~0.0.1.0'
-  } catch { }
-  $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
-}
-if (-not (Get-Command ssh -ErrorAction SilentlyContinue)) {
-  Write-Host 'ssh is needed: Settings > System > Optional features > OpenSSH Client'; exit 1
-}
-# .NET reads paths from the folder the process started in, not from PowerShell's
-$List = (Resolve-Path -LiteralPath $List).ProviderPath
+Add-OpenSsh
 
 # the script that each machine runs: it prints key=value lines. It is sent as one argument,
 # in base64, so that the login shell of the machine and its quoting do not matter (the same
@@ -181,87 +168,21 @@ echo "end=1"
 $snippet = ($snippet -replace "`r`n", "`n").TrimEnd("`n") + "`n"
 $remote = 'echo ' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($snippet)) + ' | base64 -d | bash'
 
-# an argument as a program's command line needs it: in double quotes when it has spaces or
-# quotes, with the quotes (and the backslashes before them) escaped
-function ConvertTo-Argument([string]$value) {
-  if ($value -ne '' -and $value -notmatch '[\s"]') { return $value }
-  return '"' + (($value -replace '(\\*)"', '$1$1\"') -replace '(\\+)$', '$1$1') + '"'
-}
-
-# starts a program whose output goes to files (Start-Process gives it no terminal, so nothing it
-# asks can be answered). Windows PowerShell 5.1 passes arguments to programs in a way of its own
-# (it drops empty ones and the quotes inside them), so the command line is written here, the
-# same for 5.1 and PowerShell 7. What it prints goes to the file $Output, and its errors to the
-# same name with .err. Returns the process, or with -Wait its exit code
-function Start-Program([string]$Program, [string[]]$Arguments, [string]$Output, [switch]$Wait) {
-  $start = @{
-    FilePath     = $Program
-    ArgumentList = (($Arguments | ForEach-Object { ConvertTo-Argument $_ }) -join ' ')
-    NoNewWindow  = $true
-    PassThru     = $true
-  }
-  if ($Output) { $start.RedirectStandardOutput = $Output; $start.RedirectStandardError = "$Output.err" }
-  $process = Start-Process @start
-  $null = $process.Handle   # without it Windows PowerShell 5.1 loses the exit code
-  if (-not $Wait) { return $process }
-  $process.WaitForExit()
-  return $process.ExitCode
-}
-
-# how ssh resolves a line (with ~\.ssh\config): its User, Host and Port, and the Label
-# user@host:port (with the jump host); nothing if ssh does not understand it
-function Resolve-Machine($machine) {
-  if (-not $machine.Destination) { return $null }
-  $out = [IO.Path]::GetTempFileName()
-  try {
-    if ((Start-Program 'ssh' (@('-G') + $machine.Login + $machine.Destination) -Output $out -Wait) -ne 0) { return $null }
-    $settings = @{}
-    foreach ($line in [IO.File]::ReadAllLines($out)) {
-      $name, $value = $line -split ' ', 2
-      if ($name -in 'user', 'hostname', 'port', 'proxyjump', 'proxycommand') { $settings[$name] = $value }
-    }
-    # with the jump host, as the same address behind two jump hosts is two machines
-    $via = ''
-    foreach ($name in 'proxyjump', 'proxycommand') {
-      if ($settings[$name] -and $settings[$name] -ne 'none') { $via = " via $($settings[$name])" }
-    }
-    return [pscustomobject]@{
-      User = $settings.user; HostName = $settings.hostname; Port = $settings.port
-      Label = "$($settings.user)@$($settings.hostname):$($settings.port)$via"
-    }
-  } finally {
-    Remove-Item -LiteralPath $out, "$out.err" -ErrorAction SilentlyContinue
-  }
-}
-
 # the machines of the list, each once
-$machines = @(); $seen = @{}; $lineNumber = 0
-foreach ($line in [IO.File]::ReadAllLines($List)) {
-  $lineNumber++
-  $line = $line.Trim()
-  if (-not $line -or $line.StartsWith('#')) { continue }
-  $machine = ConvertFrom-MachineLine $line
-  $resolved = Resolve-Machine $machine
-  if (-not $resolved) { Write-Host "line $lineNumber is not a machine ssh understands, skipped: $line" -ForegroundColor Yellow; continue }
-  if ($seen.ContainsKey($resolved.Label)) { continue }
-  $seen[$resolved.Label] = $true
-  $machine | Add-Member -NotePropertyName Line -NotePropertyValue $line
-  $machine | Add-Member -NotePropertyName Resolved -NotePropertyValue $resolved
-  $machine | Add-Member -NotePropertyName Name -NotePropertyValue ''
-  $machines += $machine
-}
+$machines = @(Read-MachineList $List)
 if ($machines.Count -eq 0) { Write-Host "No machines in $List"; exit 1 }
 
-# the name of each machine in the table: its host, with the port when that is not 22; the
-# whole user@host:port where two machines would have the same name
+# the name of each machine in the table (Shown): its host, with the port when that is not 22
+# (Short); the whole user@host:port where two machines would have the same name
 foreach ($machine in $machines) {
-  $machine.Name = $machine.Resolved.HostName
-  if ($machine.Resolved.Port -ne '22') { $machine.Name += ':' + $machine.Resolved.Port }
+  $short = $machine.HostName
+  if ($machine.Port -ne '22') { $short += ":$($machine.Port)" }
+  $machine | Add-Member -NotePropertyName Short -NotePropertyValue $short
 }
-# (the short names are kept in Short, so that every machine of a pair gets its label)
-foreach ($machine in $machines) { $machine | Add-Member -NotePropertyName Short -NotePropertyValue $machine.Name }
 foreach ($machine in $machines) {
-  if (@($machines | Where-Object { $_.Short -ceq $machine.Short }).Count -gt 1) { $machine.Name = $machine.Resolved.Label }
+  $shown = $machine.Short
+  if (@($machines | Where-Object { $_.Short -ceq $machine.Short }).Count -gt 1) { $shown = $machine.Name }
+  $machine | Add-Member -NotePropertyName Shown -NotePropertyValue $shown
 }
 
 # the machines to check: those named, or all
@@ -272,8 +193,7 @@ if (-not $Names) {
   foreach ($want in $Names) {
     $found = $false
     foreach ($machine in $machines) {
-      $r = $machine.Resolved
-      if ($want -cin @($machine.Name, $r.HostName, $r.Label, $machine.Destination, "$($r.User)@$($r.HostName)", $machine.Line)) {
+      if ($want -cin @($machine.Shown, $machine.HostName, $machine.Name, $machine.Destination, "$($machine.User)@$($machine.HostName)", $machine.Line)) {
         $found = $true
         if ($selected -notcontains $machine) { $selected += $machine }
       }
@@ -531,7 +451,7 @@ function Get-ReachFailure($run) {
 $okNames = @(); $problemNames = @(); $warningNames = @(); $lostNames = @()
 $problemsOf = @{}; $stateOf = @{}
 for ($row = 0; $row -lt $runs.Count; $row++) {
-  $run = $runs[$row]; $name = $run.Machine.Name
+  $run = $runs[$row]; $name = $run.Machine.Shown
   $answered = (Test-Path -LiteralPath $run.Out) -and @([IO.File]::ReadAllLines($run.Out) | Where-Object { $_ -ceq 'end=1' -or $_ -ceq "end=1`r" }).Count -gt 0
   if ($answered) {
     Test-Machine $row $name $run.Out
@@ -591,7 +511,7 @@ for ($row = 0; $row -lt $runs.Count; $row++) {
 for ($row = 0; $row -lt $runs.Count; $row++) {
   if ($stateOf[$row] -eq 'ok') { continue }
   Write-Host ''
-  Write-Banner $runs[$row].Machine.Name Cyan
+  Write-Banner $runs[$row].Machine.Shown Cyan
   foreach ($problem in $problemsOf[$row]) { Write-Host "  $($problem[1])" -ForegroundColor $colors[$problem[0]] }
 }
 

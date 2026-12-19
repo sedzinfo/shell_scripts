@@ -97,34 +97,7 @@ if ! ssh-keygen -y -P "" -f "$key" > /dev/null 2>&1; then
 fi
 [ $check -eq 1 ] && echo "Check only: no key is copied"
 
-# the parts of a line that matter for logging in (port, user, jump host, identity,
-# -o settings), into login_args, and the machine, into destination; forwards
-# (-L -R -D), flags such as -N or -t, and a command after the machine are left out
-parse_line() {
-  local words=() word i=0
-  read -r -a words <<< "$1"
-  [ "${words[0]}" = ssh ] && words=("${words[@]:1}")
-  login_args=(); skipped_args=(); destination=""; port_warning=""
-  while [ $i -lt ${#words[@]} ]; do
-    word=${words[$i]}
-    case "$word" in
-      -[DLRWwOQS])           skipped_args+=("$word ${words[$((i + 1))]}"); i=$((i + 2)) ;;
-      -[DLRWwOQS]?*)         skipped_args+=("$word"); i=$((i + 1)) ;;
-      # -P is a tag for ~/.ssh/config, not the port (that is -p; -P is the port of scp)
-      -P)                    [[ "${words[$((i + 1))]}" =~ ^[0-9]+$ ]] && port_warning="-P ${words[$((i + 1))]}"
-                             login_args+=("$word" "${words[$((i + 1))]}"); i=$((i + 2)) ;;
-      -[BbcEeFIiJlmop])      login_args+=("$word" "${words[$((i + 1))]}"); i=$((i + 2)) ;;
-      -[BbcEeFIiJlmop]?*)    login_args+=("$word"); i=$((i + 1)) ;;
-      -4|-6)                 login_args+=("$word"); i=$((i + 1)) ;;
-      -*)                    i=$((i + 1)) ;;
-      *)
-        [ -n "$destination" ] && break
-        destination=$word; i=$((i + 1)) ;;
-    esac
-  done
-}
-
-# the same options for ssh-copy-id, which takes -p, -F and -o only
+# the login_args of a line (see parse_line) for ssh-copy-id, which takes -p, -F and -o only
 copy_args() {
   local i=0 option value
   copy=()
@@ -167,29 +140,28 @@ while IFS= read -r line <&3 || [ -n "$line" ]; do
   [ -z "$line" ] || [ "${line:0:1}" = "#" ] && continue
   parse_line "$line"
   echo
-  if [ -z "$destination" ] || ! resolved=$(ssh -G "${login_args[@]}" "$destination" 2> /dev/null); then
+  if ! resolve_machine; then
     banner "${red}line $line_number: not a machine ssh understands: $line${reset}"
     unreachable+=("line $line_number"); continue
   fi
-  machine=$(awk '$1 == "user" {u = $2} $1 == "hostname" {h = $2} $1 == "port" {p = $2} END {print u "@" h ":" p}' <<< "$resolved")
-  banner "${bold}$machine${reset}  ($line)"
+  banner "${bold}$machine_name${reset}  ($line)"
   [ ${#skipped_args[@]} -gt 0 ] && echo "  left out, not needed for the key: ${skipped_args[*]}"
-  [ -n "$port_warning" ] && echo "  ${yellow}$port_warning is not a port for ssh, so this is port ${machine##*:}: ssh takes the port with -p (lowercase)${reset}"
-  if [ -n "${seen[$machine]:-}" ]; then
-    echo "  the same machine as line ${seen[$machine]}"
+  [ -n "$port_warning" ] && echo "  ${yellow}$port_warning is not a port for ssh, so this is port $machine_port: ssh takes the port with -p (lowercase)${reset}"
+  if [ -n "${seen[$machine_name]:-}" ]; then
+    echo "  the same machine as line ${seen[$machine_name]}"
     continue
   fi
-  seen[$machine]=$line_number
+  seen[$machine_name]=$line_number
 
   if logs_in; then
     echo "  ${green}already logs in without a password${reset}"
-    already=$((already + 1)); done_machines+=("$machine"); continue
+    already=$((already + 1)); done_machines+=("$machine_name"); continue
   fi
   case "$login_error" in
     *"Permission denied"*|*"Host key verification failed"*|*"No more authentication methods"*) ;;
     *)
       echo "  ${red}cannot reach it: $(last_line "$login_error")${reset}"
-      unreachable+=("$machine"); continue ;;
+      unreachable+=("$machine_name"); continue ;;
   esac
   if [ $check -eq 1 ]; then
     if [[ "$login_error" == *"Host key verification failed"* ]]; then
@@ -197,22 +169,22 @@ while IFS= read -r line <&3 || [ -n "$line" ]; do
     else
       echo "  ${yellow}asks for a password${reset}"
     fi
-    asks+=("$machine"); continue
+    asks+=("$machine_name"); continue
   fi
 
-  echo "  copying your key: ssh-copy-id asks for the password of $machine once"
+  echo "  copying your key: ssh-copy-id asks for the password of $machine_name once"
   copy_args
   if ! ssh-copy-id -i "$key.pub" "${copy[@]}" "$destination"; then
     echo "  ${red}the key could not be copied${reset}"
-    asks+=("$machine"); continue
+    asks+=("$machine_name"); continue
   fi
   if logs_in; then
     echo "  ${green}logs in without a password now${reset}"
-    set_up=$((set_up + 1)); done_machines+=("$machine")
+    set_up=$((set_up + 1)); done_machines+=("$machine_name")
   else
     echo "  ${red}still asks for a password: $(last_line "$login_error")${reset}"
     echo "    the machine may not accept keys (PubkeyAuthentication no in /etc/ssh/sshd_config)"
-    asks+=("$machine")
+    asks+=("$machine_name")
   fi
 done 3< "$file"
 

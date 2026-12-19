@@ -49,98 +49,6 @@ function Test-Yes([string]$question) {
   return $answer -match '^\s*y(es)?\s*$'
 }
 
-# an argument as a program's command line needs it: in double quotes when it has spaces or
-# quotes, with the quotes (and the backslashes before them) escaped
-function ConvertTo-Argument([string]$value) {
-  if ($value -ne '' -and $value -notmatch '[\s"]') { return $value }
-  return '"' + (($value -replace '(\\*)"', '$1$1\"') -replace '(\\+)$', '$1$1') + '"'
-}
-
-# starts a program whose output goes to files (Start-Process gives it no terminal, so
-# nothing it asks can be answered). Windows PowerShell 5.1 passes arguments to programs in a
-# way of its own (it drops empty ones and the quotes inside them), so the command line is
-# written here, the same for 5.1 and PowerShell 7. With -Output what it prints goes to that
-# file, and its errors to the same name with .err. Returns the process, or with -Wait its
-# exit code
-function Start-Program([string]$Program, [string[]]$Arguments, [string]$Output, [switch]$Wait) {
-  $start = @{
-    FilePath     = $Program
-    ArgumentList = (($Arguments | ForEach-Object { ConvertTo-Argument $_ }) -join ' ')
-    NoNewWindow  = $true
-    PassThru     = $true
-  }
-  if ($Output) { $start.RedirectStandardOutput = $Output; $start.RedirectStandardError = "$Output.err" }
-  $process = Start-Process @start
-  $null = $process.Handle   # without it Windows PowerShell 5.1 loses the exit code
-  if (-not $Wait) { return $process }
-  $process.WaitForExit()
-  return $process.ExitCode
-}
-
-# Windows PowerShell 5.1 and PowerShell before 7.3 drop the quotes inside the arguments they
-# give to programs; for those, the quotes (and the backslashes before them) are escaped here
-$legacyArguments = $PSVersionTable.PSVersion -lt [version]'7.3' -or
-  (Get-Variable PSNativeCommandArgumentPassing -ValueOnly -ErrorAction SilentlyContinue) -eq 'Legacy'
-function Protect-Argument([string]$value) {
-  if (-not $legacyArguments) { return $value }
-  $value = $value -replace '(\\*)"', '$1$1\"'
-  if ($value -match '\s') { $value = $value -replace '(\\+)$', '$1$1' }
-  return $value
-}
-
-# what a program printed, and its errors, after Start-Program -Output
-function Read-Output([string]$path) {
-  $text = ''
-  foreach ($part in $path, "$path.err") {
-    if (Test-Path -LiteralPath $part) { $text += [IO.File]::ReadAllText($part, [Text.Encoding]::UTF8) }
-  }
-  return $text
-}
-
-# the parts of a line that matter for logging in (port, user, jump host, identity, -o
-# settings), and the machine; forwards (-L -R -D), flags such as -N or -t, and a command
-# after the machine are left out (the same as in setup\ssh_setup_keys.ps1)
-function ConvertFrom-MachineLine([string]$line) {
-  $words = @($line.Trim() -split '\s+')
-  if ($words[0] -ceq 'ssh') { $words = @($words | Select-Object -Skip 1) }
-  $login = @(); $destination = ''
-  for ($i = 0; $i -lt $words.Count; $i++) {
-    $word = $words[$i]
-    if ($word -cmatch '^-[DLRWwOQS]$') { $i++ }
-    elseif ($word -cmatch '^-[DLRWwOQS].') { }
-    elseif ($word -cmatch '^-[BbcEeFIiJlmopP]$') { $login += $word, $words[$i + 1]; $i++ }
-    elseif ($word -cmatch '^-[BbcEeFIiJlmopP].') { $login += $word }
-    elseif ($word -ceq '-4' -or $word -ceq '-6') { $login += $word }
-    elseif ($word -like '-*') { }
-    elseif (-not $destination) { $destination = $word }
-    else { break }
-  }
-  return [pscustomobject]@{ Login = $login; Destination = $destination }
-}
-
-# the machine as user@host:port, as ssh resolves the line (with ~\.ssh\config); nothing if
-# ssh does not understand it
-function Resolve-Machine($machine) {
-  if (-not $machine.Destination) { return $null }
-  $out = [IO.Path]::GetTempFileName()
-  try {
-    if ((Start-Program 'ssh' (@('-G') + $machine.Login + $machine.Destination) -Output $out -Wait) -ne 0) { return $null }
-    $settings = @{}
-    foreach ($line in [IO.File]::ReadAllLines($out)) {
-      $name, $value = $line -split ' ', 2
-      if ($name -in 'user', 'hostname', 'port', 'proxyjump', 'proxycommand') { $settings[$name] = $value }
-    }
-    # with the jump host, as the same address behind two jump hosts is two machines
-    $via = ''
-    foreach ($name in 'proxyjump', 'proxycommand') {
-      if ($settings[$name] -and $settings[$name] -ne 'none') { $via = " via $($settings[$name])" }
-    }
-    return "$($settings.user)@$($settings.hostname):$($settings.port)$via"
-  } finally {
-    Remove-Item -LiteralPath $out, "$out.err" -ErrorAction SilentlyContinue
-  }
-}
-
 # the command as one argument, in quotes: words of a command without them can be taken for the
 # script's options (a -y for -Yes, which runs without asking, a -s for -Script). And -Yes and
 # -Script written in full, when it can be seen how they were written
@@ -169,20 +77,7 @@ if (-not $MyInvocation.Line -and $words -like '*ssh_run_all.ps1') {
 }
 if ($Script) {
   if (-not (Test-Path -LiteralPath $Script -PathType Leaf)) { Write-Host "No such script: $Script"; exit 1 }
-  # the script, packed into one word of letters and digits that every shell passes on as it is
-  # (gzip, then base64), without the \r of a copy saved with Windows line ends. bash <(...) runs
-  # it there with the terminal still free for its questions, and for those of sudo
-  $text = [IO.File]::ReadAllText((Resolve-Path -LiteralPath $Script).ProviderPath).Replace("`r", '')
-  $bytes = [Text.Encoding]::UTF8.GetBytes($text)
-  $memory = New-Object IO.MemoryStream
-  $gzip = New-Object IO.Compression.GZipStream($memory, [IO.Compression.CompressionMode]::Compress)
-  $gzip.Write($bytes, 0, $bytes.Length)
-  $gzip.Close()
-  $payload = [Convert]::ToBase64String($memory.ToArray())
-  $commandText = 'bash -c ''bash <(echo ' + $payload + ' | base64 -d | gunzip) "$@"'' bash'
-  # its arguments, each in single quotes, as the shell of the machines reads them back ('\'' for
-  # a ' in one)
-  foreach ($word in $Command) { $commandText += " '" + ($word -replace "'", "'\''") + "'" }
+  $commandText = Get-RemoteScript $Script $Command
   $shown = ((@($Script) + $Command) -join ' ') + '  (a script of this computer, run there with bash)'
 } else {
   $commandText = ($Command -join ' ').Trim()
@@ -198,35 +93,10 @@ $List = $List.Trim().Trim('"') -replace '^~', $HOME
 if (-not (Test-Path -LiteralPath $List -PathType Leaf)) {
   Write-Host "No list of machines: $List (the top of setup\ssh_setup_keys.ps1 says how to write it)"; exit 1
 }
-# ssh is the OpenSSH Client, a Windows feature: added when missing, after Windows asks for
-# administrator approval. A new program is on the PATH of new windows only: this one gets it too
-if (-not (Get-Command ssh -ErrorAction SilentlyContinue)) {
-  Write-Host 'Adding the OpenSSH Client (a Windows feature) ...'
-  try {
-    Start-Process powershell -Verb RunAs -Wait -ArgumentList '-NoProfile', '-Command', 'Add-WindowsCapability -Online -Name OpenSSH.Client~~~~0.0.1.0'
-  } catch { }
-  $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
-}
-if (-not (Get-Command ssh -ErrorAction SilentlyContinue)) {
-  Write-Host 'ssh is needed: Settings > System > Optional features > OpenSSH Client'; exit 1
-}
-# .NET reads paths from the folder the process started in, not from PowerShell's
-$List = (Resolve-Path -LiteralPath $List).ProviderPath
+Add-OpenSsh
 
-# the machines of the list, each once, as user@host:port
-$machines = @(); $seen = @{}; $lineNumber = 0
-foreach ($line in [IO.File]::ReadAllLines($List)) {
-  $lineNumber++
-  $line = $line.Trim()
-  if (-not $line -or $line.StartsWith('#')) { continue }
-  $machine = ConvertFrom-MachineLine $line
-  $name = Resolve-Machine $machine
-  if (-not $name) { Write-Host "line $lineNumber is not a machine ssh understands, skipped: $line" -ForegroundColor Yellow; continue }
-  if ($seen.ContainsKey($name)) { continue }
-  $seen[$name] = $true
-  $machine | Add-Member -NotePropertyName Name -NotePropertyValue $name
-  $machines += $machine
-}
+# the machines of the list, each once, by their Name user@host:port
+$machines = @(Read-MachineList $List)
 if ($machines.Count -eq 0) { Write-Host "No machines in $List"; exit 1 }
 
 if ($Script) { Write-Host 'Script:   ' -NoNewline } else { Write-Host 'Command:  ' -NoNewline }

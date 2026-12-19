@@ -62,48 +62,11 @@ if (-not (Get-Command ssh -ErrorAction SilentlyContinue)) {
   Write-Host 'ssh is missing: Settings > System > Optional features > OpenSSH Client'; exit 1
 }
 
-# the parts of the machine's words that matter for logging in (port, user, jump host,
-# identity, -o settings), and the machine; forwards (-L -R -D) and flags such as -N or -t are
-# left out (the same as in ssh_run_all.ps1)
-$words = @($Machine[0].Trim() -split '\s+')
-if ($words[0] -ceq 'ssh') { $words = @($words | Select-Object -Skip 1) }
-$login = @(); $destination = ''
-for ($i = 0; $i -lt $words.Count; $i++) {
-  $word = $words[$i]
-  if ($word -cmatch '^-[DLRWwOQS]$') { $i++ }
-  elseif ($word -cmatch '^-[DLRWwOQS].') { }
-  elseif ($word -cmatch '^-[BbcEeFIiJlmopP]$') { $login += $word, $words[$i + 1]; $i++ }
-  elseif ($word -cmatch '^-[BbcEeFIiJlmopP].') { $login += $word }
-  elseif ($word -ceq '-4' -or $word -ceq '-6') { $login += $word }
-  elseif ($word -like '-*') { }
-  elseif (-not $destination) { $destination = $word }
-  else { break }
-}
-if (-not $destination) {
+$target = ConvertFrom-MachineName $Machine[0]
+if (-not $target.Destination) {
   Write-Host 'Which machine? For example: shiny_server_https.ps1 -Name myhost.example.com pi@192.168.2.17'; exit 1
 }
-# user@host:port, as ssh_run_all.ps1 names the machines, is user@host -p port for ssh
-if ($destination -match '^([^@]+@)?([^:@/]+):([0-9]+)$') {
-  $destination = $Matches[1] + $Matches[2]
-  $login += '-p', $Matches[3]
-}
-
-# the bash script, packed into one word of letters and digits that every shell passes on as it
-# is (gzip, then base64), without the \r of a copy saved with Windows line ends
-$bytes = [Text.Encoding]::UTF8.GetBytes([IO.File]::ReadAllText($script).Replace("`r", ''))
-$memory = New-Object IO.MemoryStream
-$gzip = New-Object IO.Compression.GZipStream($memory, [IO.Compression.CompressionMode]::Compress)
-$gzip.Write($bytes, 0, $bytes.Length)
-$gzip.Close()
-$payload = [Convert]::ToBase64String($memory.ToArray())
-
-# a terminal there when this window is one, so that the script and sudo can ask there;
-# bash <(...) runs it with the terminal still free for the questions, and LogLevel=ERROR
-# leaves out "Connection to ... closed." at the end. Called directly, so that what you type
-# reaches ssh
-if ([Console]::IsInputRedirected) { $tty = '-T' } else { $tty = '-t' }
-$remote = "bash -c 'bash <(echo $payload | base64 -d | gunzip) $($options -join ' ')'"
-& ssh $tty -o ConnectTimeout=10 -o LogLevel=ERROR @login $destination $remote
+Invoke-RemoteScript $target $script $options
 $code = $LASTEXITCODE
 # 255 is the code of ssh when it cannot log in; the script ends with 0 or 1
 if ($code -eq 255) {

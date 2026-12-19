@@ -51,54 +51,20 @@ yes_no() {
   [[ "$answer" =~ ^[Yy]([Ee][Ss])?$ ]]
 }
 
-# the parts of the machine's words that matter for logging in (port, user, jump host,
-# identity, -o settings), into login_args, and the machine, into destination; forwards
-# (-L -R -D) and flags such as -N or -t are left out (the same as in ssh_run_all.sh)
-parse_line() {
-  local words=() word i=0
-  read -r -a words <<< "$1"
-  [ "${words[0]}" = ssh ] && words=("${words[@]:1}")
-  login_args=(); destination=""
-  while [ $i -lt ${#words[@]} ]; do
-    word=${words[$i]}
-    case "$word" in
-      -[DLRWwOQS])           i=$((i + 2)) ;;
-      -[DLRWwOQS]?*)         i=$((i + 1)) ;;
-      -[BbcEeFIiJlmopP])     login_args+=("$word" "${words[$((i + 1))]}"); i=$((i + 2)) ;;
-      -[BbcEeFIiJlmopP]?*)   login_args+=("$word"); i=$((i + 1)) ;;
-      -4|-6)                 login_args+=("$word"); i=$((i + 1)) ;;
-      -*)                    i=$((i + 1)) ;;
-      *)
-        [ -n "$destination" ] && break
-        destination=$word; i=$((i + 1)) ;;
-    esac
-  done
-}
-
 # Another machine: this script runs itself there, over ssh
 if [ ${#machine_words[@]} -gt 0 ]; then
-  parse_line "${machine_words[*]}"
-  if [ -z "$destination" ]; then
+  # the functions that several scripts share, which only this computer has. Nothing waits for
+  # Enter then: that would run this script again, without the machine it was given
+  SHELL_SCRIPTS_NO_PAUSE=1
+  # shellcheck source-path=SCRIPTDIR
+  . "$(dirname "${BASH_SOURCE[0]}")/../lib/helpers.sh" || exit 1
+  if ! parse_machine "${machine_words[*]}"; then
     echo "Which machine? For example: shiny_server_install.sh pi@192.168.2.17 (see --help)"; exit 1
-  fi
-  # user@host:port, as ssh_run_all.sh names the machines, is user@host -p port for ssh
-  if [[ "$destination" =~ ^([^@]+@)?([^:@/]+):([0-9]+)$ ]]; then
-    destination=${BASH_REMATCH[1]}${BASH_REMATCH[2]}
-    login_args+=(-p "${BASH_REMATCH[3]}")
   fi
   options=()
   [ $check -eq 1 ] && options+=(--check)
   [ $yes -eq 1 ] && options+=(--yes)
-  # this script, packed into one word of letters and digits that every shell passes on as
-  # it is (gzip, then base64), without the \r of a copy saved with Windows line ends
-  payload=$(tr -d '\r' < "${BASH_SOURCE[0]}" | gzip -9 | base64 | tr -d '\n')
-  # a terminal there when there is one here, so that this script and sudo can ask there
-  tty=(-T)
-  [ -t 0 ] && tty=(-t)
-  # bash <(...) runs it with the terminal still free for the questions; LogLevel=ERROR
-  # leaves out "Connection to ... closed." at the end
-  ssh "${tty[@]}" -o ConnectTimeout=10 -o LogLevel=ERROR "${login_args[@]}" "$destination" \
-    "bash -c 'bash <(echo $payload | base64 -d | gunzip) ${options[*]}'"
+  run_there "${BASH_SOURCE[0]}" "${options[@]}"
   status=$?
   # 255 is the code of ssh when it cannot log in; this script ends with 0 or 1
   if [ $status -eq 255 ]; then

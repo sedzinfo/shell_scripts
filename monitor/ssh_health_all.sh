@@ -165,55 +165,33 @@ echo "end=1"
 SNIPPET
 remote="echo $(printf '%s\n' "$snippet" | base64 | tr -d '\n') | base64 -d | bash"
 
-# the machines of the list, each once, as user@host:port (and the jump host, as the same
-# address behind two jump hosts is two machines)
-lines=(); labels=(); hosts=(); users=(); ports=(); destinations=(); line_number=0
-declare -A seen=()
-while IFS= read -r line || [ -n "$line" ]; do
-  line_number=$((line_number + 1))
-  line=$(sed 's/^[[:space:]]*//; s/[[:space:]]*$//' <<< "$line")
-  [ -z "$line" ] || [ "${line:0:1}" = "#" ] && continue
-  parse_line "$line"
-  if [ -z "$destination" ] || ! resolved=$(ssh -G "${login_args[@]}" "$destination" 2> /dev/null); then
-    echo "${yellow}line $line_number is not a machine ssh understands, skipped: $line${reset}"; continue
-  fi
-  label=$(awk '$1 == "user" {u = $2} $1 == "hostname" {h = $2} $1 == "port" {p = $2}
-    $1 == "proxyjump" && $2 != "none" {j = " via " $2}
-    $1 == "proxycommand" && $2 != "none" {j = " via " substr($0, length($1) + 2)}
-    END {print u "@" h ":" p j}' <<< "$resolved")
-  [ -n "${seen[$label]:-}" ] && continue
-  seen[$label]=1
-  lines+=("$line"); labels+=("$label"); destinations+=("$destination")
-  users+=("$(awk '$1 == "user" {print $2; exit}' <<< "$resolved")")
-  hosts+=("$(awk '$1 == "hostname" {print $2; exit}' <<< "$resolved")")
-  ports+=("$(awk '$1 == "port" {print $2; exit}' <<< "$resolved")")
-done < "$file"
-if [ ${#lines[@]} -eq 0 ]; then
+read_machines "$file"
+if [ ${#m_lines[@]} -eq 0 ]; then
   echo "No machines in $file"; exit 1
 fi
 
 # the name of each machine in the table: its host, with the port when that is not 22; the
 # whole user@host:port where two machines would have the same name
 names=(); short=()
-for i in "${!lines[@]}"; do
-  short[i]=${hosts[$i]}; [ "${ports[$i]}" != 22 ] && short[i]+=":${ports[$i]}"
+for i in "${!m_lines[@]}"; do
+  short[i]=${m_hosts[$i]}; [ "${m_ports[$i]}" != 22 ] && short[i]+=":${m_ports[$i]}"
   names[i]=${short[$i]}
 done
-for i in "${!lines[@]}"; do
-  for j in "${!lines[@]}"; do
-    [ "$i" != "$j" ] && [ "${short[$i]}" = "${short[$j]}" ] && { names[i]=${labels[$i]}; break; }
+for i in "${!m_lines[@]}"; do
+  for j in "${!m_lines[@]}"; do
+    [ "$i" != "$j" ] && [ "${short[$i]}" = "${short[$j]}" ] && { names[i]=${m_names[$i]}; break; }
   done
 done
 
 # the machines to check: those named, or all
 selected=()
 if [ ${#only[@]} -eq 0 ]; then
-  selected=("${!lines[@]}")
+  selected=("${!m_lines[@]}")
 else
   for want in "${only[@]}"; do
     found=0
-    for i in "${!lines[@]}"; do
-      for name in "${names[$i]}" "${hosts[$i]}" "${labels[$i]}" "${destinations[$i]}" "${users[$i]}@${hosts[$i]}" "${lines[$i]}"; do
+    for i in "${!m_lines[@]}"; do
+      for name in "${names[$i]}" "${m_hosts[$i]}" "${m_names[$i]}" "${m_destinations[$i]}" "${m_users[$i]}@${m_hosts[$i]}" "${m_lines[$i]}"; do
         [ "$want" = "$name" ] || continue
         found=1; [[ " ${selected[*]} " == *" $i "* ]] || selected+=("$i"); break
       done
@@ -229,7 +207,7 @@ trap 'rm -rf "$tmp"' EXIT
 # ssh said to $tmp/N.err, and the exit code to $tmp/N.code (255 when ssh could not log in, 124 when
 # nothing came back in 90 seconds). No terminal, no password, no hanging on a machine that waits
 check_machine() {
-  parse_line "${lines[$1]}"
+  parse_line "${m_lines[$1]}"
   timeout 90 ssh -n -T -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=5 -o ServerAliveCountMax=3 \
     -o LogLevel=ERROR "${login_args[@]}" "$destination" "$remote" > "$tmp/$1.out" 2> "$tmp/$1.err"
   echo $? > "$tmp/$1.code"

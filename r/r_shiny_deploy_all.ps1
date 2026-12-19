@@ -81,39 +81,18 @@ while (-not (Test-Path -LiteralPath $Root -PathType Container)) {
 }
 $Root = (Resolve-Path -LiteralPath $Root).ProviderPath
 
-# the parts of the machine's words that matter for logging in (port, user, jump host,
-# identity, -o settings), and the machine; forwards (-L -R -D) and flags such as -N or -t are
-# left out (the same as in ssh_run_all.ps1)
-$words = @($Machine[0].Trim() -split '\s+')
-if ($words[0] -ceq 'ssh') { $words = @($words | Select-Object -Skip 1) }
-$login = @(); $destination = ''
-for ($i = 0; $i -lt $words.Count; $i++) {
-  $word = $words[$i]
-  if ($word -cmatch '^-[DLRWwOQS]$') { $i++ }
-  elseif ($word -cmatch '^-[DLRWwOQS].') { }
-  elseif ($word -cmatch '^-[BbcEeFIiJlmopP]$') { $login += $word, $words[$i + 1]; $i++ }
-  elseif ($word -cmatch '^-[BbcEeFIiJlmopP].') { $login += $word }
-  elseif ($word -ceq '-4' -or $word -ceq '-6') { $login += $word }
-  elseif ($word -like '-*') { }
-  elseif (-not $destination) { $destination = $word }
-  else { break }
-}
-if (-not $destination) {
+$target = ConvertFrom-MachineName $Machine[0]
+if (-not $target.Destination) {
   Write-Host 'Which machine? For example: r_shiny_deploy_all.ps1 pi@192.168.2.17'; exit 1
-}
-# user@host:port, as ssh_run_all.ps1 names the machines, is user@host -p port for ssh
-if ($destination -match '^([^@]+@)?([^:@/]+):([0-9]+)$') {
-  $destination = $Matches[1] + $Matches[2]
-  $login += '-p', $Matches[3]
 }
 # the same for scp, which writes the port as -P and the user only before the @, and has no use
 # for the other settings
-$scpArgs = @(); $scpDestination = $destination
+$login = @($target.Login); $scpArgs = @(); $scpDestination = $target.Destination
 for ($i = 0; $i -lt $login.Count; $i++) {
   $word = $login[$i]
   if ($word -ceq '-p') { $scpArgs += '-P', $login[$i + 1]; $i++ }
   elseif ($word -cmatch '^-p(.+)$') { $scpArgs += '-P', $Matches[1] }
-  elseif ($word -ceq '-l') { $scpDestination = $login[$i + 1] + '@' + ($destination -replace '^[^@]*@', ''); $i++ }
+  elseif ($word -ceq '-l') { $scpDestination = $login[$i + 1] + '@' + ($target.Destination -replace '^[^@]*@', ''); $i++ }
   elseif ($word -cmatch '^-[iJoFc]$') { $scpArgs += $word, $login[$i + 1]; $i++ }
   elseif ($word -cmatch '^-[iJoFc].' -or $word -ceq '-4' -or $word -ceq '-6') { $scpArgs += $word }
   elseif ($word -cmatch '^-.$') { $i++ }
@@ -210,20 +189,8 @@ $packageNames = [string[]]@($neededBy.Keys)
 [Array]::Sort($packageNames, [StringComparer]::Ordinal)
 $packagesList = $packageNames -join ','
 
-# the part that runs there, packed into one word of letters and digits that every shell passes
-# on as it is (gzip, then base64), without the \r of a copy saved with Windows line ends
-$bytes = [Text.Encoding]::UTF8.GetBytes([IO.File]::ReadAllText((Resolve-Path $serverPart)).Replace("`r", ''))
-$memory = New-Object IO.MemoryStream
-$gzip = New-Object IO.Compression.GZipStream($memory, [IO.Compression.CompressionMode]::Compress)
-$gzip.Write($bytes, 0, $bytes.Length)
-$gzip.Close()
-$payload = [Convert]::ToBase64String($memory.ToArray())
-function Get-Remote([string[]]$arguments) {
-  return "bash -c 'bash <(echo $payload | base64 -d | gunzip) $($arguments -join ' ')'"
-}
-
 # What the machine has
-$state = @(& ssh -T -o ConnectTimeout=10 -o LogLevel=ERROR @login $destination (Get-Remote @('state', $appsList, $packagesList)))
+$state = @(Invoke-RemoteScript $target $serverPart @('state', $appsList, $packagesList) -NoTerminal)
 $code = $LASTEXITCODE
 if ($code -eq 255) {
   Write-Host "ssh could not log in to $($Machine[0]), or lost the connection" -ForegroundColor Red; exit 1
@@ -337,16 +304,13 @@ try {
     if ($code -ne 0) { Write-Host "scp could not copy the apps to $($Machine[0])" -ForegroundColor Red; exit 1 }
   }
 
-  # in place there, with a terminal there when this window is one, so that sudo can ask there.
-  # Called directly, so that what you type reaches ssh. The part there ends with the summary
+  # in place there. The part there ends with the summary
   $pairs = @(foreach ($app in $toCopy) { "$app=$($hash[$app])" })
   $missingList = '-'
   if ($missing.Count -gt 0) { $missingList = $missing -join ',' }
   $test = 1
   if ($NoTest) { $test = 0 }
-  if ([Console]::IsInputRedirected) { $tty = '-T' } else { $tty = '-t' }
-  $remote = Get-Remote (@('deploy', $remoteBundle, $install, $missingList, $test, $appsList) + $pairs)
-  & ssh $tty -o ConnectTimeout=10 -o LogLevel=ERROR @login $destination $remote
+  Invoke-RemoteScript $target $serverPart (@('deploy', $remoteBundle, $install, $missingList, $test, $appsList) + $pairs)
   $code = $LASTEXITCODE
   if ($code -eq 255) {
     Write-Host "ssh could not log in to $($Machine[0]), or lost the connection" -ForegroundColor Red; exit 1

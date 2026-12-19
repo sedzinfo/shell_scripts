@@ -63,37 +63,8 @@ done
 ask_folder
 root=$(cd "$root" && pwd)
 
-# the parts of the machine's words that matter for logging in (port, user, jump host,
-# identity, -o settings), into login_args, and the machine, into destination; forwards
-# (-L -R -D) and flags such as -N or -t are left out (the same as in ssh_run_all.sh)
-parse_line() {
-  local words=() word i=0
-  read -r -a words <<< "$1"
-  [ "${words[0]}" = ssh ] && words=("${words[@]:1}")
-  login_args=(); destination=""
-  while [ $i -lt ${#words[@]} ]; do
-    word=${words[$i]}
-    case "$word" in
-      -[DLRWwOQS])           i=$((i + 2)) ;;
-      -[DLRWwOQS]?*)         i=$((i + 1)) ;;
-      -[BbcEeFIiJlmopP])     login_args+=("$word" "${words[$((i + 1))]}"); i=$((i + 2)) ;;
-      -[BbcEeFIiJlmopP]?*)   login_args+=("$word"); i=$((i + 1)) ;;
-      -4|-6)                 login_args+=("$word"); i=$((i + 1)) ;;
-      -*)                    i=$((i + 1)) ;;
-      *)
-        [ -n "$destination" ] && break
-        destination=$word; i=$((i + 1)) ;;
-    esac
-  done
-}
-parse_line "${machine_words[*]}"
-if [ -z "$destination" ]; then
+if ! parse_machine "${machine_words[*]}"; then
   echo "Which machine? For example: r_shiny_deploy_all.sh pi@192.168.2.17 (see --help)"; exit 1
-fi
-# user@host:port, as ssh_run_all.sh names the machines, is user@host -p port for ssh
-if [[ "$destination" =~ ^([^@]+@)?([^:@/]+):([0-9]+)$ ]]; then
-  destination=${BASH_REMATCH[1]}${BASH_REMATCH[2]}
-  login_args+=(-p "${BASH_REMATCH[3]}")
 fi
 # the same for scp, which writes the port as -P and the user only before the @, and has no
 # use for the other settings
@@ -170,18 +141,8 @@ done
 apps_list=$(IFS=,; echo "${apps[*]}")
 packages_list=$(printf '%s\n' "${!needed_by[@]}" | sort | paste -sd, -)
 
-# the part that runs there, packed into one word of letters and digits that every shell
-# passes on as it is (gzip, then base64), without the \r of a copy saved with Windows line ends
-payload=$(tr -d '\r' < "$server_part" | gzip -9 | base64 | tr -d '\n')
-there() {
-  local tty=$1
-  shift
-  MSYS_NO_PATHCONV=1 ssh "$tty" -o ConnectTimeout=10 -o LogLevel=ERROR "${login_args[@]}" "$destination" \
-    "bash -c 'bash <(echo $payload | base64 -d | gunzip) $*'"
-}
-
 # What the machine has
-state=$(there -T state "$apps_list" "$packages_list")
+state=$(run_there "$server_part" state "$apps_list" "$packages_list" < /dev/null)
 code=$?
 if [ $code -eq 255 ]; then
   echo "${red}ssh could not log in to ${machine_words[*]}, or lost the connection${reset}"; exit 1
@@ -281,15 +242,12 @@ if [ "$bundle" != - ]; then
   fi
 fi
 
-# in place there, with a terminal there when there is one here, so that sudo can ask there. The
-# part there ends with the summary
+# in place there. The part there ends with the summary
 pairs=()
 for app in "${to_copy[@]}"; do pairs+=("$app=${hash[$app]}"); done
 missing_list=-
 [ ${#missing[@]} -gt 0 ] && missing_list=$(IFS=,; echo "${missing[*]}")
-tty=-T
-[ -t 0 ] && tty=-t
-there "$tty" deploy "$remote_bundle" "$install" "$missing_list" "$test" "$apps_list" "${pairs[@]}"
+run_there "$server_part" deploy "$remote_bundle" "$install" "$missing_list" "$test" "$apps_list" "${pairs[@]}"
 code=$?
 if [ $code -eq 255 ]; then
   echo "${red}ssh could not log in to ${machine_words[*]}, or lost the connection${reset}"; exit 1

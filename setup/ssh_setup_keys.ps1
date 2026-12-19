@@ -51,54 +51,6 @@ function Test-Yes([string]$question) {
   return $answer -match '^\s*y(es)?\s*$'
 }
 
-# an argument as a program's command line needs it: in double quotes when it has spaces or
-# quotes, with the quotes (and the backslashes before them) escaped
-function ConvertTo-Argument([string]$value) {
-  if ($value -ne '' -and $value -notmatch '[\s"]') { return $value }
-  return '"' + (($value -replace '(\\*)"', '$1$1\"') -replace '(\\+)$', '$1$1') + '"'
-}
-
-# runs a program whose output goes to files and waits for it (Start-Process gives it no
-# terminal, so nothing it asks can be answered). Windows PowerShell 5.1 passes arguments to
-# programs in a way of its own (it drops empty ones and the quotes inside them), so the command line is
-# written here, the same for 5.1 and PowerShell 7. With -Output what it prints goes to that
-# file, and its errors to the same name with .err; with -InputFile it reads that file.
-# Returns the exit code
-function Invoke-Program([string]$Program, [string[]]$Arguments, [string]$Output, [string]$InputFile) {
-  $start = @{
-    FilePath     = $Program
-    ArgumentList = (($Arguments | ForEach-Object { ConvertTo-Argument $_ }) -join ' ')
-    NoNewWindow  = $true
-    PassThru     = $true
-  }
-  if ($Output) { $start.RedirectStandardOutput = $Output; $start.RedirectStandardError = "$Output.err" }
-  if ($InputFile) { $start.RedirectStandardInput = $InputFile }
-  $process = Start-Process @start
-  $null = $process.Handle   # without it Windows PowerShell 5.1 loses the exit code
-  $process.WaitForExit()
-  return $process.ExitCode
-}
-
-# Windows PowerShell 5.1 and PowerShell before 7.3 drop the quotes inside the arguments they
-# give to programs; for those, the quotes (and the backslashes before them) are escaped here
-$legacyArguments = $PSVersionTable.PSVersion -lt [version]'7.3' -or
-  (Get-Variable PSNativeCommandArgumentPassing -ValueOnly -ErrorAction SilentlyContinue) -eq 'Legacy'
-function Protect-Argument([string]$value) {
-  if (-not $legacyArguments) { return $value }
-  $value = $value -replace '(\\*)"', '$1$1\"'
-  if ($value -match '\s') { $value = $value -replace '(\\+)$', '$1$1' }
-  return $value
-}
-
-# what a program printed, and its errors, after Invoke-Program -Output
-function Read-Output([string]$path) {
-  $text = ''
-  foreach ($part in $path, "$path.err") {
-    if (Test-Path -LiteralPath $part) { $text += [IO.File]::ReadAllText($part, [Text.Encoding]::UTF8) }
-  }
-  return $text
-}
-
 # whether a private key has a passphrase: an OpenSSH key names its cipher ("none" without a
 # passphrase), an older PEM key says ENCRYPTED
 function Test-Passphrase([string]$path) {
@@ -111,49 +63,6 @@ function Test-Passphrase([string]$path) {
   return [Text.Encoding]::ASCII.GetString($bytes, 19, $length) -ne 'none'
 }
 
-# the parts of a line that matter for logging in (port, user, jump host, identity, -o
-# settings), and the machine; forwards (-L -R -D), flags such as -N or -t, and a command
-# after the machine are left out. Options are case-sensitive: -p is the port, -P a tag
-function ConvertFrom-MachineLine([string]$line) {
-  $words = @($line.Trim() -split '\s+')
-  if ($words[0] -ceq 'ssh') { $words = @($words | Select-Object -Skip 1) }
-  $login = @(); $skipped = @(); $destination = ''; $warning = ''
-  for ($i = 0; $i -lt $words.Count; $i++) {
-    $word = $words[$i]
-    if ($word -cmatch '^-[DLRWwOQS]$') { $skipped += "$word $($words[$i + 1])"; $i++ }
-    elseif ($word -cmatch '^-[DLRWwOQS].') { $skipped += $word }
-    elseif ($word -ceq '-P') {
-      if ($words[$i + 1] -match '^\d+$') { $warning = "-P $($words[$i + 1])" }
-      $login += $word, $words[$i + 1]; $i++
-    }
-    elseif ($word -cmatch '^-[BbcEeFIiJlmop]$') { $login += $word, $words[$i + 1]; $i++ }
-    elseif ($word -cmatch '^-[BbcEeFIiJlmopP].') { $login += $word }
-    elseif ($word -ceq '-4' -or $word -ceq '-6') { $login += $word }
-    elseif ($word -like '-*') { }
-    elseif (-not $destination) { $destination = $word }
-    else { break }
-  }
-  return [pscustomobject]@{ Login = $login; Destination = $destination; Skipped = $skipped; PortWarning = $warning }
-}
-
-# the machine as user@host:port, as ssh resolves the line (with ~\.ssh\config); nothing if
-# ssh does not understand it
-function Resolve-Machine($machine) {
-  if (-not $machine.Destination) { return $null }
-  $out = [IO.Path]::GetTempFileName()
-  try {
-    if ((Invoke-Program 'ssh' (@('-G') + $machine.Login + $machine.Destination) -Output $out) -ne 0) { return $null }
-    $settings = @{}
-    foreach ($line in [IO.File]::ReadAllLines($out)) {
-      $name, $value = $line -split ' ', 2
-      if ($name -in 'user', 'hostname', 'port') { $settings[$name] = $value }
-    }
-    return "$($settings.user)@$($settings.hostname):$($settings.port)"
-  } finally {
-    Remove-Item -LiteralPath $out, "$out.err" -ErrorAction SilentlyContinue
-  }
-}
-
 # whether ssh logs in without asking anything; the error, if not, in $script:loginError.
 # ControlPath=none: a connection shared with an earlier login (ControlMaster in ~\.ssh\config,
 # on Linux and macOS) would log in without testing the key
@@ -161,7 +70,7 @@ function Test-Login($machine) {
   $out = [IO.Path]::GetTempFileName()
   try {
     $arguments = @('-n', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', '-o', 'ControlPath=none') + $machine.Login + @($machine.Destination, 'true')
-    $code = Invoke-Program 'ssh' $arguments -Output $out
+    $code = Start-Program 'ssh' $arguments -Output $out -Wait
     $script:loginError = (Read-Output $out).Trim()
     return $code -eq 0
   } finally {
@@ -186,22 +95,7 @@ if (-not (Test-Path -LiteralPath $File -PathType Leaf)) {
 }
 # .NET reads paths from the folder the process started in, not from PowerShell's
 $File = (Resolve-Path -LiteralPath $File).ProviderPath
-# ssh and ssh-keygen are the OpenSSH Client, a Windows feature: added when missing, after
-# Windows asks for administrator approval. A new program is on the PATH of new windows only:
-# this one gets it too
-if (-not (Get-Command ssh -ErrorAction SilentlyContinue) -or -not (Get-Command ssh-keygen -ErrorAction SilentlyContinue)) {
-  Write-Host 'Adding the OpenSSH Client (a Windows feature) ...'
-  try {
-    Start-Process powershell -Verb RunAs -Wait -ArgumentList '-NoProfile', '-Command', 'Add-WindowsCapability -Online -Name OpenSSH.Client~~~~0.0.1.0'
-  } catch { }
-  $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
-}
-foreach ($program in 'ssh', 'ssh-keygen') {
-  if (-not (Get-Command $program -ErrorAction SilentlyContinue)) {
-    Write-Host "$program is needed: Settings > System > Optional features > OpenSSH Client"
-    exit 1
-  }
-}
+Add-OpenSsh 'ssh', 'ssh-keygen'
 
 # the key to copy: the one given, or the first one you have
 if ($Key) {
@@ -226,7 +120,7 @@ if (-not $Key) {
   Write-Host "No public key $Key.pub"; exit 1
 }
 $out = [IO.Path]::GetTempFileName()
-$null = Invoke-Program 'ssh-keygen' @('-l', '-f', "$Key.pub") -Output $out
+$null = Start-Program 'ssh-keygen' @('-l', '-f', "$Key.pub") -Output $out -Wait
 $fingerprint = @((Read-Output $out).Trim() -split '\s+')
 Remove-Item -LiteralPath $out, "$out.err" -ErrorAction SilentlyContinue
 Write-Host "Key: $Key.pub ($($fingerprint[1]) $($fingerprint[-1]))"
@@ -239,7 +133,7 @@ if ((Split-Path $Key -Leaf) -notin 'id_rsa', 'id_ecdsa', 'id_ecdsa_sk', 'id_ed25
 # the ssh-agent service is off until it is turned on, as administrator
 if (Test-Passphrase $Key) {
   $out = [IO.Path]::GetTempFileName()
-  $agent = Invoke-Program 'ssh-add' @('-l') -Output $out
+  $agent = Start-Program 'ssh-add' @('-l') -Output $out -Wait
   $held = (Read-Output $out).Contains($fingerprint[1])
   Remove-Item -LiteralPath $out, "$out.err" -ErrorAction SilentlyContinue
   if ($held) {
@@ -275,15 +169,16 @@ foreach ($line in [IO.File]::ReadAllLines($File)) {
     if (-not $line -or $line.StartsWith('#')) { continue }
     $machine = ConvertFrom-MachineLine $line
     Write-Host ''
-    $name = Resolve-Machine $machine
-    if (-not $name) {
+    $resolved = Resolve-Machine $machine
+    if (-not $resolved) {
       Write-Banner "line ${lineNumber}: not a machine ssh understands: $line" Red
       $unreachable += "line $lineNumber"; continue
     }
+    $name = $resolved.Name
     Write-Banner $name Cyan "  ($line)"
     if ($machine.Skipped.Count -gt 0) { Write-Host "  left out, not needed for the key: $($machine.Skipped -join ' ')" }
     if ($machine.PortWarning) {
-      Write-Host "  $($machine.PortWarning) is not a port for ssh, so this is port $(($name -split ':')[-1]): ssh takes the port with -p (lowercase)" -ForegroundColor Yellow
+      Write-Host "  $($machine.PortWarning) is not a port for ssh, so this is port $($resolved.Port): ssh takes the port with -p (lowercase)" -ForegroundColor Yellow
     }
     if ($seen.ContainsKey($name)) { Write-Host "  the same machine as line $($seen[$name])"; continue }
     $seen[$name] = $lineNumber

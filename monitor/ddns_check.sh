@@ -99,31 +99,17 @@ command -v dig > /dev/null && has_dig=1
 tmp=$(mktemp -d) || exit 1
 trap 'rm -rf "$tmp"' EXIT
 
-# the machines of the list, as ssh resolves each line (so ~/.ssh/config applies): the line,
-# the host name in lower case, the port, and whether there is a jump host
+# the machines of the list, with the host names in lower case; the lines that ssh does not
+# understand are left out without a word
 m_lines=(); m_hosts=(); m_ports=(); m_jumps=()
-read_machines() {
-  local line resolved host port jump
-  [ -f "$file" ] || return 0
-  while IFS= read -r line || [ -n "$line" ]; do
-    line="${line#"${line%%[![:space:]]*}"}"; line="${line%"${line##*[![:space:]]}"}"
-    if [ -z "$line" ] || [ "${line:0:1}" = "#" ]; then continue; fi
-    parse_line "$line"
-    [ -n "$destination" ] || continue
-    resolved=$(ssh -G "${login_args[@]}" "$destination" 2> /dev/null) || continue
-    read -r host port jump <<< "$(awk '$1 == "hostname" { h = tolower($2) } $1 == "port" { p = $2 }
-      ($1 == "proxyjump" || $1 == "proxycommand") && $2 != "none" { j = "jump" }
-      END { print h, p, (j == "" ? "-" : j) }' <<< "$resolved")"
-    m_lines+=("$line"); m_hosts+=("$host"); m_ports+=("$port"); m_jumps+=("$jump")
-  done < "$file"
-}
-if [ -f "$file" ]; then read_machines; fi
+if [ -f "$file" ]; then read_machines "$file" > /dev/null; fi
+m_hosts=("${m_hosts[@],,}")
 
 # without names, the DNS names of the list, each once
 if [ ${#names[@]} -eq 0 ]; then
   for i in "${!m_hosts[@]}"; do
     host=${m_hosts[$i]}
-    if [ "${m_jumps[$i]}" != "-" ] || is_ipv4 "$host" || [[ "$host" == *:* || "$host" != *.* || "$host" == *.local ]]; then
+    if [ -n "${m_jumps[$i]}" ] || is_ipv4 "$host" || [[ "$host" == *:* || "$host" != *.* || "$host" == *.local ]]; then
       continue
     fi
     [[ " ${names[*]} " == *" $host "* ]] || names+=("$host")

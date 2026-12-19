@@ -112,44 +112,11 @@ if [ ${#machine_words[@]} -eq 0 ]; then
   exit $?
 fi
 
-# Another machine: the part that runs there is sent over ssh, packed into one word of letters
-# and digits that every shell passes on as it is (gzip, then base64)
-# the parts of the machine's words that matter for logging in (as in ssh_run_all.sh)
-parse_line() {
-  local words=() word i=0
-  read -r -a words <<< "$1"
-  [ "${words[0]}" = ssh ] && words=("${words[@]:1}")
-  login_args=(); destination=""
-  while [ $i -lt ${#words[@]} ]; do
-    word=${words[$i]}
-    case "$word" in
-      -[DLRWwOQS])           i=$((i + 2)) ;;
-      -[DLRWwOQS]?*)         i=$((i + 1)) ;;
-      -[BbcEeFIiJlmopP])     login_args+=("$word" "${words[$((i + 1))]}"); i=$((i + 2)) ;;
-      -[BbcEeFIiJlmopP]?*)   login_args+=("$word"); i=$((i + 1)) ;;
-      -4|-6)                 login_args+=("$word"); i=$((i + 1)) ;;
-      -*)                    i=$((i + 1)) ;;
-      *)
-        [ -n "$destination" ] && break
-        destination=$word; i=$((i + 1)) ;;
-    esac
-  done
-}
-parse_line "${machine_words[*]}"
-if [ -z "$destination" ]; then
+# Another machine: the part that runs there is sent over ssh
+if ! parse_machine "${machine_words[*]}"; then
   echo "Which machine? For example: r_install_dependencies_all.sh pi@192.168.2.17 (see --help)"; exit 1
 fi
-# user@host:port, as ssh_run_all.sh names the machines, is user@host -p port for ssh
-if [[ "$destination" =~ ^([^@]+@)?([^:@/]+):([0-9]+)$ ]]; then
-  destination=${BASH_REMATCH[1]}${BASH_REMATCH[2]}
-  login_args+=(-p "${BASH_REMATCH[3]}")
-fi
-payload=$(tr -d '\r' < "$server_part" | gzip -9 | base64 | tr -d '\n')
-# a terminal there when there is one here, so that it and sudo can ask there
-tty=-T
-[ -t 0 ] && tty=-t
-MSYS_NO_PATHCONV=1 ssh "$tty" -o ConnectTimeout=10 -o LogLevel=ERROR "${login_args[@]}" "$destination" \
-  "bash -c 'bash <(echo $payload | base64 -d | gunzip) ${options[*]} $list'"
+run_there "$server_part" "${options[@]}" "$list"
 status=$?
 # 255 is the code of ssh when it cannot log in
 if [ $status -eq 255 ]; then
