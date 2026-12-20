@@ -192,6 +192,14 @@ are in the README section Checks. Set `SHELL_SCRIPTS_NO_PAUSE=1` (in PowerShell
 - Since 2026-12-19 it installs missing packages through `lib/r_dependencies_server.sh`, as
   `r_install_dependencies_all` does. Not run for real yet: a deploy that installs a package.
 
+## r_pkgdown_all
+
+- On 2026-12-20 it ran while `r_install_all` was updating packages. golemstockindices,
+  golemworldbank and irtempirical failed with "there is no package called 'ragg'", because R
+  moves a package aside while it installs its new version. Decide whether `r_pkgdown_all`, and
+  the other scripts that load packages, such as `r_document_all` and `r_pdf_all`, should wait or
+  stop with a message while an R library has a `00LOCK-` folder or `r_install_all` runs.
+
 ## r_install_dependencies_all
 
 - Only `--check` has run (both versions, 2026-12-13): on gigabyte, 94 packages for all
