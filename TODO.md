@@ -16,16 +16,15 @@ are in the README section Checks. Set `SHELL_SCRIPTS_NO_PAUSE=1` (in PowerShell
 
 ## Windows
 
-- Not run for real on Windows yet: `speed_disk.ps1` (only with a stand-in for fio, whose
-  installer asks for an administrator), `speed_lan.ps1` (none of the Linux machines has iperf3),
+- Not run for real on Windows yet: `speed_lan.ps1` (none of the Linux machines has iperf3),
   the scripts that change a machine (only their `-Check`), a PDF given as a symbolic link (only
   an administrator can make one), and installing with winget anything but mutool, typst, Poppler
   and smartmontools, or the OpenSSH Client as a Windows feature.
-- `speed_disk.ps1` takes its drives from `Get-PhysicalDisk` since 2026-12-18, as `hw_disks.ps1`
-  does, so it now sees the two Intel SSDs of MS-7D86 (drives 0 and 1): they are dynamic disks,
-  which `Get-Disk` leaves out. A dynamic drive has no volume of its own, so it is only read,
-  straight from the drive. Only `-List` ran (5.1 and 7); a real run on them needs fio and
-  PowerShell run as administrator.
+- `speed_disk.ps1` ran for real on 2026-12-21, in 5.1 and 7, on the drives that get a test file
+  (C:, E:, F: and the USB stick H: of MS-7D86). Not run yet: reading a drive itself, which needs
+  PowerShell run as administrator: the two Intel SSDs (drives 0 and 1, dynamic disks, which it
+  sees since it takes its drives from `Get-PhysicalDisk`, as `hw_disks.ps1` does) and drives 3
+  and 5, which have no drive letter.
 - The second try of a fetch that needed a password, a passphrase or a new host key (in
   `Invoke-FetchAll`) cannot ask with Git's own ssh, which git uses here, nor at git's own
   password prompt: they reach the window only when git's errors go to it, and the script reads
@@ -33,6 +32,12 @@ are in the README section Checks. Set `SHELL_SCRIPTS_NO_PAUSE=1` (in PowerShell
   Manager and the ssh of Windows ask. Decide whether the errors of the second try should go to
   the window instead (the message would then show there, not under the repository's banner), or
   whether `core.sshCommand` should name the ssh of Windows.
+
+## speed_disk
+
+- A speed under 0.05 MB/s shows as `0.0`, in both versions, as the random writes of a cheap USB
+  stick did (2026-12-21): it reads as if nothing was written. Decide whether such speeds should
+  show two decimals (`0.02`).
 
 ## app_archive_install
 
