@@ -3,9 +3,9 @@
 Small bash scripts: looking after many git repositories at once, and keeping an eye on the machine and on the websites and their apps.
 The git scripts work on `~/GitHub` by default; if that folder does not exist, they ask for one
 (Tab completes paths, `~` works, an empty answer quits). Each one except `hw_traffic.sh`,
-`machine_new.sh`, `tmux_setup.sh`, `tmux_update_plugins.sh`, `history_dedup.sh` and
-`apt_upgrade_daily.sh` also comes as a PowerShell script for Windows (`.ps1`); see
-[Windows](#windows).
+`machine_new.sh`, `tmux_setup.sh`, `tmux_update_plugins.sh`, `history_dedup.sh`,
+`apt_upgrade_daily.sh` and `app_archive_install.sh` also comes as a PowerShell script for
+Windows (`.ps1`); see [Windows](#windows).
 
 The scripts that are run once, to set up a computer or to leave it, are in [`setup/`](setup):
 `machine_new.sh`, `machine_leave.sh`, `ssh_setup_keys.sh`, `path_add.sh`,
@@ -148,7 +148,7 @@ section below, which shows how to use it. Every script also explains itself:
 | [`shiny_server_install`](#shiny_server_installsh) | Installs Shiny Server with R, here or on another machine (a Raspberry Pi too) | over ssh |
 | [`shiny_server_https`](#shiny_server_httpssh) | Puts Apache with https (Let's Encrypt) in front of Shiny Server | over ssh |
 | [`tmux_setup`](#tmux_setupsh) | Installs tmux with the settings and plugins kept in `setup/tmux.conf` | no |
-| [`app_archive_install`](#app_archive_installsh) | Installs a program that comes as an archive (such as the `.tar.gz` of VS Code) for your user, with its commands and a menu entry | yes |
+| [`app_archive_install`](#app_archive_installsh) | Installs a program that comes as an archive (such as the `.tar.gz` of VS Code) for your user, with its commands and a menu entry | no |
 
 **This folder**
 
@@ -169,18 +169,12 @@ setup/app_archive_install.sh --name NAME FILE  # under another name
 setup/app_archive_install.sh --remove vscode   # takes it away again
 ```
 
-```powershell
-setup\app_archive_install.ps1 "$HOME\Downloads\VSCode-win32-x64-1.151.1.zip"
-setup\app_archive_install.ps1 -Remove vscode
-```
-
 Installs a program that comes as an archive to unpack rather than as a package, for your user
 alone, so no administrator rights are needed. It unpacks the archive into
-`~/.local/opt/<name>` (on Windows `%LOCALAPPDATA%\Programs\<name>`), links the commands of its
-`bin/` folder into `~/.local/bin`, which is on the PATH (on Windows it puts `bin` on the PATH
-of your user), and puts it in the menu when the archive has an icon for it (on Windows, a
-program named like it). The name comes from the folder inside the archive: `VSCode-linux-x64`
-gives `vscode`. It first shows what it would do, and asks:
+`~/.local/opt/<name>`, links the commands of its `bin/` folder into `~/.local/bin`, which is on
+the PATH, and puts it in the menu when the archive has an icon for it. The name comes from the
+folder inside the archive: `VSCode-linux-x64` gives `vscode`. It first shows what it would do,
+and asks:
 
 ```text
 ################################################################################
@@ -212,8 +206,7 @@ removed once the new one is in place. A `data/` folder in it, where a portable V
 its settings and extensions, moves into the new copy. A file in `~/.local/bin` or a menu
 entry of the same name that this script did not make is left alone, and that step fails. A
 command that is also elsewhere on the PATH is shown, as above, with the copy that runs when
-you type its name. On Windows the new folder goes at the end of the PATH, so the other copy
-runs.
+you type its name.
 
 When the program also comes as a package that updates itself, as VS Code does with apt from
 Microsoft's repository, the package is the better choice: apt updates it with the rest of the
@@ -2892,6 +2885,9 @@ What is different on Windows:
 - Most bash scripts run in Git Bash too, but the `.ps1` ones are the ones for Windows. There the
   R scripts need the `bin` folder of R on the PATH, where its installer does not put it, or
   they stop with *Missing: Rscript*.
+- `app_archive_install.sh` has no Windows version: there, programs come with an installer or
+  through winget, which do the same. VS Code's user installer, for example, needs no
+  administrator rights and keeps VS Code up to date.
 - `ddns_check.ps1` asks the name servers with `Resolve-DnsName -Server`, the public address
   with `Invoke-RestMethod` and the ports with `System.Net.Sockets.TcpClient`, so it needs
   neither `dig` nor `curl`; only `-From` and the list need ssh (the OpenSSH Client, added as a
