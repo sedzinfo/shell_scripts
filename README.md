@@ -9,8 +9,8 @@ The git scripts work on `~/GitHub` by default; if that folder does not exist, th
 
 The scripts that are run once, to set up a computer or to leave it, are in [`setup/`](setup):
 `machine_new.sh`, `machine_leave.sh`, `ssh_setup_keys.sh`, `path_add.sh`,
-`shiny_server_install.sh`, `shiny_server_https.sh`, `tmux_setup.sh`
-and `apt_upgrade_daily.sh`. The scripts for
+`shiny_server_install.sh`, `shiny_server_https.sh`, `tmux_setup.sh`,
+`app_archive_install.sh` and `apt_upgrade_daily.sh`. The scripts for
 git repositories (`git_*.sh`) are in [`git/`](git), those for R packages and Shiny apps
 (`r_*.sh`) in [`r/`](r), those for PDF files (`pdf_*.sh`) in [`pdf/`](pdf),
 and those that watch the machine and the network
@@ -148,6 +148,7 @@ section below, which shows how to use it. Every script also explains itself:
 | [`shiny_server_install`](#shiny_server_installsh) | Installs Shiny Server with R, here or on another machine (a Raspberry Pi too) | over ssh |
 | [`shiny_server_https`](#shiny_server_httpssh) | Puts Apache with https (Let's Encrypt) in front of Shiny Server | over ssh |
 | [`tmux_setup`](#tmux_setupsh) | Installs tmux with the settings and plugins kept in `setup/tmux.conf` | no |
+| [`app_archive_install`](#app_archive_installsh) | Installs a program that comes as an archive (such as the `.tar.gz` of VS Code) for your user, with its commands and a menu entry | yes |
 
 **This folder**
 
@@ -157,6 +158,66 @@ section below, which shows how to use it. Every script also explains itself:
 | [`ssh_run_all`](#ssh_run_allsh) | Runs a command, or a script of this computer, on every machine of `~/.ssh/machines.txt` | yes |
 | [`history_dedup`](#history_dedupsh) | Removes the duplicate commands from the bash history | no |
 | [`tmux_update_plugins`](#tmux_update_pluginssh) | Updates the tmux plugins without touching your settings | no |
+
+## app_archive_install.sh
+
+```bash
+setup/app_archive_install.sh ~/Downloads/code-stable-x64-1797643138.tar.gz   # asks first
+setup/app_archive_install.sh --dry-run FILE    # only shows what it would do
+setup/app_archive_install.sh --yes FILE        # without asking
+setup/app_archive_install.sh --name NAME FILE  # under another name
+setup/app_archive_install.sh --remove vscode   # takes it away again
+```
+
+```powershell
+setup\app_archive_install.ps1 "$HOME\Downloads\VSCode-win32-x64-1.151.1.zip"
+setup\app_archive_install.ps1 -Remove vscode
+```
+
+Installs a program that comes as an archive to unpack rather than as a package, for your user
+alone, so no administrator rights are needed. It unpacks the archive into
+`~/.local/opt/<name>` (on Windows `%LOCALAPPDATA%\Programs\<name>`), links the commands of its
+`bin/` folder into `~/.local/bin`, which is on the PATH (on Windows it puts `bin` on the PATH
+of your user), and puts it in the menu when the archive has an icon for it (on Windows, a
+program named like it). The name comes from the folder inside the archive: `VSCode-linux-x64`
+gives `vscode`. It first shows what it would do, and asks:
+
+```text
+################################################################################
+Archive  ~/Downloads/code-stable-x64-1797643138.tar.gz (347.5 MB)
+  unpacking it to see what is in it...
+  953.4 MB in VSCode-linux-x64
+
+################################################################################
+Folder
+  ~/.local/opt/vscode is made
+
+################################################################################
+Commands  (links in ~/.local/bin)
+  code           -> ~/.local/opt/vscode/bin/code
+    code is also /usr/bin/code (package code): two copies, one name
+    typing code runs this new copy, as ~/.local/bin comes first on the PATH
+  code-tunnel    -> ~/.local/opt/vscode/bin/code-tunnel
+
+################################################################################
+Menu
+  "VSCode" in the menu, from ~/.local/share/applications/vscode.desktop, starts ~/.local/opt/vscode/bin/code
+  with the icon resources/app/resources/linux/code.png
+
+Install vscode as above? [y/N]:
+```
+
+Run it again with a newer archive to update the program: the old copy is replaced, and
+removed once the new one is in place. A `data/` folder in it, where a portable VS Code keeps
+its settings and extensions, moves into the new copy. A file in `~/.local/bin` or a menu
+entry of the same name that this script did not make is left alone, and that step fails. A
+command that is also elsewhere on the PATH is shown, as above, with the copy that runs when
+you type its name. On Windows the new folder goes at the end of the PATH, so the other copy
+runs.
+
+When the program also comes as a package that updates itself, as VS Code does with apt from
+Microsoft's repository, the package is the better choice: apt updates it with the rest of the
+system, and this script makes a second copy that only it updates.
 
 ## apt_upgrade_daily.sh
 
