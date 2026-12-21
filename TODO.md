@@ -160,9 +160,6 @@ are in the README section Checks. Set `SHELL_SCRIPTS_NO_PAUSE=1` (in PowerShell
 
 ## r_shiny_deploy_all
 
-- golemcrypto fails on the server: `run_app()` calls `set_api_key()`, which stops without
-  `COINMARKETCAP_APIKEY`. The script never copies `.Renviron` (decided 2026-12-19): put the key
-  by hand in `~shiny/.Renviron` on the server, as the README says, and check that the app opens.
 - Since 2026-12-19 it installs missing packages through `lib/r_dependencies_server.sh`, as
   `r_install_dependencies_all` does. Not run for real yet: a deploy that installs a package.
 
