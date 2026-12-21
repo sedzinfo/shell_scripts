@@ -50,10 +50,6 @@ are in the README section Checks. Set `SHELL_SCRIPTS_NO_PAUSE=1` (in PowerShell
   for real with it yet: `machine_new.sh` as a whole, `ssh_setup_keys` on a machine that still
   asks for a password, and `r_shiny_deploy_all` and `r_install_dependencies_all` where sudo is
   needed.
-- In `r_prepare_all`, `pkgdown` shows as failed, and the exit code is 1, when none of the packages
-  named has a `_pkgdown.yml`; so does `document` when none has roxygen comments. Nothing went
-  wrong then: `r_pkgdown_all` and `r_document_all` end with 1 when they find nothing to do. All the
-  packages have both now. Decide whether those two should count them as "nothing done" instead.
 
 ## tmux_setup
 
@@ -73,18 +69,6 @@ are in the README section Checks. Set `SHELL_SCRIPTS_NO_PAUSE=1` (in PowerShell
 - Only `git@github.com`, `git@gitlab.com` and `git@bitbucket.org` are left out as logins.
   Decide whether `git@` of any other host (Codeberg, Azure DevOps) should be too.
 
-## pdf_grep
-
-- `|` separates patterns, so a `|` itself cannot be searched for. Decide whether that needs an
-  option.
-
-## pdf_compare
-
-- `--text` lines up the lines of a changed part only up to 1,000,000 pairs (about 100 MB in
-  bash); a longer part is shown all removed, then all added. Say if the limit should be
-  another number. `pdf_compare.ps1` takes memory for the whole page, so a page with a long
-  unchanged start can use more there.
-
 ## r_screenshots_all
 
 - An app with no navigation bar (a single page) is skipped and gets no picture. Decide whether
@@ -93,24 +77,6 @@ are in the README section Checks. Set `SHELL_SCRIPTS_NO_PAUSE=1` (in PowerShell
   `--full` option that saves the whole page is wanted.
 - A tab that stays busy is waited for 240 s the first time and 60 s after that. Say if the
   first wait should be shorter.
-
-## pdf_info
-
-- It does not count comments or form fields: pdfinfo only says whether there is a form.
-  Counting them needs mutool and a JavaScript program, as in `pdf_comments`. Decide whether it
-  is worth a second program.
-
-## pdf_fonts
-
-- A font counts as searchable when it has a ToUnicode map or a plain Latin encoding (WinAnsi,
-  MacRoman, Standard, MacExpert, PDFDoc). A font with a `Custom` encoding and no map (often a
-  Type 1 symbol font) shows as not searchable, which can be too strict. Decide.
-
-## pdf_compress
-
-- Ghostscript 10.02.1 (Ubuntu 24.04, as on gigabyte) writes rubbish after the title, author and
-  creator of a PDF that is encrypted with AES-256, and the checks do not compare them. 10.08.1
-  does not (2026-12-19).
 
 ## hw_disks
 

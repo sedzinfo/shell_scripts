@@ -17,7 +17,7 @@
 # The folder is given as a path (~/GitHub, ., ../work): a plain word is a package.
 # A package is a folder with a DESCRIPTION: a repository, or a folder in one
 # (rwf/rwf). Mirror repositories with the same package (crypto and golemcrypto)
-# each get their own site. The exit code is 1 if any build failed.
+# each get their own site. The exit code is 1 if any build failed, or if no package is found.
 # --check and --stale compare when a site was built (last_built in docs/pkgdown.yml, or
 # the last commit of docs/ when later, as a lazy build does not rewrite last_built) with
 # the last change to what it shows: R/, man/, README.md, DESCRIPTION, NEWS.md,
@@ -83,10 +83,18 @@ while IFS= read -r description; do
     dirs+=("$dir")
   fi
 done < <(package_files "$root")
+# none with a _pkgdown.yml: nothing to do for them, which is no failure; finding no
+# package at all is one, as a name or the folder is then wrong
 if [ ${#dirs[@]} -eq 0 ]; then
+  banner "${bold}Summary${reset}"
   echo "No R packages with a _pkgdown.yml${only[*]:+ named ${only[*]}} in $root"
-  [ ${#no_config[@]} -gt 0 ] && echo "Without one: ${no_config[*]} (pkgdown::use_pkgdown() sets one up)"
-  exit 1
+  [ ${#no_config[@]} -eq 0 ] && exit 1
+  echo "Without one: ${no_config[*]} (pkgdown::use_pkgdown() sets one up)"
+  if [ $check -eq 0 ]; then
+    echo
+    totals packages 0 0 ${#no_config[@]}
+  fi
+  exit 0
 fi
 
 # what a site shows

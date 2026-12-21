@@ -13,8 +13,8 @@
 # The folder is given as a path (~\GitHub, ., ..\work, C:\work): a plain word is a package.
 # A package is a folder with a DESCRIPTION: a repository, or a folder in one (rwf\rwf).
 # Mirror repositories with the same package (crypto and golemcrypto) are each documented.
-# Packages without roxygen comments are skipped. The exit code is 1 if any failed, or with
-# -Check if any is out of date.
+# Packages without roxygen comments are skipped. The exit code is 1 if any failed, with
+# -Check if any is out of date, or if no package is found.
 
 param(
   [Parameter(Position = 0, ValueFromRemainingArguments = $true)]
@@ -71,9 +71,17 @@ $dirs = @(); $no_roxygen = @()
 foreach ($package in Get-RPackage $only) {
   if (Test-UsesRoxygen $package.Dir) { $dirs += $package.Dir } else { $no_roxygen += Get-Relative $package.Dir }
 }
+# none with roxygen comments: nothing to do for them, which is no failure; finding no
+# package at all is one, as a name or the folder is then wrong
 if ($dirs.Count -eq 0) {
+  Write-Banner 'Summary'
   if ($only.Count -gt 0) { Write-Host "No R packages with roxygen comments named $($only -join ' ') in $Root" } else { Write-Host "No R packages with roxygen comments in $Root" }
-  exit 1
+  if ($no_roxygen.Count -eq 0) { exit 1 }
+  Write-Host "Without them: $($no_roxygen -join ' ')"
+  Write-Host ''
+  $would = if ($Check) { 'out of date' } else { '' }
+  Write-Totals 'packages' 0 0 $no_roxygen.Count $would
+  exit 0
 }
 
 $cache = if ($env:XDG_CACHE_HOME) { $env:XDG_CACHE_HOME } elseif ($env:LOCALAPPDATA) { $env:LOCALAPPDATA } else { Join-Path $HOME '.cache' }

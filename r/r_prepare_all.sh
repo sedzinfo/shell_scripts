@@ -173,7 +173,7 @@ for step in "${steps[@]}"; do
     printf '  %-9s   %8d   %s   %s   %12d\n' "$step" $((good + bad + nothing)) \
       "$(number "$good" 9 "$green")" "$(number "$bad" 6 "$red")" "$nothing"
   else
-    # it ended before it came to the packages, as pkgdown does when none has a _pkgdown.yml
+    # it ended before it came to the packages, as a step does when it finds none of the packages named
     printf '  %-9s   %s\n' "$step" "${red}failed${reset} (see its report above)"
   fi
 done

@@ -1463,6 +1463,7 @@ pdf_grep.sh -c Έκθεση reports/          # only how many matches each file 
 pdf_grep.sh -L Έκθεση reports/          # also lists the files without matches
 pdf_grep.sh -w art reports/             # whole words only: art, not part or smart
 pdf_grep.sh --exact Έκθεση reports/     # the same case and accents only
+pdf_grep.sh 'A\|B' table.pdf            # \| is a | itself: finds A|B
 ```
 
 Searches for words or phrases in many PDF files at once and shows where they are: for each
@@ -1479,12 +1480,12 @@ A folder means all the PDFs in it **and in the folders inside it**, sorted by na
 in a subfolder must not be missed, as that would make the proof of absence false. A file given
 by name is searched whatever its extension. The pattern is plain text, not a regular
 expression; spaces of any kind and any number match each other, and `|` separates several
-patterns (so a `|` itself cannot be searched for; `-e PATTERN` is for a pattern that starts
-with a dash). Each line is searched on its own, as `pdftotext -layout` gives it: **a phrase
-that the page breaks over two lines is not found**, nor is a word split with a hyphen, and a
-scanned PDF without text has no matches. `-w` (`--word`) matches whole words only. `-c`
-(`--count`) prints only the number of matches of each file, and `-L` (`--missing`) also lists
-the files without matches. The run ends with a `Summary`: how many files were searched, in how
+patterns (`\|` is a `|` itself; `-e PATTERN` is for a pattern that starts with a dash). Each
+line is searched on its own, as `pdftotext -layout` gives it: **a phrase that the page
+breaks over two lines is not found**, nor is a word split with a hyphen, and a scanned PDF
+without text has no matches. `-w` (`--word`) matches whole words only. `-c` (`--count`) prints
+only the number of matches of each file, and `-L` (`--missing`) also lists the files without
+matches. The run ends with a `Summary`: how many files were searched, in how
 many of them something was found, and the files that could not be read. With `-L`, on a folder
 that holds a file that is not a PDF:
 

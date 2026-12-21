@@ -18,7 +18,8 @@
 #   pdf_grep.ps1 -Missing report reports\      also lists the files without matches
 #   pdf_grep.ps1 -Word art reports\            whole words only: art, not part or smart
 #   pdf_grep.ps1 -Exact Report reports\        the same case and accents only
-# The pattern is plain text, so a | cannot be searched for. With -Pattern TEXT, every other
+#   pdf_grep.ps1 'A\|B' table.pdf              \| is a | itself: finds A|B
+# The pattern is plain text, so \| stands for a | itself. With -Pattern TEXT, every other
 # argument is a file or a folder (a pattern that starts with a dash needs it); a file that
 # starts with a dash is given as .\name. A link to a PDF is searched like the PDF, a link to a
 # folder is not followed. The short options of pdf_grep.sh work here too: -e -x -w -c -L. The files are
@@ -60,8 +61,10 @@ if (-not $patternText -or $args2.Count -eq 0) {
   Write-Host 'Usage: pdf_grep.ps1 [-Exact] [-Word] [-Count] [-Missing] [-Pattern PATTERN] [PATTERN] <pdf-file or folder> ...'
   exit 2
 }
-# the patterns: the parts of the text between |
-$patterns = @($patternText -split '\|')
+# the patterns: the parts of the text between |; a \| is a | itself, kept aside as char 1
+# while the text is split
+$kept = [string][char]1
+$patterns = @($patternText.Replace('\|', $kept) -split '\|' | ForEach-Object { $_.Replace($kept, '|') })
 foreach ($one in $patterns) {
   if (-not $one.Trim()) { Write-Host 'Error: a pattern is empty.'; exit 2 }
 }

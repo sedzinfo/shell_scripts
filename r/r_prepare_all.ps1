@@ -203,7 +203,7 @@ foreach ($step in $steps) {
     Write-Number $bad 6 'Red'
     Write-Host ('   {0,12}' -f $nothing)
   } else {
-    # it ended before it came to the packages, as pkgdown does when none has a _pkgdown.yml
+    # it ended before it came to the packages, as a step does when it finds none of the packages named
     Write-Host 'failed' -ForegroundColor Red -NoNewline; Write-Host ' (see its report above)'
   }
 }

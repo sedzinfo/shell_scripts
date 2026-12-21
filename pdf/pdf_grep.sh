@@ -17,7 +17,8 @@
 #   pdf_grep.sh -L Έκθεση reports/            also lists the files without matches
 #   pdf_grep.sh -w art reports/               whole words only: art, not part or smart
 #   pdf_grep.sh --exact Έκθεση reports/       the same case and accents only
-# The pattern is plain text, so a | cannot be searched for. With -e PATTERN, every other
+#   pdf_grep.sh 'A\|B' table.pdf              \| is a | itself: finds A|B
+# The pattern is plain text, so \| stands for a | itself. With -e PATTERN, every other
 # argument is a file or a folder (a pattern that starts with a dash needs it); a file that
 # starts with a dash is given after -- or as ./name. A link to a PDF is searched like the
 # PDF, a link to a folder is not followed. The files are
@@ -57,9 +58,12 @@ if [ -z "$pattern" ] || [ ${#args[@]} -eq 0 ]; then
   echo "Usage: pdf_grep.sh [-x] [-w] [-c] [-L] [-e PATTERN] [PATTERN] <pdf-file or folder> ..."
   exit 2
 fi
-# the patterns: the parts of the text between |
+# the patterns: the parts of the text between |; a \| is a | itself, kept aside as \001
+# while the text is split
+pattern=${pattern//\\|/$'\001'}
 [[ $pattern == *'|' ]] && { echo "Error: a pattern is empty."; exit 2; }
 IFS='|' read -r -a patterns <<< "$pattern"
+patterns=("${patterns[@]//$'\001'/|}")
 for part in "${patterns[@]}"; do
   [ -n "${part//[[:space:]]/}" ] || { echo "Error: a pattern is empty."; exit 2; }
 done

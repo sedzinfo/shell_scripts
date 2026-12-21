@@ -17,7 +17,7 @@
 # The folder is given as a path (~\GitHub, ., ..\work, C:\work): a plain word is a package.
 # A package is a folder with a DESCRIPTION: a repository, or a folder in one (rwf\rwf).
 # Mirror repositories with the same package (crypto and golemcrypto) each get their own site.
-# The exit code is 1 if any build failed.
+# The exit code is 1 if any build failed, or if no package is found.
 # -Check and -Stale compare when a site was built (last_built in docs\pkgdown.yml, or the
 # last commit of docs\ when later, as a lazy build does not rewrite last_built) with the last
 # change to what it shows: R\, man\, README.md, DESCRIPTION, NEWS.md, _pkgdown.yml, pkgdown\
@@ -79,10 +79,18 @@ $dirs = @(); $no_config = @()
 foreach ($package in Get-RPackage $only) {
   if (Get-PkgdownSite $package.Dir) { $dirs += $package.Dir } else { $no_config += Get-Relative $package.Dir }
 }
+# none with a _pkgdown.yml: nothing to do for them, which is no failure; finding no
+# package at all is one, as a name or the folder is then wrong
 if ($dirs.Count -eq 0) {
+  Write-Banner 'Summary'
   if ($only.Count -gt 0) { Write-Host "No R packages with a _pkgdown.yml named $($only -join ' ') in $Root" } else { Write-Host "No R packages with a _pkgdown.yml in $Root" }
-  if ($no_config.Count -gt 0) { Write-Host "Without one: $($no_config -join ' ') (pkgdown::use_pkgdown() sets one up)" }
-  exit 1
+  if ($no_config.Count -eq 0) { exit 1 }
+  Write-Host "Without one: $($no_config -join ' ') (pkgdown::use_pkgdown() sets one up)"
+  if (-not $Check) {
+    Write-Host ''
+    Write-Totals 'packages' 0 0 $no_config.Count
+  }
+  exit 0
 }
 
 function Format-Time([datetime]$t) { $t.ToLocalTime().ToString('dd/MM/yyyy HH:mm') }

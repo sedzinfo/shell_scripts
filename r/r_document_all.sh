@@ -15,7 +15,7 @@
 # A package is a folder with a DESCRIPTION: a repository, or a folder in one
 # (rwf/rwf). Mirror repositories with the same package (crypto and golemcrypto)
 # are each documented. Packages without roxygen comments are skipped. The exit
-# code is 1 if any failed, or with --check if any is out of date.
+# code is 1 if any failed, with --check if any is out of date, or if no package is found.
 
 # the functions that several scripts share
 # shellcheck source-path=SCRIPTDIR
@@ -66,9 +66,17 @@ while IFS= read -r description; do
     no_roxygen+=("$(relative "$dir")")
   fi
 done < <(package_files "$root")
+# none with roxygen comments: nothing to do for them, which is no failure; finding no
+# package at all is one, as a name or the folder is then wrong
 if [ ${#dirs[@]} -eq 0 ]; then
+  banner "${bold}Summary${reset}"
   echo "No R packages with roxygen comments${only[*]:+ named ${only[*]}} in $root"
-  exit 1
+  [ ${#no_roxygen[@]} -eq 0 ] && exit 1
+  echo "Without them: ${no_roxygen[*]}"
+  echo
+  would=""; [ $check -eq 1 ] && would="out of date"
+  totals packages 0 0 ${#no_roxygen[@]} "$would"
+  exit 0
 fi
 
 out="${XDG_CACHE_HOME:-$HOME/.cache}/r_document_all"
