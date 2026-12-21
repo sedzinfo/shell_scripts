@@ -426,10 +426,11 @@ uses `git branch -D`, after checking itself, right before, that the branch is me
 origin branch (`git branch -d` refuses a branch that is merged into `origin/develop` but not
 into the branch you are on). It never deletes anything on GitHub, the current branch, a branch
 in a worktree, a branch with commits that are not on GitHub, or anything in a repository that
-could not be fetched; with `--no-fetch` it compares with the last fetch. A branch with no
-commits of its own yet (the same commit as the target) counts as merged. It ends with a
-table of how many branches were deleted, failed or were kept; without `--delete-merged` it
-only reports, and has no table. The exit code is 1 if a branch could not be deleted.
+could not be fetched. It does not go with `--no-fetch`, as GitHub may have changed since the
+last fetch. A branch with no commits of its own yet (the same commit as the target) counts as
+merged. It ends with a table of how many branches were deleted, failed or were kept; without
+`--delete-merged` it only reports, and has no table. The exit code is 1 if a branch could not
+be deleted.
 
 A branch merged on GitHub with *Squash and merge* or *Rebase and merge* does not show as
 merged, as its commits are not in the target: it shows as *upstream gone* (when the branch was

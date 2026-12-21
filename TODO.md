@@ -59,8 +59,6 @@ are in the README section Checks. Set `SHELL_SCRIPTS_NO_PAUSE=1` (in PowerShell
 ## git_branches_all
 
 - `--delete-merged` has run only in test repositories (2026-12-17), never in a real one.
-- A fetch that fails stops the deleting in that repository; `--no-fetch` does not. Decide
-  whether it should.
 
 ## git_emails_all
 

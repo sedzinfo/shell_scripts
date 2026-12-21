@@ -22,8 +22,9 @@
 # GitHub with Squash and merge or Rebase and merge does not show as merged, as its commits
 # are not in the target: it shows as upstream gone, or on GitHub. A branch that has no
 # commits of its own yet (the same commit as the target) is merged too. Nothing is deleted
-# in a repository that could not be fetched, and with --no-fetch the comparison is with the
-# last fetch. The exit code is 1 if a branch could not be deleted.
+# in a repository that could not be fetched, and --delete-merged does not go with --no-fetch,
+# as GitHub may have changed since the last fetch. The exit code is 1 if a branch could not
+# be deleted.
 
 # the functions that several scripts share
 # shellcheck source-path=SCRIPTDIR
@@ -46,6 +47,12 @@ for arg in "$@"; do
       fi ;;
   esac
 done
+# deleting needs the fetch: after an older one, origin's branches may no longer be what is
+# on GitHub, and a branch would be deleted whose commits are no longer there
+if [ $delete -eq 1 ] && [ $fetch -eq 0 ]; then
+  echo "--delete-merged needs the fetch, to see that the commits are still on GitHub: leave out --no-fetch"
+  exit 1
+fi
 
 ask_folder
 root=$(cd "$root" && pwd)
