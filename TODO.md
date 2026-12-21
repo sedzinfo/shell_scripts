@@ -41,13 +41,9 @@ are in the README section Checks. Set `SHELL_SCRIPTS_NO_PAUSE=1` (in PowerShell
 
 ## app_archive_install
 
-- Added 2026-12-21 (`setup/app_archive_install.sh` and `.ps1`). The `.sh` ran on Linux only
-  with a stand-in home folder (install, install again with a `data/` folder, a file of the
-  same name in `~/.local/bin`, `--remove`). The `.ps1` was only parsed, and its errors for
-  wrong arguments tried, with PowerShell 7 on Linux: it has not run on Windows, nor been
-  through PSScriptAnalyzer (not installed on this PC).
-- The `.ps1` writes the PATH of the user as `setup/path_add.ps1` does, with a copy of its
-  code: they could share one function in `lib/helpers.ps1`.
+- Added 2026-12-21, for Linux only. It has run only with a stand-in home folder (install,
+  install again with a `data/` folder, a file of the same name in `~/.local/bin`, `--remove`),
+  not yet in a real one.
 
 ## The table at the end
 
