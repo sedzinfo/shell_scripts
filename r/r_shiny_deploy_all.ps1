@@ -1,13 +1,13 @@
 # .SYNOPSIS
-# Copies the Shiny apps of Documents\GitHub that are R packages (golem apps: a folder with app.R
-# and DESCRIPTION) to a machine with Shiny Server, over ssh, into the folder Shiny Server serves
-# its apps from (site_dir in its settings), each as a folder of its own name: golemirt is then
-# at http://<machine>/golemirt/. It copies only what the app runs from (app.R, DESCRIPTION,
-# NAMESPACE, R/, inst/, data/), without the files git ignores, such as .Renviron and its
-# secrets. It first shows which apps are new or changed there and which R packages they need
-# that the machine does not have, and asks before copying (and before installing those
-# packages). An app that has not changed is not copied again. At the end it opens each app on
-# the machine to see that it starts.
+# Copies the Shiny apps of Documents\GitHub to a machine with Shiny Server, over ssh. An app is
+# a folder with app.R: the golem apps, which are R packages, and the launcher, a page that lists
+# the apps of the machine. Each goes into the folder Shiny Server serves its apps from (site_dir
+# in its settings), as a folder of its own name: golemirt is then at http://<machine>/golemirt/.
+# It copies only what the app runs from (app.R, DESCRIPTION, NAMESPACE, R/, inst/, data/, www/),
+# without the files git ignores, such as .Renviron and its secrets. It first shows which apps are
+# new or changed there and which R packages they need that the machine does not have, and asks
+# before copying (and before installing those packages). An app that has not changed is not
+# copied again. At the end it opens each app on the machine to see that it starts.
 #   r_shiny_deploy_all.ps1 'dimitrios@myhost.example.com -p 5000'   in quotes, as one argument
 #   r_shiny_deploy_all.ps1 -Only golemirt,golemcat pi@192.168.2.17   only these apps
 #   r_shiny_deploy_all.ps1 -Check pi@192.168.2.17     only shows what it would copy
@@ -91,31 +91,40 @@ for ($i = 0; $i -lt $login.Count; $i++) {
   elseif ($word -cmatch '^-.$') { $i++ }
 }
 
-# the apps: the folders with both app.R and DESCRIPTION, or the ones of -Only
+# the apps: the folders with app.R, or the ones of -Only
 function Test-App([string]$name) {
-  $dir = Join-Path $Root $name
-  return (Test-Path -LiteralPath (Join-Path $dir 'app.R') -PathType Leaf) -and
-    (Test-Path -LiteralPath (Join-Path $dir 'DESCRIPTION') -PathType Leaf)
+  return (Test-Path -LiteralPath (Join-Path (Join-Path $Root $name) 'app.R') -PathType Leaf)
 }
-$apps = @(Get-ChildItem -LiteralPath $Root -Directory | Where-Object { Test-App $_.Name } |
-    Sort-Object Name | ForEach-Object { $_.Name })
+# all folders but the hidden ones, whose name starts with a dot, as the * of bash; sorted as bytes
+# are, as the bash script sorts them: sedzinfo before sedzinfo.github.io. A name with a space or
+# a comma is left out: the list sent to the machine is written with commas, and split there at
+# spaces too
+$apps = [string[]]@(Get-ChildItem -LiteralPath $Root -Directory -Force |
+    Where-Object { -not $_.Name.StartsWith('.') -and $_.Name -notmatch '[\s,]' -and (Test-App $_.Name) } |
+    ForEach-Object { $_.Name })
+[Array]::Sort($apps, [StringComparer]::Ordinal)
 if ($Only) {
   $apps = @()
-  foreach ($name in @($Only | ForEach-Object { $_ -split ',' } | Where-Object { $_ })) {
-    if (-not (Test-App $name)) {
-      Write-Host "Not an app of $Root (a folder with app.R and DESCRIPTION): $name"; exit 1
+  foreach ($item in @($Only | ForEach-Object { $_ -split ',' })) {
+    # without the spaces around it, and the \ or / that Tab puts after a folder
+    $name = $item.Trim().TrimEnd('/', '\')
+    if (-not $name) { continue }
+    # a folder of $Root itself: not a path, and not a hidden folder
+    if ($name -match '^\.|[/\\\s]' -or -not (Test-App $name)) {
+      Write-Host "Not an app of $Root (a folder with app.R): $name"; exit 1
     }
-    $apps += $name
+    # once, even if named twice: the machine would put the second copy inside the first
+    if ($apps -cnotcontains $name) { $apps += $name }
   }
 }
 if ($apps.Count -eq 0) {
-  Write-Host "No apps in $Root (folders with app.R and DESCRIPTION)"; exit 1
+  Write-Host "No apps in $Root (folders with app.R)"; exit 1
 }
 
 # the files an app runs from, as paths inside its folder, sorted: those of app.R, DESCRIPTION,
-# NAMESPACE, R/, inst/ and data/ that git does not ignore (all of them outside a git
+# NAMESPACE, R/, inst/, data/ and www/ that git does not ignore (all of them outside a git
 # repository), without the ones deleted but not yet committed
-$parts = 'app.R', 'DESCRIPTION', 'NAMESPACE', 'R', 'inst', 'data'
+$parts = 'app.R', 'DESCRIPTION', 'NAMESPACE', 'R', 'inst', 'data', 'www'
 function Get-AppFiles([string]$app) {
   $dir = Join-Path $Root $app
   $files = @()
@@ -155,25 +164,54 @@ function Get-Fingerprint([string]$app) {
   $bytes = $sha.ComputeHash((New-Object Text.UTF8Encoding($false)).GetBytes($text))
   return (($bytes | ForEach-Object { $_.ToString('x2') }) -join '')
 }
-# the R packages a DESCRIPTION names in Imports and Depends, without R and the versions
-function Get-Needs([string]$description) {
-  $text = ''; $inside = $false
-  foreach ($line in Get-Content -LiteralPath $description) {
-    if ($line -match '^\S') { $inside = $line -match '^(Imports|Depends):' }
-    if ($inside) { $text += ($line -replace '^(Imports|Depends):', '') + "`n" }
-  }
-  # each line on its own, as in the bash script: Depends: R (>= 4.1) has no comma at its end
-  foreach ($item in $text -split "[,`n]") {
-    $name = ($item -replace '\(.*', '') -replace '\s', ''
-    if ($name -cmatch '^[A-Za-z][A-Za-z0-9.]*$' -and $name -cne 'R') { $name }
+# the R packages an app (its folder) needs. A golem app: pkgload, which its app.R loads it with,
+# and the packages its DESCRIPTION names in Imports and Depends, without R and the versions. An
+# app without a DESCRIPTION, such as the launcher: shiny, and the packages that its app.R and the
+# .R files of its R/ load with library() or require(), comments left out. A call with
+# character.only = TRUE names a variable, not a package, so it is skipped
+function Get-Needs([string]$dir) {
+  $description = Join-Path $dir 'DESCRIPTION'
+  if (Test-Path -LiteralPath $description -PathType Leaf) {
+    'pkgload'
+    $text = ''; $inside = $false
+    foreach ($line in Get-Content -LiteralPath $description) {
+      if ($line -match '^\S') { $inside = $line -match '^(Imports|Depends):' }
+      if ($inside) { $text += ($line -replace '^(Imports|Depends):', '') + "`n" }
+    }
+    # each line on its own, as in the bash script: Depends: R (>= 4.1) has no comma at its end
+    foreach ($item in $text -split "[,`n]") {
+      $name = ($item -replace '\(.*', '') -replace '\s', ''
+      if ($name -cmatch '^[A-Za-z][A-Za-z0-9.]*$' -and $name -cne 'R') { $name }
+    }
+  } else {
+    $names = @('shiny')
+    $files = @(Join-Path $dir 'app.R')
+    $rDir = Join-Path $dir 'R'
+    if (Test-Path -LiteralPath $rDir -PathType Container) {
+      # as R/*.[Rr] in bash: not the hidden files
+      $files += @(Get-ChildItem -LiteralPath $rDir -File -Force |
+          Where-Object { -not $_.Name.StartsWith('.') -and $_.Name -cmatch '\.[Rr]$' } | ForEach-Object { $_.FullName })
+    }
+    foreach ($file in $files) {
+      foreach ($line in Get-Content -LiteralPath $file) {
+        $code = $line -replace '#.*', ''
+        $code = $code -creplace '(library|require)\([^)]*character\.only\s*=\s*T[^)]*\)', ''
+        $code = $code -creplace '(library|require)\(\s*package\s*=', '$1('
+        $pattern = '(?:^|[^A-Za-z0-9._])(?:library|require)\([^A-Za-z)]*([A-Za-z][A-Za-z0-9.]*)[^A-Za-z0-9._=(),]*[,)]'
+        foreach ($match in [regex]::Matches($code, $pattern)) {
+          $names += $match.Groups[1].Value
+        }
+      }
+    }
+    $names | Select-Object -Unique
   }
 }
 
-$hash = @{}; $neededBy = @{}
+# $neededBy tells apart names that differ only in case, as the bash script does
+$hash = @{}; $neededBy = New-Object Collections.Hashtable ([StringComparer]::Ordinal)
 foreach ($app in $apps) {
   $hash[$app] = Get-Fingerprint $app
-  # pkgload too, which app.R loads the app with
-  foreach ($package in @('pkgload') + @(Get-Needs (Join-Path (Join-Path $Root $app) 'DESCRIPTION'))) {
+  foreach ($package in @(Get-Needs (Join-Path $Root $app))) {
     if ($neededBy.ContainsKey($package)) { $neededBy[$package] += ", $app" } else { $neededBy[$package] = $app }
   }
 }

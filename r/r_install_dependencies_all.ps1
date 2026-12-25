@@ -14,8 +14,8 @@
 # Another folder than Documents\GitHub: r_install_dependencies_all.ps1 -Root ~\Projects pi@192.168.2.17
 # All: the Depends, Imports, LinkingTo and Suggests of every DESCRIPTION (three folders deep at
 # most, as rwf\rwf). -Apps: the Depends and Imports of the Shiny apps that are R packages (a
-# folder with app.R and DESCRIPTION), and pkgload, which their app.R loads them with: what a
-# Shiny Server needs for r_shiny_deploy_all.ps1. Your own packages (rwf, ...) are left out:
+# folder with app.R and DESCRIPTION), and pkgload, which their app.R loads them with: what the
+# golem apps of r_shiny_deploy_all.ps1 need. Your own packages (rwf, ...) are left out:
 # r_install_all installs those. Windows has no apt and no Shiny Server, so the machine is a
 # Linux one, written as after ssh (as in ~\.ssh\machines.txt) or as user@host:port; for the R
 # library of this computer, r_install_dependencies.ps1 installs what one repository needs. The

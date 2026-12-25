@@ -13,8 +13,8 @@
 # Another folder than ~/GitHub: ROOT=~/Projects r_install_dependencies_all.sh
 # All: the Depends, Imports, LinkingTo and Suggests of every DESCRIPTION (three folders deep at
 # most, as rwf/rwf). --apps: the Depends and Imports of the Shiny apps that are R packages (a
-# folder with app.R and DESCRIPTION), and pkgload, which their app.R loads them with: what a
-# Shiny Server needs for r_shiny_deploy_all.sh. Your own packages (rwf, ...) are left out:
+# folder with app.R and DESCRIPTION), and pkgload, which their app.R loads them with: what the
+# golem apps of r_shiny_deploy_all.sh need. Your own packages (rwf, ...) are left out:
 # r_install_all.sh installs those. The machine is written as after ssh (a line of
 # ~/.ssh/machines.txt works), or as user@host:port; the options come before it. Repositories
 # that are not R packages (analyses, Quarto sites) are not read: r_install_dependencies.sh

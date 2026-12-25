@@ -1874,9 +1874,9 @@ Install? [y/N]:
 - **Which packages**: by default the Depends, Imports, LinkingTo and Suggests of every
   DESCRIPTION (three folders deep at most, as `rwf/rwf`). With `--apps`, only the Depends and
   Imports of the Shiny apps that are R packages (a folder with `app.R` and `DESCRIPTION`), and
-  pkgload, which their `app.R` loads them with: what a Shiny Server needs for
-  [`r_shiny_deploy_all.sh`](#r_shiny_deploy_allsh). Your own packages (rwf, ...) are left out:
-  `r_install_all.sh` installs them. Repositories that are not R packages (analyses, Quarto
+  pkgload, which their `app.R` loads them with: what the golem apps of
+  [`r_shiny_deploy_all.sh`](#r_shiny_deploy_allsh) need. Your own packages (rwf, ...) are left
+  out: `r_install_all.sh` installs them. Repositories that are not R packages (analyses, Quarto
   sites) are not read: `r_install_dependencies.sh <folder>` installs what one of them loads.
 - **Missing** means not in the libraries that `shiny` sees. A package that is only in your own
   library is installed for all users too; packages already there are left as they are.
@@ -2167,14 +2167,14 @@ r_shiny_deploy_all.sh --no-test pi@192.168.2.17   # does not open the apps at th
 ROOT=~/Projects r_shiny_deploy_all.sh pi@192.168.2.17
 ```
 
-Copies the Shiny apps that are R packages (golem apps: a folder of `~/GitHub` with `app.R` and
-`DESCRIPTION`) to a machine with Shiny Server, over ssh. Each app goes into the folder that
-Shiny Server serves apps from (`site_dir` in `/etc/shiny-server/shiny-server.conf`), as a folder
-with the app's name, so `golemirt` is at `http://<machine>/golemirt/`. Their `app.R` loads the
-app with `pkgload::load_all()`, so Shiny Server runs them from the folder, without installing
-them. The machine is written as after `ssh` (a line of `~/.ssh/machines.txt` works, and so does
-`user@host:port`); the options come before it. It first shows what is there and what it would
-do, and asks:
+Copies the Shiny apps of `~/GitHub` to a machine with Shiny Server, over ssh. An app is a folder
+with `app.R`: the golem apps, which are R packages, and the launcher, a page that lists the apps
+of the machine. Each app goes into the folder that Shiny Server serves apps from (`site_dir` in
+`/etc/shiny-server/shiny-server.conf`), as a folder with the app's name, so `golemirt` is at
+`http://<machine>/golemirt/`. The `app.R` of a golem app loads it with `pkgload::load_all()`,
+so Shiny Server runs it from the folder, without installing it. The machine is written as
+after `ssh` (a line of `~/.ssh/machines.txt` works, and so does `user@host:port`); the options
+come before it. It first shows what is there and what it would do, and asks:
 
 ```text
 ################################################################################
@@ -2190,27 +2190,40 @@ Copy 2 app(s), 3.1 MB packed, to gigabyte? [y/N]:
 Install eurostat shinycssloaders there for all users (sudo asks for the password there)? [y/N]:
 ```
 
-- **What it copies**: `app.R`, `DESCRIPTION`, `NAMESPACE`, `R/`, `inst/` and `data/`, without
-  the files git ignores, such as `.Renviron` and its secrets. Tests, articles and the site stay
-  here. An app that needs a key, such as golemcrypto, gets it by hand, once: on the server, put
-  it in the `.Renviron` of the user `shiny` (`sudo -u shiny nano ~shiny/.Renviron`, then
+- **What it copies**: `app.R`, `DESCRIPTION`, `NAMESPACE`, `R/`, `inst/`, `data/` and `www/`,
+  without the files git ignores, such as `.Renviron` and its secrets. Tests, articles and the
+  site stay here, and so do other files next to `app.R`: an app without a DESCRIPTION keeps
+  what its `app.R` needs in `R/`, which Shiny loads by itself, or in `www/`. An app that needs
+  a key, such as golemcrypto, gets it by hand, once: on the server, put it in the `.Renviron`
+  of the user `shiny` (`sudo -u shiny nano ~shiny/.Renviron`, then
   `sudo chmod 600 ~shiny/.Renviron`) and restart Shiny Server
   (`sudo systemctl restart shiny-server`). Not in the app's folder: a deploy replaces it.
+- **The launcher**: `~/GitHub/launcher` is a single `app.R` that shows every app of the
+  machine as a card, on a page with the look of https://sedzinfo.github.io/. It is copied as
+  the other apps are, to `http://<machine>/launcher/`, and it looks for the apps at each visit,
+  so a new app shows up there without copying the launcher again.
 - **Only what changed**: an app's fingerprint (the SHA-256 of its files) is kept there in
   `.deploy_hash`, and an app that has not changed is not copied again. A new copy takes the
   place of the old folder at once, and Shiny Server starts the new app for new visitors.
 - **R packages**: the apps run as the user `shiny`, which sees only the packages installed for
-  all users. It lists the ones the apps need (Imports and Depends of their DESCRIPTION, and
-  pkgload) that are missing there, and offers to install them with sudo, before it copies the
-  apps. It does it as `r_install_dependencies_all.sh` does, with the system packages (apt) they
-  need: ready built by Posit on a PC, compiled from CRAN on a Pi.
+  all users. It lists the ones the apps need that are missing there, and offers to install
+  them with sudo, before it copies the apps. A golem app needs pkgload and the Imports and
+  Depends of its DESCRIPTION. An app without a DESCRIPTION, such as the launcher, needs shiny
+  and the packages that its `app.R` and the `.R` files of its `R/` load with `library()` or
+  `require()`. A package used only as `pkg::fun()`, or loaded with `character.only = TRUE`, is
+  not seen there: load it with `library()` too. It installs them as
+  `r_install_dependencies_all.sh` does, with the system packages (apt) they need: ready built
+  by Posit on a PC, compiled from CRAN on a Pi.
 - **The addresses**: the Tailscale address when the machine has one, without the port when a
   web server in front (Apache, nginx) passes port 80 on to Shiny Server, and the public address
   when Tailscale Funnel serves it.
 - **At the end** it opens each app on the machine, as a visitor would, and says whether it
-  starts; for one that does not, it shows the end of its log. Each app then keeps its own R
-  running until it has been idle for a while (`app_idle_timeout`), so on a Pi with little RAM
-  use `--no-test`.
+  starts. For one that does not, it says why (an HTTP error, no answer in 5 minutes, or nothing
+  answering on the port) and shows the end of the log the app wrote meanwhile. The logs belong
+  to the user `shiny`. Where you cannot read them, it reads them with sudo, if sudo needs no
+  password there or already has it from the copy; otherwise it shows the command that reads
+  one. Each app then keeps its own R running until it has been idle for a while
+  (`app_idle_timeout`), so on a Pi with little RAM use `--no-test`.
 
 Where you cannot write in the folder of the apps (`/srv/shiny-server` belongs to root), it
 copies with sudo, which asks for the password there. It logs in three times (to look, to copy,

@@ -163,6 +163,23 @@ are in the README section Checks. Set `SHELL_SCRIPTS_NO_PAUSE=1` (in PowerShell
 
 - Since 2026-12-19 it installs missing packages through `lib/r_dependencies_server.sh`, as
   `r_install_dependencies_all` does. Not run for real yet: a deploy that installs a package.
+- **No app starts on Z390M** (Shiny Server 1.5.26, R 4.6.2; found 2026-12-25): every app
+  "exited during initialization" (`/var/log/shiny-server.log`), Shiny's own
+  `sample-apps/hello` too, since 2026-12-13. The shared library is not the cause: with only
+  it, shiny 1.12.1 loads, and hello starts through Shiny Server's own
+  `/opt/shiny-server/R/SockJSAdapter.R` when run as your own user. So it is the setup of the
+  user `shiny` itself, such as an `.Rprofile`, an `.Renviron` or a library of its own in
+  `/home/shiny`, which R searches first. To see why, run `r_shiny_deploy_all` to Z390M (its
+  line of `~/.ssh/machines.txt`) from a terminal, without `--only`. It copies the launcher,
+  which is new there, so sudo asks for the password once. Then it should show the logs of the
+  apps that do not start, read with `sudo -n`, which has not run yet on a machine where apps
+  fail. If they don't show, read them by hand:
+
+  ```sh
+  sudo tail -n 20 "$(ls -t /var/log/shiny-server/golemcat-shiny-*.log | head -n 1)"
+  sudo -u shiny Rscript -e '.libPaths(); library(shiny)'
+  sudo ls -la /home/shiny
+  ```
 
 ## r_pkgdown_all
 

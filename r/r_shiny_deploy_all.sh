@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
-# Copies the Shiny apps of ~/GitHub that are R packages (golem apps: a folder with app.R and
-# DESCRIPTION) to a machine with Shiny Server, over ssh, into the folder Shiny Server serves
-# its apps from (site_dir in its settings), each as a folder of its own name: golemirt is
-# then at http://<machine>/golemirt/. It copies only what the app runs from (app.R,
-# DESCRIPTION, NAMESPACE, R/, inst/, data/), without the files git ignores, such as
-# .Renviron and its secrets. It first shows which apps are new or changed there and which R
-# packages they need that the machine does not have, and asks before copying (and before
-# installing those packages). An app that has not changed is not copied again. At the end
-# it opens each app on the machine to see that it starts.
+# Copies the Shiny apps of ~/GitHub to a machine with Shiny Server, over ssh. An app is a
+# folder with app.R: the golem apps, which are R packages, and the launcher, a page that
+# lists the apps of the machine. Each goes into the folder Shiny Server serves its apps from
+# (site_dir in its settings), as a folder of its own name: golemirt is then at
+# http://<machine>/golemirt/. It copies only what the app runs from (app.R, DESCRIPTION,
+# NAMESPACE, R/, inst/, data/, www/), without the files git ignores, such as .Renviron and
+# its secrets. It first shows which apps are new or changed there and which R packages they
+# need that the machine does not have, and asks before copying (and before installing those
+# packages). An app that has not changed is not copied again. At the end it opens each app
+# on the machine to see that it starts.
 #   r_shiny_deploy_all.sh dimitrios@myhost.example.com -p 5000   every app, to that machine
 #   r_shiny_deploy_all.sh --only golemirt,golemcat pi@192.168.2.17   only these apps
 #   r_shiny_deploy_all.sh --check pi@192.168.2.17     only shows what it would copy
@@ -85,31 +86,45 @@ for ((i = 0; i < ${#login_args[@]}; i++)); do
   esac
 done
 
-# the apps: the folders with both app.R and DESCRIPTION, or the ones of --only
+# the apps: the folders with app.R, or the ones of --only
 apps=()
-# * and not */: the / would put sedzinfo after sedzinfo.github.io in the C locale
-for dir in "$root"/*; do
-  [ -f "$dir/app.R" ] && [ -f "$dir/DESCRIPTION" ] && apps+=("$(basename "$dir")")
-done
+# sorted as bytes are (LC_ALL=C), as the .ps1 sorts them: sedzinfo before sedzinfo.github.io.
+# A name with a space or a comma is left out: the list sent to the machine is written with
+# commas, and split there at spaces too
+while IFS= read -r name; do
+  case "$name" in
+    *[[:space:],]*) ;;
+    *)              apps+=("$name") ;;
+  esac
+done < <(for dir in "$root"/*; do [ -f "$dir/app.R" ] && basename "$dir"; done | LC_ALL=C sort)
 if [ -n "$only" ]; then
   wanted_apps=()
-  for name in ${only//,/ }; do
-    if [ -f "$root/$name/app.R" ] && [ -f "$root/$name/DESCRIPTION" ]; then
-      wanted_apps+=("$name")
-    else
-      echo "Not an app of $root (a folder with app.R and DESCRIPTION): $name"; exit 1
+  IFS=, read -r -a names <<< "$only"
+  for name in "${names[@]}"; do
+    # without the spaces around it, and the / that Tab puts after a folder
+    name=$(printf '%s' "$name" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//; s|[/\\]*$||')
+    [ -z "$name" ] && continue
+    # a folder of $root itself: not a path, and not a hidden folder
+    case "$name" in
+      .*|*/*|*\\*|*[[:space:]]*) app_file="" ;;
+      *)                         app_file="$root/$name/app.R" ;;
+    esac
+    if [ -z "$app_file" ] || [ ! -f "$app_file" ]; then
+      echo "Not an app of $root (a folder with app.R): $name"; exit 1
     fi
+    # once, even if named twice: the machine would put the second copy inside the first
+    [[ " ${wanted_apps[*]} " == *" $name "* ]] || wanted_apps+=("$name")
   done
   apps=("${wanted_apps[@]}")
 fi
 if [ ${#apps[@]} -eq 0 ]; then
-  echo "No apps in $root (folders with app.R and DESCRIPTION)"; exit 1
+  echo "No apps in $root (folders with app.R)"; exit 1
 fi
 
 # the files an app runs from, as paths inside its folder, one per line and sorted: those of
-# app.R, DESCRIPTION, NAMESPACE, R/, inst/ and data/ that git does not ignore (all of them
-# outside a git repository), without the ones deleted but not yet committed
-parts=(app.R DESCRIPTION NAMESPACE R inst data)
+# app.R, DESCRIPTION, NAMESPACE, R/, inst/, data/ and www/ that git does not ignore (all of
+# them outside a git repository), without the ones deleted but not yet committed
+parts=(app.R DESCRIPTION NAMESPACE R inst data www)
 app_files() {
   (
     cd "$root/$1" || exit 1
@@ -129,22 +144,39 @@ fingerprint() {
   app_files "$1" | (cd "$root/$1" && xargs -r -d '\n' sha256sum) |
     sed 's/^\([0-9a-f]\{64\}\) [ *]/\1  /' | sha256sum | cut -c1-64
 }
-# the R packages a DESCRIPTION names in Imports and Depends, without R and the versions
+# the R packages an app (its folder) needs. A golem app: pkgload, which its app.R loads it
+# with, and the packages its DESCRIPTION names in Imports and Depends, without R and the
+# versions. An app without a DESCRIPTION, such as the launcher: shiny, and the packages that
+# its app.R and the .R files of its R/ load with library() or require(), comments left out.
+# A call with character.only = TRUE names a variable, not a package, so it is skipped
 needs() {
-  tr -d '\r' < "$1" | awk '/^[^ \t]/ {f = ($0 ~ /^(Imports|Depends):/)} f {sub(/^(Imports|Depends):/, ""); print}' |
-    tr ',' '\n' | sed 's/(.*//; s/[[:space:]]//g' | grep -E '^[A-Za-z][A-Za-z0-9.]*$' | grep -vx R
+  if [ -f "$1/DESCRIPTION" ]; then
+    echo pkgload
+    tr -d '\r' < "$1/DESCRIPTION" | awk '/^[^ \t]/ {f = ($0 ~ /^(Imports|Depends):/)} f {sub(/^(Imports|Depends):/, ""); print}' |
+      tr ',' '\n' | sed 's/(.*//; s/[[:space:]]//g' | grep -E '^[A-Za-z][A-Za-z0-9.]*$' | grep -vx R
+  else
+    {
+      echo shiny
+      for file in "$1/app.R" "$1"/R/*.[Rr]; do
+        # each file from a new line, even if its last line has no line break
+        [ -f "$file" ] && { tr -d '\r' < "$file"; echo; }
+      done |
+        sed -E 's/#.*//; s/(library|require)\([^)]*character\.only[[:space:]]*=[[:space:]]*T[^)]*\)//g; s/(library|require)\([[:space:]]*package[[:space:]]*=/\1(/g' |
+        LC_ALL=C grep -oE '(^|[^A-Za-z0-9._])(library|require)\([^A-Za-z)]*[A-Za-z][A-Za-z0-9.]*[^A-Za-z0-9._=(),]*[,)]' |
+        sed -E 's/^.*(library|require)\([^A-Za-z)]*//; s/[^A-Za-z0-9.].*$//'
+    } | LC_ALL=C sort -u
+  fi
 }
 
 declare -A hash needed_by
 for app in "${apps[@]}"; do
   hash[$app]=$(fingerprint "$app")
-  # pkgload too, which app.R loads the app with
-  for package in pkgload $(needs "$root/$app/DESCRIPTION"); do
+  for package in $(needs "$root/$app"); do
     needed_by[$package]="${needed_by[$package]:+${needed_by[$package]}, }$app"
   done
 done
 apps_list=$(IFS=,; echo "${apps[*]}")
-packages_list=$(printf '%s\n' "${!needed_by[@]}" | sort | paste -sd, -)
+packages_list=$(printf '%s\n' "${!needed_by[@]}" | LC_ALL=C sort | paste -sd, -)
 
 # What the machine has
 state=$(run_there "$server_part" state "$apps_list" "$packages_list" < /dev/null)

@@ -130,6 +130,13 @@ if [ "$bundle" != - ]; then
   fi
   for pair in "$@"; do
     app=${pair%%=*}
+    # each app once, and only a folder of the apps itself (the scripts that send this check it
+    # too): the second copy of an app would go inside the first. A wrong name is not one of
+    # the apps, so it is not counted among them at the end
+    [[ " ${copied[*]} ${bad[*]} " == *" $app "* ]] && continue
+    case "$app" in
+      ""|.*|*/*) failed "  $app: not the name of an app"; continue ;;
+    esac
     # its fingerprint, for the next time; and restart.txt, which tells Shiny Server to start
     # the new app for new visitors instead of the old one still running
     printf '%s\n' "${pair#*=}" | "${run[@]}" tee "$staging/$app/.deploy_hash" > /dev/null
@@ -153,27 +160,57 @@ elif [ "$test" = 1 ] && [ "$apps" != - ]; then
   echo
   banner "${bold}Opening each app, as a visitor would (an app may take a minute to start)${reset}"
   tmp=$(mktemp -d)
-  # all at once: each starts its own R
+  mkdir "$tmp/http" "$tmp/curl"
+  # the logs written after this file are those of the test. It is dated 2 seconds back, as
+  # some file systems keep the time of a file in whole seconds
+  touch -d '2 seconds ago' "$tmp/start" 2> /dev/null || touch "$tmp/start"
+  # all at once: each starts its own R. Where no HTTP code came back, the exit code of curl
+  # says why: 7, nothing answers on the port; 28, no answer in time
   for app in $(words "$apps"); do
     [ -d "$site/$app" ] || continue
-    curl -s -o /dev/null -w '%{http_code}' --max-time 300 "http://127.0.0.1:$port/$app/" > "$tmp/$app" 2> /dev/null &
+    {
+      curl -s -o /dev/null -w '%{http_code}' --max-time 300 "http://127.0.0.1:$port/$app/" > "$tmp/http/$app" 2> /dev/null
+      echo $? > "$tmp/curl/$app"
+    } &
   done
   wait
   for app in $(words "$apps"); do
-    [ -f "$tmp/$app" ] || continue
-    code=$(cat "$tmp/$app")
+    [ -f "$tmp/http/$app" ] || continue
+    code=$(cat "$tmp/http/$app")
     if [ "$code" = 200 ]; then
       echo "  ${green}starts${reset}   $app"
+      continue
+    fi
+    curl_code=$(cat "$tmp/curl/$app" 2> /dev/null)
+    case "$curl_code" in
+      0)  why="HTTP $code" ;;
+      7)  why="nothing answers on port $port" ;;
+      28) why="no answer in 5 minutes" ;;
+      *)  why="no answer, curl exit code $curl_code" ;;
+    esac
+    failed "  does not start ($why): $app"
+    [[ " ${bad[*]} " == *" $app "* ]] || bad+=("$app")
+    # shows the end of the log it wrote during the test, which says why. The logs belong to
+    # the user shiny: where you cannot read one, sudo reads it if it asks no password there
+    # (or was given it for the copy)
+    log=$(ls -t "$log_dir/$app"-shiny-*.log 2> /dev/null | head -n 1)
+    [ -n "$log" ] && [ ! "$log" -nt "$tmp/start" ] && log=""
+    text=""; read_log=0
+    if [ -n "$log" ] && [ -r "$log" ]; then
+      text=$(tail -n 12 "$log"); read_log=1
+    elif [ -n "$log" ] && text=$(sudo -n tail -n 12 "$log" 2> /dev/null); then
+      read_log=1
+    fi
+    if [ -n "$text" ]; then
+      printf '%s\n' "$text" | sed 's/^/      /'
+    elif [ $read_log -eq 1 ]; then
+      echo "      its log is empty so far: $log"
+    elif [ -n "$log" ]; then
+      echo "      its log needs sudo: sudo tail -n 12 $log"
+    elif [ -r "$log_dir" ]; then
+      echo "      it wrote no log during the test (the logs are in $log_dir)"
     else
-      failed "  does not start ($([ "$code" = 000 ] && echo "no answer in 5 minutes" || echo "HTTP $code")): $app"
-      [[ " ${bad[*]} " == *" $app "* ]] || bad+=("$app")
-      # the end of its newest log, which says why
-      log=$(ls -t "$log_dir/$app"-shiny-*.log 2> /dev/null | head -n 1)
-      if [ -n "$log" ] && [ -r "$log" ]; then
-        tail -n 12 "$log" | sed 's/^/      /'
-      else
-        echo "      its log is in $log_dir ($app-shiny-*.log)"
-      fi
+      echo "      its log is in $log_dir ($app-shiny-*.log)"
     fi
   done
   rm -rf "$tmp"
