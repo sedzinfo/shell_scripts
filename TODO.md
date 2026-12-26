@@ -163,23 +163,22 @@ are in the README section Checks. Set `SHELL_SCRIPTS_NO_PAUSE=1` (in PowerShell
 
 - Since 2026-12-19 it installs missing packages through `lib/r_dependencies_server.sh`, as
   `r_install_dependencies_all` does. Not run for real yet: a deploy that installs a package.
-- **No app starts on Z390M** (Shiny Server 1.5.26, R 4.6.2; found 2026-12-25): every app
-  "exited during initialization" (`/var/log/shiny-server.log`), Shiny's own
-  `sample-apps/hello` too, since 2026-12-13. The shared library is not the cause: with only
-  it, shiny 1.12.1 loads, and hello starts through Shiny Server's own
-  `/opt/shiny-server/R/SockJSAdapter.R` when run as your own user. So it is the setup of the
-  user `shiny` itself, such as an `.Rprofile`, an `.Renviron` or a library of its own in
-  `/home/shiny`, which R searches first. To see why, run `r_shiny_deploy_all` to Z390M (its
-  line of `~/.ssh/machines.txt`) from a terminal, without `--only`. It copies the launcher,
-  which is new there, so sudo asks for the password once. Then it should show the logs of the
-  apps that do not start, read with `sudo -n`, which has not run yet on a machine where apps
-  fail. If they don't show, read them by hand:
-
-  ```sh
-  sudo tail -n 20 "$(ls -t /var/log/shiny-server/golemcat-shiny-*.log | head -n 1)"
-  sudo -u shiny Rscript -e '.libPaths(); library(shiny)'
-  sudo ls -la /home/shiny
-  ```
+- **No app starts on Z390M** (Shiny Server 1.5.26, R 4.6.2): the logs the deploy showed on
+  2026-12-26 point at the shared library `/usr/local/lib/R/site-library`, the only one the
+  user `shiny` sees besides R's own. It has pkgload 1.5.0 next to rlang 1.3.0, and every golem
+  app stops in `pkgload::load_all()` with "`ns_registry_env()` is defunct" (gigabyte, where the
+  apps start, has pkgload 1.5.3 and the same rlang). It lacks memoise, so the launcher fails
+  when it draws its page. 216 of its packages were built under R 4.5.2. Your own library there
+  has pkgload 1.5.3 and memoise, which is why the apps started when run as you. Update that
+  library with sudo (`update.packages(lib.loc = "/usr/local/lib/R/site-library", ask = FALSE,
+  checkBuilt = TRUE)`), install memoise into it, then open the launcher.
+- **The check for missing packages looks only one level deep**: `missing_packages` in
+  `lib/shiny_deploy_server.sh` checks the packages the apps name (shiny, pkgload, the Imports
+  of a DESCRIPTION), not what those packages need, so it did not see that memoise was missing
+  on Z390M. It cannot see a package that is too old for another either, such as pkgload 1.5.0
+  with rlang 1.3.0. Decide whether it should check the dependencies of the dependencies too.
+- **No way to only test the apps**: a run that finds nothing to copy ends before it opens the
+  apps, so after fixing packages on a machine the script cannot say whether the apps start now.
 
 ## r_pkgdown_all
 
