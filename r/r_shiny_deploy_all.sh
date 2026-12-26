@@ -5,23 +5,29 @@
 # (site_dir in its settings), as a folder of its own name: golemirt is then at
 # http://<machine>/golemirt/. It copies only what the app runs from (app.R, DESCRIPTION,
 # NAMESPACE, R/, inst/, data/, www/), without the files git ignores, such as .Renviron and
-# its secrets. It first shows which apps are new or changed there and which R packages they
-# need that the machine does not have, and asks before copying (and before installing those
-# packages). An app that has not changed is not copied again. At the end it opens each app
-# on the machine to see that it starts.
+# its secrets. It first shows which apps are new or changed there, and which of the R
+# packages they need are missing there or do not work: it checks them and all they need, as
+# Shiny Server's user (shiny), which runs the apps, loads them. It asks before copying, and
+# before it installs or reinstalls those packages. It also warns when a program that an app
+# names in the SystemRequirements of its DESCRIPTION, such as typst, is missing there. An
+# app that has not changed is not copied again. At the end it opens each app on the machine
+# to see that it starts.
 #   r_shiny_deploy_all.sh dimitrios@myhost.example.com -p 5000   every app, to that machine
 #   r_shiny_deploy_all.sh --only golemirt,golemcat pi@192.168.2.17   only these apps
 #   r_shiny_deploy_all.sh --check pi@192.168.2.17     only shows what it would copy
 #   r_shiny_deploy_all.sh --yes pi@192.168.2.17       copies (and installs) without asking
 #   r_shiny_deploy_all.sh --no-test pi@192.168.2.17   does not open the apps at the end
+#   r_shiny_deploy_all.sh --test pi@192.168.2.17      only opens each app there to see that
+#                                                     it starts: copies and installs nothing
 # Another folder than ~/GitHub: ROOT=~/Projects r_shiny_deploy_all.sh pi@192.168.2.17
 # The machine is written as after ssh (a line of ~/.ssh/machines.txt works), or as
 # user@host:port; the options come before it. setup/shiny_server_install.sh installs Shiny
-# Server there. It logs in three times (to look, to copy, to put the apps in place), and once
-# more to install packages, so use a key (setup/ssh_setup_keys.sh) to type no password. The
-# packages are installed as r_install_dependencies_all.sh does, with the system packages (apt)
-# they need. Needs ssh, scp, tar and git. The exit code is 1 if an app could not be copied or
-# does not start, or a package could not be installed.
+# Server there, and typst. It logs in four times (twice to look, to copy, to put the apps
+# in place), and once more to install packages, so use a key (setup/ssh_setup_keys.sh) to
+# type no password. The packages are installed as r_install_dependencies_all.sh does, with
+# the system packages (apt) they need. Needs ssh, scp, tar and git. The exit code is 1 if an
+# app could not be copied or does not start, or a package could not be installed or still
+# does not work.
 
 # the functions that several scripts share
 # shellcheck source-path=SCRIPTDIR
@@ -32,7 +38,7 @@ for part in "$server_part" "$packages_part"; do
   [ -f "$part" ] || { echo "lib/${part##*/} is missing next to this script"; exit 1; }
 done
 
-root="${ROOT:-$HOME/GitHub}"; check=0; yes=0; test=1; only=""; next=""; machine_words=()
+root="${ROOT:-$HOME/GitHub}"; check=0; yes=0; test=1; just_test=0; only=""; next=""; machine_words=()
 # the options come first; from the first other word on, everything is the machine
 while [ $# -gt 0 ]; do
   if [ ${#machine_words[@]} -gt 0 ]; then
@@ -45,6 +51,7 @@ while [ $# -gt 0 ]; do
     --check)   check=1 ;;
     --yes)     yes=1 ;;
     --no-test) test=0 ;;
+    --test)    just_test=1 ;;
     --only)    next=only ;;
     -h|--help) sed -n '2,/^$/{s/^# \{0,1\}//;p}' "$0"; exit 0 ;;
     --)        shift; machine_words+=("$@"); break ;;
@@ -56,6 +63,14 @@ done
 if [ -n "$next" ]; then
   echo "--only needs the apps, such as --only golemirt,golemcat"; exit 1
 fi
+# --test only opens the apps there, as the deploy does at its end
+if [ $just_test -eq 1 ] && [ $check -eq 1 ]; then
+  echo "--test cannot go with --check: --test copies nothing anyway (see --help)"; exit 1
+fi
+if [ $just_test -eq 1 ] && [ $test -eq 0 ]; then
+  echo "--test cannot go with --no-test: --test only opens the apps (see --help)"; exit 1
+fi
+[ $just_test -eq 1 ] && test=only
 if [ ${#machine_words[@]} -eq 0 ]; then
   echo "Which machine? For example: r_shiny_deploy_all.sh pi@192.168.2.17 (see --help)"; exit 1
 fi
@@ -167,19 +182,45 @@ needs() {
     } | LC_ALL=C sort -u
   fi
 }
+# the programs an app (its folder) needs, from the SystemRequirements of its DESCRIPTION
+# (which can go on over lines that start with a space or a tab): one per line, with what it
+# is for after a tab. Each entry between commas is a program with a note in parentheses,
+# such as "typst (for the PDF report)"; an entry whose first word cannot be a program, such
+# as "libcurl: libcurl-devel (rpm)", is left out
+programs_of() {
+  [ -f "$1/DESCRIPTION" ] || return 0
+  tr -d '\r' < "$1/DESCRIPTION" | awk '
+    /^[^ \t]/ {f = ($0 ~ /^SystemRequirements:/)}
+    f {sub(/^SystemRequirements:/, ""); text = text " " $0}
+    END {
+      n = split(text, entries, ",")
+      for (i = 1; i <= n; i++) {
+        entry = entries[i]; note = ""
+        if (match(entry, /\([^)]*\)/)) note = substr(entry, RSTART + 1, RLENGTH - 2)
+        gsub(/\([^)]*\)/, " ", entry)
+        gsub(/[ \t]+/, " ", note); gsub(/^ | $/, "", note)
+        if (split(entry, words, " ") > 0 && words[1] ~ /^[A-Za-z0-9][A-Za-z0-9._+-]*$/) print words[1] "\t" note
+      }
+    }'
+}
 
-declare -A hash needed_by
+declare -A hash needed_by program_apps
 for app in "${apps[@]}"; do
   hash[$app]=$(fingerprint "$app")
   for package in $(needs "$root/$app"); do
     needed_by[$package]="${needed_by[$package]:+${needed_by[$package]}, }$app"
   done
+  # each program with the apps that need it and what for: golemcat (for the PDF report)
+  while IFS=$'\t' read -r program note; do
+    program_apps[$program]="${program_apps[$program]:+${program_apps[$program]}, }$app${note:+ ($note)}"
+  done < <(programs_of "$root/$app")
 done
 apps_list=$(IFS=,; echo "${apps[*]}")
 packages_list=$(printf '%s\n' "${!needed_by[@]}" | LC_ALL=C sort | paste -sd, -)
+programs_list=$(printf '%s\n' "${!program_apps[@]}" | LC_ALL=C sort | paste -sd, -)
 
-# What the machine has
-state=$(run_there "$server_part" state "$apps_list" "$packages_list" < /dev/null)
+# What the machine has, and where the apps find the programs they need
+state=$(run_there "$server_part" state "$apps_list" "${programs_list:--}" < /dev/null)
 code=$?
 if [ $code -eq 255 ]; then
   echo "${red}ssh could not log in to ${machine_words[*]}, or lost the connection${reset}"; exit 1
@@ -195,7 +236,6 @@ if [ $code -ne 0 ] || [ -z "$site" ]; then
 fi
 read -r server running <<< "$(value server)"
 url=$(value url); public=$(value public)
-read -r -a missing <<< "$(value missing)"
 
 # the machine is the title of what follows
 banner "${bold}${host}${reset}: Shiny Server $server ($running), apps in $site$([ "$(value writable)" = 1 ] || echo ", copied with sudo")"
@@ -211,17 +251,60 @@ for app in "${apps[@]}"; do
     *)               printf '  %-20s %s\n' "$app" "changed$note"; to_copy+=("$app") ;;
   esac
 done
-if [ ${#missing[@]} -gt 0 ]; then
-  echo "R packages the apps need that are not installed for all users there (the apps run as the user shiny):"
-  for package in "${missing[@]}"; do
-    printf '  %-20s %s\n' "$package" "${needed_by[$package]}"
+# The R packages the apps need and all those need, as the user shiny loads them there: a
+# line "problem NAME KIND USERS TEXT" for each that is missing or does not work, and a line
+# "blocked NAME USERS ROOTS" for each that does not load only because of those
+packages_state=$(run_there "$packages_part" --list "$packages_list" < /dev/null)
+code=$?
+if [ $code -eq 255 ]; then
+  echo "${red}ssh could not log in to ${machine_words[*]}, or lost the connection${reset}"; exit 1
+fi
+if [ $code -ne 0 ] || ! grep -q '^tree ' <<< "$packages_state"; then
+  echo "${red}Could not check the R packages there:${reset}"; printf '%s\n' "$packages_state"; exit 1
+fi
+problems=(); reasons=()
+while read -r tag package kind _ text; do
+  [ "$tag" = problem ] || continue
+  # a missing one that the apps name themselves: the apps that need it
+  [ "$kind" = missing ] && [ "$text" = missing ] && [ -n "${needed_by[$package]:-}" ] &&
+    text="missing (${needed_by[$package]})"
+  problems+=("$package"); reasons+=("$text")
+done <<< "$packages_state"
+blocked_count=$(grep -c '^blocked ' <<< "$packages_state")
+if [ ${#problems[@]} -gt 0 ]; then
+  echo "R packages the apps need that are missing or do not work there (the apps run as the user shiny):"
+  for i in "${!problems[@]}"; do
+    printf '  %-20s %s\n' "${problems[$i]}" "${reasons[$i]}"
   done
+  [ "$blocked_count" -gt 0 ] && echo "${grey}  and $blocked_count more that do not load until these are fixed${reset}"
 fi
 echo "Each app is at ${url}<app>/${public:+ and ${public}<app>/}"
+# only a warning: an app can start without such a program, as golemcat does without typst
+mapfile -t no_programs < <(awk '$1 == "program" && $3 == "-" {print $2}' <<< "$state")
+if [ ${#no_programs[@]} -gt 0 ]; then
+  echo "${yellow}Programs the apps need (SystemRequirements) that Shiny Server does not find there:${reset}"
+  for program in "${no_programs[@]}"; do
+    printf '%s  %-20s %s%s\n' "$yellow" "$program" "${program_apps[$program]:-}" "$reset"
+  done
+  [[ " ${no_programs[*]} " == *" typst "* ]] && echo "${yellow}  setup/shiny_server_install.sh installs typst${reset}"
+fi
+
+# --test: only opens each app there, with nothing copied or installed. The part there ends
+# with the summary
+if [ "$test" = only ]; then
+  run_there "$server_part" deploy - only "$apps_list"
+  code=$?
+  if [ $code -eq 255 ]; then
+    echo "${red}ssh could not log in to ${machine_words[*]}, or lost the connection${reset}"; exit 1
+  fi
+  [ $code -eq 0 ] && { echo; echo "${green}Done: ${url}<app>/${reset}"; }
+  exit $code
+fi
 
 would=""; [ $check -eq 1 ] && would="would copy"
-if [ ${#to_copy[@]} -eq 0 ] && [ ${#missing[@]} -eq 0 ]; then
+if [ ${#to_copy[@]} -eq 0 ] && [ ${#problems[@]} -eq 0 ]; then
   echo "${green}Nothing to copy: the apps there are the same as here${reset}"
+  echo "${grey}(--test opens them to see that they start)${reset}"
   echo
   banner "${bold}Summary${reset}"
   totals apps 0 0 ${#apps[@]} "$would"
@@ -259,20 +342,23 @@ if [ $yes -eq 0 ]; then
   if [ ${#to_copy[@]} -gt 0 ] && ! yes_no "Copy ${#to_copy[@]} app(s), $size packed, to $host?"; then
     to_copy=(); bundle=-
   fi
-  if [ ${#missing[@]} -gt 0 ] && yes_no "Install ${missing[*]} there for all users (sudo asks for the password there)?"; then
+  if [ ${#problems[@]} -gt 0 ] &&
+    yes_no "Install or reinstall ${#problems[@]} R package(s) there for all users (sudo asks for the password there)?"; then
     install=1
   fi
   if [ ${#to_copy[@]} -eq 0 ] && [ $install -eq 0 ]; then
     echo "Nothing was copied"; exit 0
   fi
 else
-  [ ${#missing[@]} -gt 0 ] && install=1
+  [ ${#problems[@]} -gt 0 ] && install=1
 fi
 
-# the packages first, so that the apps find them when they start
+# the packages first, so that the apps find them when they start. The part there gets the
+# packages the apps need, as for the look: it checks them again itself and installs or
+# reinstalls those with a problem
 packages_failed=0
 if [ $install -eq 1 ]; then
-  run_there "$packages_part" --yes "$(IFS=,; echo "${missing[*]}")"
+  run_there "$packages_part" --yes "$packages_list"
   code=$?
   if [ $code -eq 255 ]; then
     echo "${red}ssh could not log in to ${machine_words[*]}, or lost the connection${reset}"; exit 1
@@ -300,7 +386,7 @@ if [ $code -eq 255 ]; then
   echo "${red}ssh could not log in to ${machine_words[*]}, or lost the connection${reset}"; exit 1
 fi
 if [ $packages_failed -eq 1 ]; then
-  echo; echo "${red}Some R packages could not be installed (see above)${reset}"; exit 1
+  echo; echo "${red}Some R packages could not be installed, or still do not work (see above)${reset}"; exit 1
 fi
 [ $code -eq 0 ] && { echo; echo "${green}Done: ${url}<app>/${reset}"; }
 exit $code

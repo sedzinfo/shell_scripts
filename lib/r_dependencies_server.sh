@@ -7,9 +7,9 @@
 # quotes), or - for none. It checks them and all they need at any depth (Depends, Imports,
 # LinkingTo) as Shiny Server's user (shiny) sees them: in the libraries of all users, not in
 # yours. A package is to install or reinstall when it is missing, does not load (pkgload: when
-# its load_all() fails), is too old for another package, or has compiled code built under
-# another version of R in the library of all users (/usr/local/lib/R/site-library). It
-# installs those into that library, which you and shiny both see, with the system packages
+# its load_all() fails) or is too old for another package, or when it is in the library of all
+# users (/usr/local/lib/R/site-library) with compiled code built under another version of R.
+# It installs those into that library, which you and shiny both see, with the system packages
 # (apt) they need to compile and run. Those are worked out by the R package pak, which is used
 # from a temporary folder when R does not have it. It shows what it would install and why,
 # asks first, and checks again afterwards. A package that does not load only because one it
@@ -322,9 +322,9 @@ cat > "$tmp/check.R" << 'EOF'
   for (i in seq_len(nrow(unmet))) {
     package <- unmet$name[i]
     if (!is.na(kind[package])) next
-    version <- installed[package, "Version"]
+    current <- installed[package, "Version"]
     op <- unmet$op[i]
-    newer <- package_version(version) > package_version(unmet$version[i])
+    newer <- package_version(current) > package_version(unmet$version[i])
     word <- if (op == "!=") {
       "the wrong version"
     } else if (op %in% c("<", "<=") || (op == "==" && newer)) {
@@ -333,7 +333,7 @@ cat > "$tmp/check.R" << 'EOF'
       "too old"
     }
     kind[package] <- "old"
-    text[package] <- paste0(word, ": ", version, ", ", unmet$by[i], " needs ", op, " ", unmet$version[i])
+    text[package] <- paste0(word, ": ", current, ", ", unmet$by[i], " needs ", op, " ", unmet$version[i])
   }
   # compiled code built under another R x.y, in the library these scripts install into; the
   # libraries of apt are left to apt
@@ -371,7 +371,7 @@ cat > "$tmp/check.R" << 'EOF'
   blocked <- sort(setdiff(blocked, problems), method = "radix")
 
   problems <- problems[order(match(kind[problems], c("missing", "broken", "old", "stale")), problems, method = "radix")]
-  join <- function(names) paste(sort(unique(names), method = "radix"), collapse = ",")
+  join <- function(packages) paste(sort(unique(packages), method = "radix"), collapse = ",")
   writeLines(c(
     paste("tree", length(tree)),
     vapply(problems, function(package) {
@@ -397,9 +397,9 @@ run_check() {
   fi
   last=$(grep -v '^Execution halted' "$tmp/check.log" | sed 's/^[[:space:]]*//' | grep . | tail -n 1)
   if [ -s "$tmp/loading" ]; then
-    echo "R stopped on $(hostname) while it loaded the R package $(cat "$tmp/loading"): $last"
+    echo "R stopped on $(hostname) while it loaded the R package $(cat "$tmp/loading")${last:+: $last}"
   else
-    echo "R could not check the R packages on $(hostname): $last"
+    echo "R could not check the R packages on $(hostname)${last:+: $last}"
   fi
   return 1
 }
@@ -570,7 +570,7 @@ while kill -0 $$ 2> /dev/null; do sudo -n -v; sleep 60; done > /dev/null 2>&1 &
 keep_sudo=$!
 trap 'kill $keep_sudo 2> /dev/null; rm -rf "$tmp"' EXIT
 
-status=0; apt_failed=0
+status=0; apt_failed=0; r_failed=0
 if [ ${#missing_apt[@]} -gt 0 ] && ! grep -q '^UNKNOWN ' "$tmp/plan"; then
   echo
   banner "${bold}apt install ${missing_apt[*]}${reset}"
@@ -601,7 +601,7 @@ if ! printf '%s\n' "${to_install[@]}" | sudo env -u R_LIBS R_LIBS_USER=/nonexist
   lib <- '$lib'
   dir.create(lib, recursive = TRUE, showWarnings = FALSE)
   install.packages(packages, lib = lib, Ncpus = max(1L, parallel::detectCores() - 1L))"; then
-  status=1
+  status=1; r_failed=1
 fi
 
 # The check again: a package to install that still has a problem, or a blocked one that
@@ -633,7 +633,7 @@ done
 echo
 banner "${bold}Summary${reset}"
 if [ $checked -eq 0 ]; then
-  echo "${red}They could not be checked after the install (see above), so they count as failed${reset}"
+  echo "${red}The R packages could not be checked after the install (see above), so they count as failed${reset}"
 elif [ ${#after[@]} -gt 0 ]; then
   echo "${red}Not installed, or still not working: $(awk '$1 == "problem" || $1 == "blocked" {printf "%s%s", sep, $2; sep = ", "}' "$tmp/after")${reset}"
   while read -r tag name _ fourth text; do
@@ -644,6 +644,7 @@ elif [ ${#after[@]} -gt 0 ]; then
   done < "$tmp/after"
 fi
 [ $apt_failed -eq 1 ] && echo "${red}System packages could not be installed${reset}"
+[ $r_failed -eq 1 ] && echo "${red}R ended with an error while it installed the R packages (see above)${reset}"
 [ $status -ne 0 ] && echo
 totals packages $succeeded $failed $((tree - succeeded - failed))
 exit $status

@@ -3,8 +3,10 @@
 # packages (apt) those need, into the library of all users (/usr/local/lib/R/site-library).
 # Both you and Shiny Server's user (shiny) see that library, so one copy serves both. It
 # installs on this computer, or on another one over ssh: it reads the DESCRIPTION files here
-# and sends the list there, so that machine needs no copy of the repositories. It shows what is
-# missing there and asks before installing; packages that are installed are left as they are.
+# and sends the list there, so that machine needs no copy of the repositories. It checks them
+# and all they need, as shiny loads them, shows which are missing, do not load, are too old for
+# another package or have compiled code built under another version of R, and asks before it
+# installs or reinstalls those.
 #   r_install_dependencies_all.sh                     every package the repositories need, here
 #   r_install_dependencies_all.sh --apps pi@192.168.2.17   only what the Shiny apps need, there
 #   r_install_dependencies_all.sh dimitrios@myhost.example.com -p 5000

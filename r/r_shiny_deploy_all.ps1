@@ -5,24 +5,29 @@
 # in its settings), as a folder of its own name: golemirt is then at http://<machine>/golemirt/.
 # It copies only what the app runs from (app.R, DESCRIPTION, NAMESPACE, R/, inst/, data/, www/),
 # without the files git ignores, such as .Renviron and its secrets. It first shows which apps are
-# new or changed there and which R packages they need that the machine does not have, and asks
-# before copying (and before installing those packages). An app that has not changed is not
-# copied again. At the end it opens each app on the machine to see that it starts.
+# new or changed there, and which of the R packages they need are missing there or do not work:
+# it checks them and all they need, as Shiny Server's user (shiny), which runs the apps, loads
+# them. It asks before copying, and before it installs or reinstalls those packages. It also
+# warns when a program that an app names in the SystemRequirements of its DESCRIPTION, such as
+# typst, is missing there. An app that has not changed is not copied again. At the end it opens
+# each app on the machine to see that it starts.
 #   r_shiny_deploy_all.ps1 'dimitrios@myhost.example.com -p 5000'   in quotes, as one argument
 #   r_shiny_deploy_all.ps1 -Only golemirt,golemcat pi@192.168.2.17   only these apps
 #   r_shiny_deploy_all.ps1 -Check pi@192.168.2.17     only shows what it would copy
 #   r_shiny_deploy_all.ps1 -Yes pi@192.168.2.17       copies (and installs) without asking
 #   r_shiny_deploy_all.ps1 -NoTest pi@192.168.2.17    does not open the apps at the end
+#   r_shiny_deploy_all.ps1 -Test pi@192.168.2.17      only opens each app there to see that it
+#                                                     starts: copies and installs nothing
 # Another folder than Documents\GitHub: r_shiny_deploy_all.ps1 -Root ~\Projects pi@192.168.2.17
 # The machine is written as after ssh (as in ~\.ssh\machines.txt), or as user@host:port.
-# setup\shiny_server_install.ps1 installs Shiny Server there. It logs in three times (to look,
-# to copy, to put the apps in place), and once more to install packages, so use a key
-# (setup\ssh_setup_keys.ps1) to type no password. The packages are installed as
+# setup\shiny_server_install.ps1 installs Shiny Server there, and typst. It logs in four times
+# (twice to look, to copy, to put the apps in place), and once more to install packages, so use
+# a key (setup\ssh_setup_keys.ps1) to type no password. The packages are installed as
 # r_install_dependencies_all.ps1 does, with the system packages (apt) they need. Needs ssh, scp
 # and tar (all part of Windows 10 and 11) and git. The parts that run on the machine are
 # lib\shiny_deploy_server.sh and lib\r_dependencies_server.sh, the same as for
 # r_shiny_deploy_all.sh. The exit code is 1 if an app could not be copied or does not start, or
-# a package could not be installed.
+# a package could not be installed or still does not work.
 
 param(
   [Parameter(Position = 0, ValueFromRemainingArguments = $true)]
@@ -31,7 +36,8 @@ param(
   [string[]]$Only,
   [switch]$Check,
   [switch]$Yes,
-  [switch]$NoTest
+  [switch]$NoTest,
+  [switch]$Test
 )
 
 # the functions that several scripts share
@@ -44,12 +50,19 @@ foreach ($part in $serverPart, $packagesPart) {
   }
 }
 
+# -Test only opens the apps there, as the deploy does at its end
+if ($Test -and $Check) {
+  Write-Host '-Test cannot go with -Check: -Test copies nothing anyway (see -?)'; exit 1
+}
+if ($Test -and $NoTest) {
+  Write-Host '-Test cannot go with -NoTest: -Test only opens the apps (see -?)'; exit 1
+}
 if (-not $Machine) {
   Write-Host 'Which machine? For example: r_shiny_deploy_all.ps1 pi@192.168.2.17'; exit 1
 }
 # the machine as one argument: words without quotes can be taken for options of PowerShell
 # itself (-p 5000 for -PipelineVariable 5000, and the port would be lost)
-$others = @($PSBoundParameters.Keys | Where-Object { $_ -notin 'Machine', 'Root', 'Only', 'Check', 'Yes', 'NoTest' })
+$others = @($PSBoundParameters.Keys | Where-Object { $_ -notin 'Machine', 'Root', 'Only', 'Check', 'Yes', 'NoTest', 'Test' })
 if ($Machine.Count -gt 1 -or $others.Count -gt 0) {
   Write-Host "Put the machine in quotes, as one argument: r_shiny_deploy_all.ps1 'dimitrios@myhost.example.com -p 5000'"
   exit 1
@@ -206,22 +219,54 @@ function Get-Needs([string]$dir) {
     $names | Select-Object -Unique
   }
 }
+# the programs an app (its folder) needs, from the SystemRequirements of its DESCRIPTION (which
+# can go on over lines that start with a space or a tab): each as Program, with what it is for
+# as Note. Each entry between commas is a program with a note in parentheses, such as "typst
+# (for the PDF report)"; an entry whose first word cannot be a program, such as "libcurl:
+# libcurl-devel (rpm)", is left out
+function Get-Programs([string]$dir) {
+  $description = Join-Path $dir 'DESCRIPTION'
+  if (-not (Test-Path -LiteralPath $description -PathType Leaf)) { return }
+  $text = ''; $inside = $false
+  foreach ($line in Get-Content -LiteralPath $description -Encoding UTF8) {
+    if ($line -match '^[^ \t]') { $inside = $line -cmatch '^SystemRequirements:' }
+    if ($inside) { $text += ' ' + ($line -creplace '^SystemRequirements:', '') }
+  }
+  foreach ($entry in $text -split ',') {
+    $note = ''
+    $found = [regex]::Match($entry, '\([^)]*\)')
+    if ($found.Success) { $note = ($found.Value.Substring(1, $found.Length - 2) -replace '[ \t]+', ' ').Trim(' ') }
+    $words = @(($entry -replace '\([^)]*\)', ' ').Trim(' ', "`t") -split '[ \t]+')
+    if ($words[0] -cmatch '^[A-Za-z0-9][A-Za-z0-9._+-]*$') { [pscustomobject]@{ Program = $words[0]; Note = $note } }
+  }
+}
 
-# $neededBy tells apart names that differ only in case, as the bash script does
+# $neededBy and $programApps tell apart names that differ only in case, as the bash script does
 $hash = @{}; $neededBy = New-Object Collections.Hashtable ([StringComparer]::Ordinal)
+$programApps = New-Object Collections.Hashtable ([StringComparer]::Ordinal)
 foreach ($app in $apps) {
   $hash[$app] = Get-Fingerprint $app
   foreach ($package in @(Get-Needs (Join-Path $Root $app))) {
     if ($neededBy.ContainsKey($package)) { $neededBy[$package] += ", $app" } else { $neededBy[$package] = $app }
+  }
+  # each program with the apps that need it and what for: golemcat (for the PDF report)
+  foreach ($need in @(Get-Programs (Join-Path $Root $app))) {
+    $appNote = $app
+    if ($need.Note) { $appNote += " ($($need.Note))" }
+    if ($programApps.ContainsKey($need.Program)) { $programApps[$need.Program] += ", $appNote" } else { $programApps[$need.Program] = $appNote }
   }
 }
 $appsList = $apps -join ','
 $packageNames = [string[]]@($neededBy.Keys)
 [Array]::Sort($packageNames, [StringComparer]::Ordinal)
 $packagesList = $packageNames -join ','
+$programNames = [string[]]@($programApps.Keys)
+[Array]::Sort($programNames, [StringComparer]::Ordinal)
+$programsList = '-'
+if ($programNames.Count -gt 0) { $programsList = $programNames -join ',' }
 
-# What the machine has
-$state = @(Invoke-RemoteScript $target $serverPart @('state', $appsList, $packagesList) -NoTerminal)
+# What the machine has, and where the apps find the programs they need
+$state = @(Invoke-RemoteScript $target $serverPart @('state', $appsList, $programsList) -NoTerminal)
 $code = $LASTEXITCODE
 if ($code -eq 255) {
   Write-Host "ssh could not log in to $($Machine[0]), or lost the connection" -ForegroundColor Red; exit 1
@@ -244,7 +289,6 @@ if ($code -ne 0 -or -not $site) {
 }
 $server, $running = (Get-Value 'server') -split ' ', 2
 $url = Get-Value 'url'; $public = Get-Value 'public'
-$missing = @((Get-Value 'missing') -split ' ' | Where-Object { $_ })
 
 $sudoNote = ''
 if ((Get-Value 'writable') -ne '1') { $sudoNote = ', copied with sudo' }
@@ -267,17 +311,68 @@ foreach ($app in $apps) {
   }
   else { Write-Host 'changed' -NoNewline; Write-Host $note -ForegroundColor Yellow; $toCopy += $app }
 }
-if ($missing.Count -gt 0) {
-  Write-Host 'R packages the apps need that are not installed for all users there (the apps run as the user shiny):'
-  foreach ($package in $missing) { Write-Host ('  {0,-20} {1}' -f $package, $neededBy[$package]) }
+# The R packages the apps need and all those need, as the user shiny loads them there: a
+# line "problem NAME KIND USERS TEXT" for each that is missing or does not work, and a line
+# "blocked NAME USERS ROOTS" for each that does not load only because of those
+$packagesState = @(Invoke-RemoteScript $target $packagesPart @('--list', $packagesList) -NoTerminal)
+$code = $LASTEXITCODE
+if ($code -eq 255) {
+  Write-Host "ssh could not log in to $($Machine[0]), or lost the connection" -ForegroundColor Red; exit 1
+}
+if ($code -ne 0 -or @($packagesState -cmatch '^tree ').Count -eq 0) {
+  Write-Host 'Could not check the R packages there:' -ForegroundColor Red
+  $packagesState | ForEach-Object { Write-Host $_ }
+  exit 1
+}
+$problems = @(); $reasons = @()
+foreach ($line in $packagesState) {
+  # the words of the line, and TEXT, the rest of it
+  $fields = @($line.Trim(' ', "`t") -split '[ \t]+', 5)
+  if ($fields[0] -cne 'problem') { continue }
+  $package = $fields[1]; $text = "$($fields[4])"
+  # a missing one that the apps name themselves: the apps that need it
+  if ($fields[2] -ceq 'missing' -and $text -ceq 'missing' -and $neededBy.ContainsKey($package)) {
+    $text = "missing ($($neededBy[$package]))"
+  }
+  $problems += $package; $reasons += $text
+}
+$blockedCount = @($packagesState -cmatch '^blocked ').Count
+if ($problems.Count -gt 0) {
+  Write-Host 'R packages the apps need that are missing or do not work there (the apps run as the user shiny):'
+  for ($i = 0; $i -lt $problems.Count; $i++) { Write-Host ('  {0,-20} {1}' -f $problems[$i], $reasons[$i]) }
+  if ($blockedCount -gt 0) { Write-Host "  and $blockedCount more that do not load until these are fixed" -ForegroundColor DarkGray }
 }
 $also = ''
 if ($public) { $also = " and ${public}<app>/" }
 Write-Host "Each app is at ${url}<app>/$also"
+# only a warning: an app can start without such a program, as golemcat does without typst
+$noPrograms = @()
+foreach ($line in $state) {
+  $fields = $line -split ' '
+  if ($fields.Count -ge 3 -and $fields[0] -ceq 'program' -and $fields[2] -ceq '-') { $noPrograms += $fields[1] }
+}
+if ($noPrograms.Count -gt 0) {
+  Write-Host 'Programs the apps need (SystemRequirements) that Shiny Server does not find there:' -ForegroundColor Yellow
+  foreach ($program in $noPrograms) { Write-Host ('  {0,-20} {1}' -f $program, $programApps[$program]) -ForegroundColor Yellow }
+  if ($noPrograms -ccontains 'typst') { Write-Host '  setup\shiny_server_install.ps1 installs typst' -ForegroundColor Yellow }
+}
+
+# -Test: only opens each app there, with nothing copied or installed. The part there ends with
+# the summary
+if ($Test) {
+  Invoke-RemoteScript $target $serverPart @('deploy', '-', 'only', $appsList)
+  $code = $LASTEXITCODE
+  if ($code -eq 255) {
+    Write-Host "ssh could not log in to $($Machine[0]), or lost the connection" -ForegroundColor Red; exit 1
+  }
+  if ($code -eq 0) { Write-Host ''; Write-Host "Done: ${url}<app>/" -ForegroundColor Green }
+  exit $code
+}
 
 $would = if ($Check) { 'would copy' } else { '' }
-if ($toCopy.Count -eq 0 -and $missing.Count -eq 0) {
+if ($toCopy.Count -eq 0 -and $problems.Count -eq 0) {
   Write-Host 'Nothing to copy: the apps there are the same as here' -ForegroundColor Green
+  Write-Host '(-Test opens them to see that they start)' -ForegroundColor DarkGray
   Write-Host ''
   Write-Banner 'Summary'
   Write-Totals 'apps' 0 0 $apps.Count $would
@@ -314,18 +409,21 @@ try {
     if ($toCopy.Count -gt 0 -and -not (Test-Yes "Copy $($toCopy.Count) app(s), $size packed, to ${hostName}?")) {
       $toCopy = @(); $bundle = '-'
     }
-    if ($missing.Count -gt 0 -and (Test-Yes "Install $($missing -join ' ') there for all users (sudo asks for the password there)?")) {
+    if ($problems.Count -gt 0 -and
+      (Test-Yes "Install or reinstall $($problems.Count) R package(s) there for all users (sudo asks for the password there)?")) {
       $install = 1
     }
     if ($toCopy.Count -eq 0 -and $install -eq 0) { Write-Host 'Nothing was copied'; exit 0 }
-  } elseif ($missing.Count -gt 0) {
+  } elseif ($problems.Count -gt 0) {
     $install = 1
   }
 
-  # the packages first, so that the apps find them when they start
+  # the packages first, so that the apps find them when they start. The part there gets the
+  # packages the apps need, as for the look: it checks them again itself and installs or
+  # reinstalls those with a problem
   $packagesFailed = $false
   if ($install -eq 1) {
-    Invoke-RemoteScript $target $packagesPart @('--yes', ($missing -join ','))
+    Invoke-RemoteScript $target $packagesPart @('--yes', $packagesList)
     $code = $LASTEXITCODE
     if ($code -eq 255) {
       Write-Host "ssh could not log in to $($Machine[0]), or lost the connection" -ForegroundColor Red; exit 1
@@ -347,17 +445,18 @@ try {
     if ($code -ne 0) { Write-Host "scp could not copy the apps to $($Machine[0])" -ForegroundColor Red; exit 1 }
   }
 
-  # in place there. The part there ends with the summary
+  # in place there. The part there ends with the summary. $testMode is not named $test, which
+  # would be the switch -Test: PowerShell does not tell the case of names apart
   $pairs = @(foreach ($app in $toCopy) { "$app=$($hash[$app])" })
-  $test = 1
-  if ($NoTest) { $test = 0 }
-  Invoke-RemoteScript $target $serverPart (@('deploy', $remoteBundle, $test, $appsList) + $pairs)
+  $testMode = 1
+  if ($NoTest) { $testMode = 0 }
+  Invoke-RemoteScript $target $serverPart (@('deploy', $remoteBundle, $testMode, $appsList) + $pairs)
   $code = $LASTEXITCODE
   if ($code -eq 255) {
     Write-Host "ssh could not log in to $($Machine[0]), or lost the connection" -ForegroundColor Red; exit 1
   }
   if ($packagesFailed) {
-    Write-Host ''; Write-Host 'Some R packages could not be installed (see above)' -ForegroundColor Red; exit 1
+    Write-Host ''; Write-Host 'Some R packages could not be installed, or still do not work (see above)' -ForegroundColor Red; exit 1
   }
   if ($code -eq 0) { Write-Host ''; Write-Host "Done: ${url}<app>/" -ForegroundColor Green }
   exit $code

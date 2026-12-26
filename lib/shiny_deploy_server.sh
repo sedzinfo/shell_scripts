@@ -3,15 +3,18 @@
 # They send this file there over ssh, packed into the command line, so that machine needs
 # no copy of it; it is not run by hand. Lists are written with commas, as the command line
 # of Windows changes words in quotes, and - is an empty list. Two steps:
-#   state APPS PACKAGES   what the machine has, one fact a line: its name, Shiny Server,
+#   state APPS PROGRAMS   what the machine has, one fact a line: its name, Shiny Server,
 #                         the folder of the apps and whether you can write in it, the
-#                         addresses of the apps, which of PACKAGES the apps cannot find, and
-#                         the fingerprint of each of APPS copied there before
-#   deploy BUNDLE TEST APPS APP=FINGERPRINT ...
+#                         addresses of the apps, the path of each of PROGRAMS as the apps
+#                         find it (- for none), and the fingerprint of each of APPS copied
+#                         there before
+#   deploy BUNDLE TEST APPS [APP=FINGERPRINT ...]
 #                         puts each APP of BUNDLE (a .tar.gz with one folder per app) in the
 #                         folder of the apps, in place of the one there; and, when TEST is 1,
-#                         opens each of APPS once to see that it starts
-# The exit code is 1 if something failed.
+#                         opens each of APPS once to see that it starts. When TEST is only,
+#                         BUNDLE is - and nothing is copied: it only opens each of APPS there
+# The R packages the apps need are checked by lib/r_dependencies_server.sh --list. The exit
+# code is 1 if something failed.
 
 if [ -t 1 ]; then
   red=$'\e[31m'; yellow=$'\e[33m'; green=$'\e[32m'; grey=$'\e[90m'; bold=$'\e[1m'; reset=$'\e[0m'
@@ -42,16 +45,8 @@ site=$(setting site_dir); site=${site:-/srv/shiny-server}
 port=$(setting listen); port=${port:-3838}
 log_dir=$(setting log_dir); log_dir=${log_dir:-/var/log/shiny-server}
 
-# the packages of a list that the apps do not find: Shiny Server runs them as its own user
-# (shiny), which sees the libraries of all users, not yours
-missing_packages() {
-  [ "$1" = - ] && return 0
-  env -u R_LIBS R_LIBS_USER=/nonexistent Rscript --no-init-file -e \
-    "p <- strsplit('$1', ',')[[1]]; cat(p[!nzchar(vapply(p, function(x) system.file(package = x), ''))])" 2> /dev/null
-}
-
 if [ "$step" = state ]; then
-  apps=$1; packages=$2
+  apps=$1; programs=$2
   echo "host $(hostname)"
   if [ ! -f "$conf" ] || ! command -v Rscript > /dev/null; then
     echo "error Shiny Server or R is not installed on $(hostname): setup/shiny_server_install.sh installs them"
@@ -81,7 +76,11 @@ if [ "$step" = state ]; then
   # the address on the internet, when Tailscale Funnel passes it on
   public=$(tailscale funnel status 2> /dev/null | awk '/\(Funnel on\)/ {print $1; exit}')
   [ -n "$public" ] && echo "public ${public%/}/"
-  echo "missing $(missing_packages "$packages")"
+  # each program the apps name in SystemRequirements: where they find it, on the PATH that
+  # systemd gives services such as Shiny Server (not yours), or - when they do not
+  for program in $(words "$programs"); do
+    echo "program $program $(PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin command -v "$program" || echo -)"
+  done
   # each app: missing, none (a folder this script did not copy) or the fingerprint it wrote
   for app in $(words "$apps"); do
     if [ ! -d "$site/$app" ]; then
@@ -101,10 +100,14 @@ fi
 
 bundle=$1; test=$2; apps=$3
 shift 3
+case "$test" in
+  0|1|only) ;;
+  *) echo "Unknown TEST: $test (0, 1 or only)"; [ "$bundle" = - ] || rm -f "$bundle"; exit 1 ;;
+esac
 status=0
 failed() { echo "${red}$1${reset}"; status=1; }
-# the apps put in place, and those that were not or that do not start
-copied=(); bad=()
+# the apps put in place, those that were not or that do not start, and those that start
+copied=(); bad=(); started=()
 
 # sudo where you cannot write in the folder of the apps (/srv/shiny-server belongs to root)
 run=()
@@ -154,9 +157,14 @@ if [ "$bundle" != - ]; then
   done
 fi
 
-if [ "$test" = 1 ] && [ "$apps" != - ] && ! command -v curl > /dev/null; then
-  echo "${yellow}curl is missing, so the apps were not opened to see that they start${reset}"
-elif [ "$test" = 1 ] && [ "$apps" != - ]; then
+if [ "$test" != 0 ] && [ "$apps" != - ] && ! command -v curl > /dev/null; then
+  # only a warning after a copy; a failure when opening the apps is all there is to do
+  if [ "$test" = only ]; then
+    failed "curl is missing, so the apps were not opened to see that they start"
+  else
+    echo "${yellow}curl is missing, so the apps were not opened to see that they start${reset}"
+  fi
+elif [ "$test" != 0 ] && [ "$apps" != - ]; then
   echo
   banner "${bold}Opening each app, as a visitor would (an app may take a minute to start)${reset}"
   tmp=$(mktemp -d)
@@ -175,10 +183,14 @@ elif [ "$test" = 1 ] && [ "$apps" != - ]; then
   done
   wait
   for app in $(words "$apps"); do
-    [ -f "$tmp/http/$app" ] || continue
+    if [ ! -f "$tmp/http/$app" ]; then
+      # when opening the apps is all there is to do, each app asked for gets a line
+      [ "$test" = only ] && echo "  ${grey}not there${reset}   $app"
+      continue
+    fi
     code=$(cat "$tmp/http/$app")
     if [ "$code" = 200 ]; then
-      echo "  ${green}starts${reset}   $app"
+      echo "  ${green}starts${reset}   $app"; started+=("$app")
       continue
     fi
     curl_code=$(cat "$tmp/curl/$app" 2> /dev/null)
@@ -218,12 +230,16 @@ fi
 
 echo
 banner "${bold}Summary${reset}"
-[ ${#bad[@]} -gt 0 ] && echo "${red}Failed: ${bad[*]}${reset}"
-[ $status -ne 0 ] && echo
-good=0
-for app in "${copied[@]}"; do
-  [[ " ${bad[*]} " == *" $app "* ]] || good=$((good + 1))
-done
-# nothing was done for the ones that did not change
+[ ${#bad[@]} -gt 0 ] && { echo "${red}Failed: ${bad[*]}${reset}"; echo; }
+if [ "$test" = only ]; then
+  # the apps that start succeeded; nothing was done for those that are not there
+  good=${#started[@]}
+else
+  # the apps put in place succeeded; nothing was done for the ones that did not change
+  good=0
+  for app in "${copied[@]}"; do
+    [[ " ${bad[*]} " == *" $app "* ]] || good=$((good + 1))
+  done
+fi
 totals apps $good ${#bad[@]} $(($(words "$apps" | wc -w) - good - ${#bad[@]}))
 exit $status
