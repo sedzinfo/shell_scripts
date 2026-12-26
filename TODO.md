@@ -154,10 +154,11 @@ are in the README section Checks. Set `SHELL_SCRIPTS_NO_PAUSE=1` (in PowerShell
 - `--check` has run on all 8 machines of `~/.ssh/machines.txt`, and a real install from apt
   on the Pi 5 (192.168.2.17, 2026-12-13: welcome page, `hello` and `rmd` sample apps work).
   Not run yet: a PC install from Posit's `.deb` (Z390M; sudo asks for a password there, so
-  run it from a terminal), and gigabyte, where Posit's 1.5.26 would take the place of
-  Ubuntu's 1.5.20 package. Check afterwards that gigabyte's `shiny-server.conf` (its
-  `site_dir` is `/opt/shiny-server/samples/sample-apps`, left over from an earlier Posit
-  install) and the apps are still there.
+  run it from a terminal), and gigabyte, where Posit's 1.5.27 would take the place of
+  Ubuntu's 1.5.20 package, and typst 0.15.1 would go in (its `--check`, 2026-12-26). Check
+  afterwards that gigabyte's `shiny-server.conf` (its `site_dir` is
+  `/opt/shiny-server/samples/sample-apps`, left over from an earlier Posit install) and the
+  apps are still there.
 
 ## r_shiny_deploy_all
 
@@ -171,14 +172,10 @@ are in the README section Checks. Set `SHELL_SCRIPTS_NO_PAUSE=1` (in PowerShell
   when it draws its page. 216 of its packages were built under R 4.5.2. Your own library there
   has pkgload 1.5.3 and memoise, which is why the apps started when run as you. Update that
   library with sudo (`update.packages(lib.loc = "/usr/local/lib/R/site-library", ask = FALSE,
-  checkBuilt = TRUE)`), install memoise into it, then open the launcher.
-- **The check for missing packages looks only one level deep**: `missing_packages` in
-  `lib/shiny_deploy_server.sh` checks the packages the apps name (shiny, pkgload, the Imports
-  of a DESCRIPTION), not what those packages need, so it did not see that memoise was missing
-  on Z390M. It cannot see a package that is too old for another either, such as pkgload 1.5.0
-  with rlang 1.3.0. Decide whether it should check the dependencies of the dependencies too.
-- **No way to only test the apps**: a run that finds nothing to copy ends before it opens the
-  apps, so after fixing packages on a machine the script cannot say whether the apps start now.
+  checkBuilt = TRUE)`), install memoise into it, then open the launcher. Since 6cac54e the
+  deploy itself should find these problems (pkgload broken, memoise missing, packages built
+  under R 4.5) and offer to reinstall them: run it to Z390M from a terminal, then `--test`.
+  That would also be the first real deploy that installs packages.
 
 ## r_pkgdown_all
 
@@ -190,9 +187,11 @@ are in the README section Checks. Set `SHELL_SCRIPTS_NO_PAUSE=1` (in PowerShell
 
 ## r_install_dependencies_all
 
-- Only `--check` has run (both versions, 2026-12-13): on gigabyte, 94 packages for all
-  repositories, 11 missing, and `libglpk-dev`; on the Pi 5 with `--apps`, 17 missing and 4
-  system packages. Not run yet: a real install.
+- Only `--check` has run: on gigabyte on 2026-12-26 (`.ps1`), 95 packages for all
+  repositories, 300 with what they need, 11 missing, `clock` that does not load ("undefined
+  symbol: SET_GROWABLE_BIT") and `libglpk-dev`; on the Pi 5 with `--apps` (both versions,
+  2026-12-13), 17 missing and 4 system packages. Not run yet: a real install, which would also
+  fix gigabyte (sudo asks for the password there, so from a terminal).
 - On a Raspberry Pi it compiles every package from CRAN. Debian has many of them ready
   built in apt (`r-cran-<name>`, as `shiny_server_install.sh` uses), which would take
   minutes instead of hours, but they are older versions, in `/usr/lib/R/site-library`.

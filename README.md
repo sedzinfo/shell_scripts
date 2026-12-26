@@ -145,7 +145,7 @@ section below, which shows how to use it. Every script also explains itself:
 | [`path_add`](#path_addsh) | Puts this folder, `git/`, `r/`, `monitor/` and `pdf/` on the PATH | yes |
 | [`ssh_setup_keys`](#ssh_setup_keyssh) | Logins without a password to every machine of `~/.ssh/machines.txt` | yes |
 | [`apt_upgrade_daily`](#apt_upgrade_dailysh) | Makes a Linux machine update itself every night (apt update, dist-upgrade and autoremove); on every machine with `ssh_run_all.sh --script` | with `ssh_run_all.ps1` |
-| [`shiny_server_install`](#shiny_server_installsh) | Installs Shiny Server with R, here or on another machine (a Raspberry Pi too) | over ssh |
+| [`shiny_server_install`](#shiny_server_installsh) | Installs Shiny Server with R and typst, here or on another machine (a Raspberry Pi too) | over ssh |
 | [`shiny_server_https`](#shiny_server_httpssh) | Puts Apache with https (Let's Encrypt) in front of Shiny Server | over ssh |
 | [`tmux_setup`](#tmux_setupsh) | Installs tmux with the settings and plugins kept in `setup/tmux.conf` | no |
 | [`app_archive_install`](#app_archive_installsh) | Installs a program that comes as an archive (such as the `.tar.gz` of VS Code) for your user, with its commands and a menu entry | no |
@@ -1852,19 +1852,24 @@ You and Shiny Server's user `shiny` both see that library, so one copy serves bo
 on this computer, or on another one over ssh, written as after `ssh` (a line of
 `~/.ssh/machines.txt` works, and so does `user@host:port`); the options come before it. For
 another machine it reads the DESCRIPTION files here and sends the list there, so that machine
-needs no copy of the repositories. It shows what is missing and asks before installing:
+needs no copy of the repositories. It checks the packages and all they need, shows the ones
+that are missing or do not work, and asks before it installs or reinstalls them:
 
 ```text
 ################################################################################
 Dependencies
-14 R packages in /home/dimitrios/GitHub (Depends Imports LinkingTo Suggests): 94 R packages
+14 R packages in /home/dimitrios/GitHub (Depends Imports LinkingTo Suggests): 95 R packages
 
 ################################################################################
 gigabyte: Linux Mint 22.2, amd64, R 4.6.2
-Working out what is missing and what it needs (this takes a minute) ...
-94 R packages needed, 11 not installed for all users
-R packages to install into /usr/local/lib/R/site-library (11):
-  DiagrammeR    lsr    thurstonianIRT    catR    nortest    ...
+Checking the R packages and all they need, as Shiny Server's user (shiny) loads them (this takes a minute) ...
+95 R packages needed, 300 with what they need: 12 to install or reinstall
+  DiagrammeR           missing
+  catR                 missing
+  ...
+  visNetwork           missing
+  clock                does not load: undefined symbol: SET_GROWABLE_BIT
+Working out the system packages they need ...
 System packages they need, with apt (1):
   libglpk-dev
   ready built by Posit for noble
@@ -1878,8 +1883,16 @@ Install? [y/N]:
   [`r_shiny_deploy_all.sh`](#r_shiny_deploy_allsh) need. Your own packages (rwf, ...) are left
   out: `r_install_all.sh` installs them. Repositories that are not R packages (analyses, Quarto
   sites) are not read: `r_install_dependencies.sh <folder>` installs what one of them loads.
-- **Missing** means not in the libraries that `shiny` sees. A package that is only in your own
-  library is installed for all users too; packages already there are left as they are.
+- **What it checks**: these packages and all they need, at any depth (Depends, Imports and
+  LinkingTo), as `shiny` loads them: from the libraries of all users, not from yours, so a
+  package that is only in your own library is installed for all users too. A package is
+  installed when it is missing, and installed again when it does not load (for pkgload: when
+  `load_all()` fails), is too old for another package, or is in
+  `/usr/local/lib/R/site-library` with compiled code built under another version of R, as
+  after an upgrade of R. One that does not load only because a package it needs has a problem
+  is not installed again. Packages that work are left as they are.
+- **Afterwards** it checks them all again, and the Summary lists any that are still missing or
+  do not work.
 - **System packages** are worked out by the R package pak, for the packages to install and
   what they depend on. When R does not have pak, a ready-built copy is used from a temporary
   folder.
@@ -1887,7 +1900,8 @@ Install? [y/N]:
   Raspberry Pi, which takes hours for many packages.
 
 sudo asks for the password there (over ssh too, in the same terminal). On Windows the machine
-is a Linux one, as Windows has no apt. The exit code is 1 if a package could not be installed.
+is a Linux one, as Windows has no apt. The exit code is 1 if a package could not be installed
+or still does not work.
 
 ## r_manifest_update_all.sh
 
@@ -2164,6 +2178,7 @@ r_shiny_deploy_all.sh --only golemirt,golemcat pi@192.168.2.17  # only these app
 r_shiny_deploy_all.sh --check pi@192.168.2.17     # only shows what it would copy
 r_shiny_deploy_all.sh --yes pi@192.168.2.17       # copies (and installs) without asking
 r_shiny_deploy_all.sh --no-test pi@192.168.2.17   # does not open the apps at the end
+r_shiny_deploy_all.sh --test pi@192.168.2.17      # only opens the apps: copies and installs nothing
 ROOT=~/Projects r_shiny_deploy_all.sh pi@192.168.2.17
 ```
 
@@ -2182,12 +2197,15 @@ gigabyte: Shiny Server 1.5.20.1002-2build1 (active), apps in /opt/shiny-server/s
   golemcat             unchanged
   golemcrypto          changed (its .Renviron is not copied)
   golemeurostat        new
-R packages the apps need that are not installed for all users there (the apps run as the user shiny):
-  eurostat             golemeurostat
-  shinycssloaders      golemcrypto, golemstockindices
+R packages the apps need that are missing or do not work there (the apps run as the user shiny):
+  eurostat             missing (golemeurostat)
+  shinycssloaders      missing (golemcrypto, golemstockindices)
 Each app is at http://100.100.242.66/<app>/ and https://gigabyte.tailfb26e9.ts.net/<app>/
+Programs the apps need (SystemRequirements) that Shiny Server does not find there:
+  typst                golemcat (for the PDF report)
+  setup/shiny_server_install.sh installs typst
 Copy 2 app(s), 3.1 MB packed, to gigabyte? [y/N]:
-Install eurostat shinycssloaders there for all users (sudo asks for the password there)? [y/N]:
+Install or reinstall 2 R package(s) there for all users (sudo asks for the password there)? [y/N]:
 ```
 
 - **What it copies**: `app.R`, `DESCRIPTION`, `NAMESPACE`, `R/`, `inst/`, `data/` and `www/`,
@@ -2206,14 +2224,21 @@ Install eurostat shinycssloaders there for all users (sudo asks for the password
   `.deploy_hash`, and an app that has not changed is not copied again. A new copy takes the
   place of the old folder at once, and Shiny Server starts the new app for new visitors.
 - **R packages**: the apps run as the user `shiny`, which sees only the packages installed for
-  all users. It lists the ones the apps need that are missing there, and offers to install
-  them with sudo, before it copies the apps. A golem app needs pkgload and the Imports and
-  Depends of its DESCRIPTION. An app without a DESCRIPTION, such as the launcher, needs shiny
-  and the packages that its `app.R` and the `.R` files of its `R/` load with `library()` or
-  `require()`. A package used only as `pkg::fun()`, or loaded with `character.only = TRUE`, is
-  not seen there: load it with `library()` too. It installs them as
-  `r_install_dependencies_all.sh` does, with the system packages (apt) they need: ready built
-  by Posit on a PC, compiled from CRAN on a Pi.
+  all users. A golem app needs pkgload and the Imports and Depends of its DESCRIPTION. An app
+  without a DESCRIPTION, such as the launcher, needs shiny and the packages that its `app.R`
+  and the `.R` files of its `R/` load with `library()` or `require()`. A package used only as
+  `pkg::fun()`, or loaded with `character.only = TRUE`, is not seen there: load it with
+  `library()` too. It checks these and all they need, at any depth, as `shiny` loads them, and
+  lists the ones that are missing there or do not work: they do not load, are too old for
+  another package, or have compiled code built under another version of R. Before it copies
+  the apps, it offers to install or reinstall them with sudo, as
+  [`r_install_dependencies_all.sh`](#r_install_dependencies_allsh) does, with the system
+  packages (apt) they need (ready built by Posit on a PC, compiled from CRAN on a Pi), and
+  checks them again afterwards.
+- **Programs**: it warns when a program that an app names in the SystemRequirements of its
+  DESCRIPTION, such as typst for golemcat's PDF report, is not on the PATH that Shiny Server
+  runs with (systemd's, not yours). It only warns, as an app can start without it.
+  [`shiny_server_install.sh`](#shiny_server_installsh) installs typst.
 - **The addresses**: the Tailscale address when the machine has one, without the port when a
   web server in front (Apache, nginx) passes port 80 on to Shiny Server, and the public address
   when Tailscale Funnel serves it.
@@ -2223,16 +2248,18 @@ Install eurostat shinycssloaders there for all users (sudo asks for the password
   to the user `shiny`. Where you cannot read them, it reads them with sudo, if sudo needs no
   password there or already has it from the copy; otherwise it shows the command that reads
   one. Each app then keeps its own R running until it has been idle for a while
-  (`app_idle_timeout`), so on a Pi with little RAM use `--no-test`.
+  (`app_idle_timeout`), so on a Pi with little RAM use `--no-test`. `--test` does only this,
+  with nothing copied or installed: after you fix the packages of a machine, it shows whether
+  the apps start now.
 
 Where you cannot write in the folder of the apps (`/srv/shiny-server` belongs to root), it
-copies with sudo, which asks for the password there. It logs in three times (to look, to copy,
-to put the apps in place), and once more to install packages, so with a key
+copies with sudo, which asks for the password there. It logs in four times (twice to look, to
+copy, to put the apps in place), and once more to install packages, so with a key
 (`setup/ssh_setup_keys.sh`) no password is typed for ssh. The parts that run on the machine,
 [`lib/shiny_deploy_server.sh`](lib/shiny_deploy_server.sh) and, for the packages,
 [`lib/r_dependencies_server.sh`](lib/r_dependencies_server.sh), are sent there over ssh, so the
 machine needs no copy of them. The exit code is 1 if an app could not be copied or does not
-start, or a package could not be installed.
+start, or a package could not be installed or still does not work.
 
 ## r_universe_all.sh
 
@@ -2319,12 +2346,12 @@ setup/shiny_server_install.sh --check pi@192.168.2.17    # only shows what it wo
 setup/shiny_server_install.sh --yes pi@192.168.2.17      # installs without asking first
 ```
 
-Installs Shiny Server, with R and the R packages shiny and rmarkdown, on a Linux machine with
-apt: Linux Mint, Ubuntu, Debian or Raspberry Pi OS. Without a machine, it installs on this
-computer. With a machine, written as after `ssh` (a line of `~/.ssh/machines.txt` works, and so
-does `user@host:port`), it sends itself there over ssh and runs there, so that machine needs no
-copy of it. The options come before the machine. It first shows what the machine has and what
-it would install, and asks before installing:
+Installs Shiny Server, with R, the R packages shiny and rmarkdown, and typst, on a Linux
+machine with apt: Linux Mint, Ubuntu, Debian or Raspberry Pi OS. Without a machine, it installs
+on this computer. With a machine, written as after `ssh` (a line of `~/.ssh/machines.txt`
+works, and so does `user@host:port`), it sends itself there over ssh and runs there, so that
+machine needs no copy of it. The options come before the machine. It first shows what the
+machine has and what it would install, and asks before installing:
 
 ```text
 raspberrypi5: Debian GNU/Linux 13 (trixie), arm64, 8058 MB of RAM, 864G free on /
@@ -2332,6 +2359,7 @@ raspberrypi5: Debian GNU/Linux 13 (trixie), arm64, 8058 MB of RAM, 864G free on 
   shiny         not installed (for all users)
   rmarkdown     not installed (for all users)
   pandoc        not installed
+  typst         not installed
   Shiny Server  not installed
 To do:
   from apt (531 packages, with what they need):
@@ -2342,6 +2370,7 @@ To do:
     shiny-server       1.5.20.1002-4
   (Posit makes Shiny Server for PCs only; this is the one of the apt repositories, which
   apt updates with the rest of the system)
+  typst 0.15.1 from GitHub, into /usr/local/bin (golemcat draws its PDF report with it)
 Do it? [y/N]:
 ```
 
@@ -2358,6 +2387,11 @@ Where it comes from:
   not make the folder of the apps, `/srv/shiny-server`, so Shiny Server would answer every
   address with "Page not found": the script makes it, with the welcome page and the sample
   apps, as Posit's package does. On a Pi 5 the whole install takes about 8 minutes.
+- **typst**, which golemcat draws its PDF report with, is not an apt package of Linux Mint 22
+  or Debian 12 and 13. It is the newest release on GitHub, the build for the machine's
+  processor, put in `/usr/local/bin`, where Shiny Server's apps find it. GitHub has one for
+  PCs and for Pis with ARMv7 or newer, not for the ARMv6 of the Pi 1 and the first Pi Zero.
+  A typst that the apps find elsewhere, such as one from apt, is left as it is.
 
 apt leaves out the packages these only recommend: Debian's R packages recommend hundreds of
 others, which would make 1368 packages instead of 531 on a Pi. Shiny Server starts at once and
@@ -2369,12 +2403,13 @@ On a machine with 1 GB of RAM or less, it warns that each open app runs its own 
 
 At the end it checks that Shiny Server runs an app, the sample app `hello`, not only that its
 port answers. Running it again checks the same, makes a missing folder of the apps, starts a
-stopped Shiny Server, and updates Shiny Server when there is a newer version. On a PC that has Ubuntu's
-older package, Posit's takes its place, and the apps in `/srv/shiny-server` and the settings in
-`/etc/shiny-server` stay. sudo asks for the password on the machine (over ssh too, in the same
-terminal). The exit code is 1 if Shiny Server cannot be installed there (on an older system,
-such as Debian 10) or does not run at the end. To serve it over https, with Apache in front,
-run [`shiny_server_https.sh`](#shiny_server_httpssh) afterwards.
+stopped Shiny Server, and updates Shiny Server and typst when there is a newer version. On a
+PC that has Ubuntu's older package, Posit's takes its place, and the apps in
+`/srv/shiny-server` and the settings in `/etc/shiny-server` stay. sudo asks for the password on
+the machine (over ssh too, in the same terminal). The exit code is 1 if Shiny Server cannot be
+installed there (on an older system, such as Debian 10) or does not run at the end; when typst
+cannot be installed, it only warns. To serve it over https, with Apache in front, run
+[`shiny_server_https.sh`](#shiny_server_httpssh) afterwards.
 
 ## shiny_server_https.sh
 
@@ -2885,7 +2920,7 @@ What is different on Windows:
   `-Missing`, `-Dark`, `-RunApp`,
   `-Universe`, `-Quality`, `-Folder`, `-From`, `-Ports`, `-Timeout`, `-Tolerance`, `-Formulas`,
   `-Limit`, `-NoReport`,
-  `-Key`, `-Parallel`, `-Script`, `-Clean`, `-Accept`, `-NoApps`, `-Problems`, `-NoTest`, `-Apps`,
+  `-Key`, `-Parallel`, `-Script`, `-Clean`, `-Accept`, `-NoApps`, `-Problems`, `-NoTest`, `-Test`, `-Apps`,
   `-Name` and `-HttpsPort` for `shiny_server_https.ps1`, `-Root` for `r_manifest_update_all.ps1`, `r_shiny_deploy_all.ps1` and `r_install_dependencies_all.ps1` (or `$env:ROOT`), and `-Site` for
   `sites_check.ps1` (or `$env:SITE`).
 - The logs and working copies that the bash scripts keep in `~/.cache` go to

@@ -242,8 +242,8 @@ function Get-Programs([string]$dir) {
 }
 
 # $neededBy and $programApps tell apart names that differ only in case, as the bash script does
-$hash = @{}; $neededBy = New-Object Collections.Hashtable ([StringComparer]::Ordinal)
-$programApps = New-Object Collections.Hashtable ([StringComparer]::Ordinal)
+$hash = @{}; $neededBy = New-Object 'System.Collections.Generic.Dictionary[string,string]' ([StringComparer]::Ordinal)
+$programApps = New-Object 'System.Collections.Generic.Dictionary[string,string]' ([StringComparer]::Ordinal)
 foreach ($app in $apps) {
   $hash[$app] = Get-Fingerprint $app
   foreach ($package in @(Get-Needs (Join-Path $Root $app))) {

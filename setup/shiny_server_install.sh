@@ -227,10 +227,10 @@ fi
 typst_file=""; typst_newest=""
 if [ -z "$typst_path" ] || [ "$typst_path" = /usr/local/bin/typst ]; then
   case "$arch" in
-    amd64) typst_file=typst-x86_64-unknown-linux-musl.tar.xz ;;
-    arm64) typst_file=typst-aarch64-unknown-linux-musl.tar.xz ;;
+    amd64) typst_file="typst-x86_64-unknown-linux-musl.tar.xz" ;;
+    arm64) typst_file="typst-aarch64-unknown-linux-musl.tar.xz" ;;
     # 32 bits, for ARMv7 and newer: there is none for the ARMv6 of the Pi 1 and the first Pi Zero
-    armhf) [[ "$(uname -m)" =~ ^(armv7l|armv8l|aarch64)$ ]] && typst_file=typst-armv7-unknown-linux-musleabi.tar.xz ;;
+    armhf) [[ "$(uname -m)" =~ ^(armv7l|armv8l|aarch64)$ ]] && typst_file="typst-armv7-unknown-linux-musleabi.tar.xz" ;;
   esac
   if [ -z "$typst_file" ]; then
     # a typst that is there already stays, without a word
