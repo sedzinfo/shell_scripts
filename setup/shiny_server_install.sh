@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Installs Shiny Server, with R and the R packages shiny and rmarkdown, on a Linux machine
-# with apt (Linux Mint, Ubuntu, Debian, Raspberry Pi OS): on this computer, or on another
-# one over ssh. For another machine it sends itself there and runs there, so that machine
-# needs no copy of it. It first shows what the machine has and what it would install, and
-# asks before installing.
+# Installs Shiny Server, with R, the R packages shiny and rmarkdown, and typst, on a Linux
+# machine with apt (Linux Mint, Ubuntu, Debian, Raspberry Pi OS): on this computer, or on
+# another one over ssh. For another machine it sends itself there and runs there, so that
+# machine needs no copy of it. It first shows what the machine has and what it would
+# install, and asks before installing.
 #   shiny_server_install.sh                            this computer
 #   shiny_server_install.sh pi@192.168.2.17            another machine, written as after ssh
 #   shiny_server_install.sh dimitrios@myhost.example.com -p 5000
@@ -14,9 +14,15 @@
 # that release. Posit makes Shiny Server for PCs only, so on a Raspberry Pi (arm64, armhf)
 # Shiny Server, R, shiny and rmarkdown all come ready built from the apt repositories:
 # Debian 12 and later have them (Raspberry Pi OS bookworm and trixie), and so do Ubuntu
-# 24.04 and later. Running it again updates Shiny Server when there is a newer version.
+# 24.04 and later. typst, which golemcat draws its PDF report with, is not an apt package
+# there: it is the newest build of its releases on GitHub for the machine's processor, put
+# in /usr/local/bin, where Shiny Server's apps find it. There is one for PCs and for Pis
+# with ARMv7 or newer, not for the ARMv6 of the Pi 1 and the first Pi Zero. A typst that the
+# apps find elsewhere, such as one from apt, is left as it is. Running it again updates Shiny
+# Server and typst when there is a newer version.
 # The options come before the machine. The exit code is 1 if Shiny Server cannot be
-# installed there, or does not run at the end.
+# installed there, or does not run at the end; when typst cannot be installed, it only
+# warns.
 
 check=0; yes=0; machine_words=()
 # the options come first; from the first other word on, everything is the machine
@@ -94,6 +100,15 @@ fetch() {
 reachable() {
   if command -v curl > /dev/null; then curl -fsIL --max-time 30 "$1" > /dev/null; else wget -q --spider --timeout=30 "$1"; fi
 }
+# where an address sends you on to (its Location), quietly; nothing when it sends you nowhere
+redirect() {
+  if command -v curl > /dev/null; then curl -fsI --max-time 30 "$1"; else wget -qS --spider --max-redirect=0 --timeout=30 "$1" 2>&1; fi |
+    tr -d '\r' | awk 'tolower($1) == "location:" {print $2; exit}'
+}
+# an address into a file, with a progress bar
+download() {
+  if command -v curl > /dev/null; then curl -fL --progress-bar -o "$2" "$1"; else wget -q --show-progress -O "$2" "$1"; fi
+}
 # the version apt would install, or nothing when its repositories do not have the package
 apt_candidate() {
   apt-cache policy "$1" 2> /dev/null | awk '$1 == "Candidate:" && $2 != "(none)" {print $2}'
@@ -119,6 +134,11 @@ if [ -n "$r_version" ]; then
 fi
 pandoc_version=""
 command -v pandoc > /dev/null && pandoc_version=$(pandoc --version 2> /dev/null | awk 'NR == 1 {print $2}')
+# the typst that Shiny Server's apps find, on the PATH that systemd gives services, and its
+# version ("typst 0.15.1 (9dfd3a08)"); no version when it does not run
+typst_path=$(PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin command -v typst)
+typst_version=""
+[ -n "$typst_path" ] && typst_version=$("$typst_path" --version 2> /dev/null | awk 'NR == 1 {print $2}')
 installed=$(installed_version shiny-server)
 running=0
 systemctl is-active --quiet shiny-server 2> /dev/null && running=1
@@ -200,6 +220,35 @@ if [ -z "$origin" ]; then
   exit 1
 fi
 
+# Where typst comes from: it is not an apt package of Mint 22 or Debian 12 and 13, so it is
+# its newest release on GitHub, the build for this processor, one program that needs nothing
+# else. A typst that the apps find elsewhere, such as one from apt, is left as it is, and
+# GitHub is not asked
+typst_file=""; typst_newest=""
+if [ -z "$typst_path" ] || [ "$typst_path" = /usr/local/bin/typst ]; then
+  case "$arch" in
+    amd64) typst_file=typst-x86_64-unknown-linux-musl.tar.xz ;;
+    arm64) typst_file=typst-aarch64-unknown-linux-musl.tar.xz ;;
+    # 32 bits, for ARMv7 and newer: there is none for the ARMv6 of the Pi 1 and the first Pi Zero
+    armhf) [[ "$(uname -m)" =~ ^(armv7l|armv8l|aarch64)$ ]] && typst_file=typst-armv7-unknown-linux-musleabi.tar.xz ;;
+  esac
+  if [ -z "$typst_file" ]; then
+    # a typst that is there already stays, without a word
+    [ -z "$typst_path" ] && echo "${yellow}typst is left out: GitHub has no build of it for this processor ($arch, $(uname -m))${reset}"
+  elif ! command -v curl > /dev/null && ! command -v wget > /dev/null; then
+    echo "${yellow}typst is left out: downloading it needs curl or wget (sudo apt install curl)${reset}"
+  else
+    # the latest release sends you on to its page, .../releases/tag/vX.Y.Z
+    typst_newest=$(redirect https://github.com/typst/typst/releases/latest 2> /dev/null)
+    typst_newest=${typst_newest##*/tag/v}
+    if ! [[ "$typst_newest" =~ ^[0-9][0-9.]*$ ]]; then
+      typst_newest=""
+      echo "${yellow}typst is left out: its newest version could not be found on GitHub" \
+        "(https://github.com/typst/typst/releases/latest)${reset}"
+    fi
+  fi
+fi
+
 # What to install
 apt_packages=()     # from apt
 cran_packages=()    # with install.packages, for all users
@@ -234,6 +283,16 @@ elif dpkg --compare-versions "$installed" lt "$newest"; then
   server=update
 fi
 [ -n "$server" ] && [ "$origin" = apt ] && apt_packages+=(shiny-server)
+typst=""    # install or update, the one in /usr/local/bin
+if [ -n "$typst_newest" ]; then
+  if [ -z "$typst_path" ]; then
+    typst=install
+  elif [ -z "$typst_version" ] || dpkg --compare-versions "$typst_version" lt "$typst_newest"; then
+    typst=update
+  fi
+fi
+# tar unpacks typst's .tar.xz with xz
+[ -n "$typst" ] && ! command -v xz > /dev/null && apt_packages+=(xz-utils)
 
 # What is there, and what it would do
 show() { printf '  %-13s %s\n' "$1" "$2"; }
@@ -241,6 +300,13 @@ show R "${r_version:-not installed}"
 show shiny "$([ "$shiny_version" = - ] && echo "not installed (for all users)" || echo "$shiny_version")"
 show rmarkdown "$([ "$rmarkdown_version" = - ] && echo "not installed (for all users)" || echo "$rmarkdown_version")"
 show pandoc "${pandoc_version:-not installed}"
+if [ -z "$typst_path" ]; then
+  show typst "not installed"
+elif [ "$typst_path" = /usr/local/bin/typst ]; then
+  show typst "${typst_version:-in /usr/local/bin, but it does not run}"
+else
+  show typst "${typst_version:-does not run}, in ${typst_path%/typst} (left as it is)"
+fi
 if [ -n "$installed" ]; then
   show "Shiny Server" "$installed, $([ $running -eq 1 ] && echo "running (port $port)" || echo "not running")"
 else
@@ -252,8 +318,8 @@ make_site=0
 [ -n "$installed" ] && [ ! -d "$site_dir" ] && make_site=1
 
 if [ ${#apt_packages[@]} -eq 0 ] && [ ${#cran_packages[@]} -eq 0 ] && [ -z "$server" ] &&
-  [ $make_site -eq 0 ] && [ $running -eq 1 ]; then
-  echo "Nothing to install: R, shiny, rmarkdown and Shiny Server $installed, the newest, are there"
+  [ $make_site -eq 0 ] && [ $running -eq 1 ] && [ -z "$typst" ]; then
+  echo "Nothing to install: R, shiny, rmarkdown${typst_version:+, typst} and Shiny Server $installed, the newest, are there"
   verify
   exit $?
 fi
@@ -299,6 +365,11 @@ fi
 if [ -n "$installed" ] && [ -z "$server" ] && [ $running -eq 0 ]; then
   echo "  start Shiny Server, now and with the computer"
 fi
+if [ "$typst" = install ]; then
+  echo "  typst $typst_newest from GitHub, into /usr/local/bin (golemcat draws its PDF report with it)"
+elif [ "$typst" = update ]; then
+  echo "  typst $typst_newest in place of ${typst_version:-the one there, which does not run}"
+fi
 if [ "$memory" -lt 1024 ]; then
   echo "${yellow}  With $memory MB of RAM: each app that is open runs its own R, of 100 MB or so, so only"
   echo "  small apps, a few at a time${reset}"
@@ -324,8 +395,8 @@ fi
 # sudo forgets the password after 15 minutes; this keeps it while the script runs
 while kill -0 $$ 2> /dev/null; do sudo -n -v; sleep 60; done > /dev/null 2>&1 &
 keep_sudo=$!
-# the .deb is kept here until the end; apt reads it as its own user (_apt), so the folder is
-# readable by all
+# the .deb and typst's archive are kept here until the end; apt reads the .deb as its own user
+# (_apt), so the folder is readable by all
 tmp=$(mktemp -d)
 chmod 755 "$tmp"
 trap 'kill $keep_sudo 2> /dev/null; rm -rf "$tmp"' EXIT
@@ -367,11 +438,7 @@ if [ "$origin" = posit ] && [ -n "$server" ]; then
   echo
   banner "${bold}Shiny Server $newest from Posit${reset}"
   deb="$tmp/shiny-server-$newest-amd64.deb"
-  if command -v curl > /dev/null; then
-    curl -fL --progress-bar -o "$deb" "$posit/shiny-server-$newest-amd64.deb"
-  else
-    wget -q --show-progress -O "$deb" "$posit/shiny-server-$newest-amd64.deb"
-  fi || failed "Downloading Shiny Server"
+  download "$posit/shiny-server-$newest-amd64.deb" "$deb" || failed "Downloading Shiny Server"
   chmod 644 "$deb"
   apt_get install -y "$deb" || failed "Installing Shiny Server"
 fi
@@ -393,8 +460,31 @@ if [ ! -d "$site_dir" ]; then
   echo "Made $site_dir, the folder of the apps, with the welcome page and the sample apps"
 fi
 
+# typst: the program of its archive, unpacked here, goes where Shiny Server's apps find it.
+# Only golemcat's PDF report needs it, so a failure is a warning and the rest goes on
+typst_done=""
+if [ -n "$typst" ]; then
+  echo
+  banner "${bold}typst $typst_newest from GitHub${reset}"
+  if download "https://github.com/typst/typst/releases/download/v$typst_newest/$typst_file" "$tmp/$typst_file" &&
+    tar -xJf "$tmp/$typst_file" -C "$tmp" "${typst_file%.tar.xz}/typst" &&
+    sudo install -m 755 "$tmp/${typst_file%.tar.xz}/typst" /usr/local/bin/typst; then
+    if /usr/local/bin/typst --version; then
+      typst_done="${green}typst $typst_newest is installed, in /usr/local/bin${reset}"
+    else
+      typst_done="${yellow}typst $typst_newest is in /usr/local/bin, but it does not run; the messages above say why${reset}"
+    fi
+  else
+    typst_done="${yellow}typst $typst_newest was not installed; the messages above say why${reset}"
+  fi
+fi
+
 # Running: started now, and with the computer
 sudo systemctl enable --now shiny-server > /dev/null 2>&1
+echo
+banner "${bold}Summary${reset}"
+# typst first: it leaves the exit code as it is, which is about Shiny Server
+[ -n "$typst_done" ] && echo "$typst_done"
 verify || exit 1
 echo "  Each app is a folder in $site_dir with its app.R, at http://$address:$port/<folder>/"
 echo "  Settings: /etc/shiny-server/shiny-server.conf; logs: /var/log/shiny-server"

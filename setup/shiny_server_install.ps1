@@ -1,9 +1,10 @@
 # .SYNOPSIS
-# Installs Shiny Server, with R and the R packages shiny and rmarkdown, on a Linux machine with
-# apt (Linux Mint, Ubuntu, Debian, Raspberry Pi OS), over ssh. Shiny Server runs on Linux only,
-# so this sends shiny_server_install.sh, which is next to it, to the machine and runs it there:
-# both do the same, with the same questions, and that script says what it installs and from
-# where. It first shows what the machine has and what it would install, and asks before
+# Installs Shiny Server, with R, the R packages shiny and rmarkdown, and typst, on a Linux
+# machine with apt (Linux Mint, Ubuntu, Debian, Raspberry Pi OS), over ssh. Shiny Server runs on
+# Linux only, so this sends shiny_server_install.sh, which is next to it, to the machine and runs
+# it there: both do the same, with the same questions, and that script says what it installs and
+# from where. typst, which golemcat draws its PDF report with, comes from GitHub, into
+# /usr/local/bin. It first shows what the machine has and what it would install, and asks before
 # installing.
 #   shiny_server_install.ps1 pi@192.168.2.17
 #   shiny_server_install.ps1 'dimitrios@myhost.example.com -p 5000'   in quotes, as one argument
@@ -11,7 +12,7 @@
 #   shiny_server_install.ps1 -Yes pi@192.168.2.17      installs without asking first
 # The machine is written as after ssh (as in ~\.ssh\machines.txt), or as user@host:port. ssh is
 # the OpenSSH client of Windows 10 and 11. The exit code is 1 if Shiny Server cannot be installed
-# there, or does not run at the end.
+# there, or does not run at the end; when typst cannot be installed, it only warns.
 
 param(
   [Parameter(Position = 0, ValueFromRemainingArguments = $true)]
