@@ -1,0 +1,15 @@
+#!/bin/sh
+# Makes the .sh files executable in git at each commit, so that they run by name on Linux: a
+# commit from Windows adds a new one as not executable, and then the lint workflow fails. It
+# takes the files that lint checks, and this hook, which Linux would ignore otherwise. Only
+# their mode changes: edits that are not part of the commit stay out of it.
+#
+# To turn it on, once in each clone: git config core.hooksPath .githooks
+# It is plain sh, as the git of GitHub Desktop has no bash.
+
+git ls-files -s '*.sh' .githooks/ ':!lib/' ':!.github/' |
+  while read -r mode hash _ file; do
+    if [ "$mode" = 100644 ]; then
+      git update-index --cacheinfo "100755,$hash,$file" || exit 1
+    fi
+  done

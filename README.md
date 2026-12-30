@@ -3153,6 +3153,11 @@ Invoke-ScriptAnalyzer -Path . -Recurse -Settings ./PSScriptAnalyzerSettings.psd1
 git ls-files -s '*.sh' ':!lib/' ':!.github/' | Select-String '^100644'    # the scripts that are not executable
 ```
 
+On Windows, git adds a new `.sh` as not executable. The hook
+[`pre-commit`](.githooks/pre-commit) makes it executable at each commit, from GitHub Desktop
+too. Each clone needs it turned on once, in this folder:
+`git config core.hooksPath .githooks`.
+
 When a script or this README changes, the workflow also runs
 [`check_scripts.sh`](.github/check_scripts.sh), which reads the scripts and this README,
 without running any of them, and checks the rules they follow: a `.sh` has a `.ps1` next to
@@ -3178,6 +3183,7 @@ On Windows, in PowerShell:
 
 ```powershell
 git clone https://github.com/sedzinfo/shell_scripts.git "$HOME\Documents\GitHub\shell_scripts"
+git -C "$HOME\Documents\GitHub\shell_scripts" config core.hooksPath .githooks  # new .sh files executable in git
 & "$HOME\Documents\GitHub\shell_scripts\setup\path_add.ps1"  # run them by name from any folder
 & "$HOME\Documents\GitHub\shell_scripts\git\git_clone_all.ps1"  # download everything
 git_pull_all.ps1                                                  # later (new window): keep it up to date
