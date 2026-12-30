@@ -140,12 +140,6 @@ are in the README section Checks. Set `SHELL_SCRIPTS_NO_PAUSE=1` (in PowerShell
 - A 404 for a universe (seen once, while R-universe was rebuilding) shows as "No R-universe for
   the owner" and is not tried again. Decide whether it should be.
 
-## The pre-commit hook
-
-- Added 2026-12-30 (`.githooks/pre-commit`). It was tried with the git of GitHub Desktop 4.0.1
-  in scratch clones, not yet with a commit from its window. After the first one, check
-  `git ls-tree HEAD .githooks/`: `100755` means that the hook ran, `100644` that it did not.
-
 ## Copies of the lib helpers
 
 - `branch_of` / `Get-Branch` (the branch, read without `--short`) is copied in `git_pull_all`
