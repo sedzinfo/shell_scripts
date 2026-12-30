@@ -124,9 +124,10 @@ are in the README section Checks. Set `SHELL_SCRIPTS_NO_PAUSE=1` (in PowerShell
 
 - Added 2026-12-30. It ran only with test logs and a stand-in for ssh (bash, PowerShell 5.1 and
   7), not yet on a real machine, nor with mawk, the awk of Z390M.
-- `monitor/ddns_history.sh` must be executable in git, or the `lint` workflow fails. GitHub
-  Desktop drops that, so commit it once from PowerShell, in this folder:
-  `git add monitor/ddns_history.sh; git update-index --chmod=+x monitor/ddns_history.sh; git commit -m "Add ddns_history" -- monitor/ddns_history.sh`
+- `monitor/ddns_history.sh` is not executable in git, so the `lint` workflow fails. GitHub
+  Desktop drops a change of mode, and so does `git commit` on Windows when it is given the name
+  of the file. Commit it from PowerShell, in this folder, with these two commands as they are:
+  `git update-index --chmod=+x monitor/ddns_history.sh; git commit -m "Make ddns_history.sh executable"`
 - The FreeDNS logs of gigabyte and Z390M are in `/tmp`, so each restart deletes them. Decide
   whether their crontabs should write them somewhere else (then `--log` names the file).
 
@@ -142,6 +143,14 @@ are in the README section Checks. Set `SHELL_SCRIPTS_NO_PAUSE=1` (in PowerShell
   Decide whether only the commits that touch the folder of a package should count.
 - A 404 for a universe (seen once, while R-universe was rebuilding) shows as "No R-universe for
   the owner" and is not tried again. Decide whether it should be.
+
+## Executable .sh files
+
+- GitHub Desktop commits every new or renamed `.sh` as not executable, so `lint` fails until
+  that is fixed from a terminal: 7 of its 15 failed runs up to 2026-12-30. A pre-commit hook of
+  one line would set the mode in git by itself. It worked in a scratch clone, with plain git
+  committing the way GitHub Desktop does, but was not tried with GitHub Desktop. Decide whether
+  to add it.
 
 ## Copies of the lib helpers
 
