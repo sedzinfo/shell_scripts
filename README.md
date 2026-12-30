@@ -2240,7 +2240,7 @@ Pictures in ~/shots
 r_shiny_deploy_all.sh dimitrios@myhost.example.com -p 5000      # every app, to that machine
 r_shiny_deploy_all.sh --only golemirt,golemcat pi@192.168.2.17  # only these apps
 r_shiny_deploy_all.sh --check pi@192.168.2.17     # only shows what it would copy
-r_shiny_deploy_all.sh --yes pi@192.168.2.17       # copies (and installs) without asking
+r_shiny_deploy_all.sh --yes pi@192.168.2.17       # copies (and moves and installs) without asking
 r_shiny_deploy_all.sh --no-test pi@192.168.2.17   # does not open the apps at the end
 r_shiny_deploy_all.sh --test pi@192.168.2.17      # only opens the apps: copies and installs nothing
 ROOT=~/Projects r_shiny_deploy_all.sh pi@192.168.2.17
@@ -2248,8 +2248,8 @@ ROOT=~/Projects r_shiny_deploy_all.sh pi@192.168.2.17
 
 Copies the Shiny apps of `~/GitHub` to a machine with Shiny Server, over ssh. An app is a folder
 with `app.R`: the golem apps, which are R packages, and the launcher, a page that lists the apps
-of the machine. Each app goes into the folder that Shiny Server serves apps from (`site_dir` in
-`/etc/shiny-server/shiny-server.conf`), as a folder with the app's name, so `golemirt` is at
+of the machine. Each app goes into `/srv/shiny-server`, the folder that Shiny Server serves apps
+from, as a folder with the app's name, so `golemirt` is at
 `http://<machine>/golemirt/`. The `app.R` of a golem app loads it with `pkgload::load_all()`,
 so Shiny Server runs it from the folder, without installing it. The machine is written as
 after `ssh` (a line of `~/.ssh/machines.txt` works, and so does `user@host:port`); the options
@@ -2257,7 +2257,7 @@ come before it. It first shows what is there and what it would do, and asks:
 
 ```text
 ################################################################################
-gigabyte: Shiny Server 1.5.20.1002-2build1 (active), apps in /opt/shiny-server/samples/sample-apps
+gigabyte: Shiny Server 1.5.20.1002-2build1 (active), apps in /srv/shiny-server
   golemcat             unchanged
   golemcrypto          changed (its .Renviron is not copied)
   golemeurostat        new
@@ -2272,6 +2272,17 @@ Copy 2 app(s), 3.1 MB packed, to gigabyte? [y/N]:
 Install or reinstall 2 R package(s) there for all users (sudo asks for the password there)? [y/N]:
 ```
 
+- **One folder on every machine**: where the settings of Shiny Server
+  (`/etc/shiny-server/shiny-server.conf`) name another folder than `/srv/shiny-server` as
+  `site_dir`, it offers to change that, with sudo. Everything in the old folder moves to
+  `/srv/shiny-server`, also the apps that this script did not copy, but not the sample apps that
+  came with Shiny Server. Then it changes `site_dir` and starts Shiny Server again, so the apps
+  that are open close; their addresses stay the same. Links in `/srv/shiny-server` that lead
+  nowhere are removed, as the list of the apps at `http://<machine>/` ends in an error because
+  of one. If you could copy apps to the old folder without sudo, you become the owner of the new
+  one. When both folders have something of the same name, nothing is changed, and when Shiny
+  Server does not answer afterwards, everything goes back. If you answer no, the apps are copied
+  to the folder that the settings name.
 - **What it copies**: `app.R`, `DESCRIPTION`, `NAMESPACE`, `R/`, `inst/`, `data/` and `www/`,
   without the files git ignores, such as `.Renviron` and its secrets. Tests, articles and the
   site stay here, and so do other files next to `app.R`: an app without a DESCRIPTION keeps
@@ -2318,12 +2329,12 @@ Install or reinstall 2 R package(s) there for all users (sudo asks for the passw
 
 Where you cannot write in the folder of the apps (`/srv/shiny-server` belongs to root), it
 copies with sudo, which asks for the password there. It logs in four times (twice to look, to
-copy, to put the apps in place), and once more to install packages, so with a key
-(`setup/ssh_setup_keys.sh`) no password is typed for ssh. The parts that run on the machine,
+copy, to put the apps in place), and once more each to move the apps and to install packages, so
+with a key (`setup/ssh_setup_keys.sh`) no password is typed for ssh. The parts that run on the machine,
 [`lib/shiny_deploy_server.sh`](lib/shiny_deploy_server.sh) and, for the packages,
 [`lib/r_dependencies_server.sh`](lib/r_dependencies_server.sh), are sent there over ssh, so the
-machine needs no copy of them. The exit code is 1 if an app could not be copied or does not
-start, or a package could not be installed or still does not work.
+machine needs no copy of them. The exit code is 1 if an app could not be copied or moved or does
+not start, or a package could not be installed or still does not work.
 
 ## r_universe_all.sh
 

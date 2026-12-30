@@ -163,12 +163,14 @@ are in the README section Checks. Set `SHELL_SCRIPTS_NO_PAUSE=1` (in PowerShell
   Not run yet: a PC install from Posit's `.deb` (Z390M; sudo asks for a password there, so
   run it from a terminal), and gigabyte, where Posit's 1.5.27 would take the place of
   Ubuntu's 1.5.20 package, and typst 0.15.1 would go in (its `--check`, 2026-12-26). Check
-  afterwards that gigabyte's `shiny-server.conf` (its `site_dir` is
-  `/opt/shiny-server/samples/sample-apps`, left over from an earlier Posit install) and the
-  apps are still there.
+  afterwards that gigabyte's `shiny-server.conf` and the apps are still there.
 
 ## r_shiny_deploy_all
 
+- **Every machine serves its apps from `/srv/shiny-server`** (decided 2026-12-30). gigabyte still
+  serves `/opt/shiny-server/samples/sample-apps`: run the deploy to it from a terminal and
+  answer yes to the move, the first one for real (so far only on stand-ins, without a real
+  sudo). Z390M, MS7760 (192.168.2.14) and the Pi 5 serve the right folder already.
 - Since 2026-12-19 it installs missing packages through `lib/r_dependencies_server.sh`, as
   `r_install_dependencies_all` does. Not run for real yet: a deploy that installs a package.
 - **No app starts on Z390M** (Shiny Server 1.5.26, R 4.6.2): the logs the deploy showed on

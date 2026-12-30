@@ -1,21 +1,24 @@
 #!/usr/bin/env bash
 # Copies the Shiny apps of ~/GitHub to a machine with Shiny Server, over ssh. An app is a
 # folder with app.R: the golem apps, which are R packages, and the launcher, a page that
-# lists the apps of the machine. Each goes into the folder Shiny Server serves its apps from
-# (site_dir in its settings), as a folder of its own name: golemirt is then at
-# http://<machine>/golemirt/. It copies only what the app runs from (app.R, DESCRIPTION,
-# NAMESPACE, R/, inst/, data/, www/), without the files git ignores, such as .Renviron and
-# its secrets. It first shows which apps are new or changed there, and which of the R
-# packages they need are missing there or do not work: it checks them and all they need, as
-# Shiny Server's user (shiny), which runs the apps, loads them. It asks before copying, and
-# before it installs or reinstalls those packages. It also warns when a program that an app
-# names in the SystemRequirements of its DESCRIPTION, such as typst, is missing there. An
-# app that has not changed is not copied again. At the end it opens each app on the machine
-# to see that it starts.
+# lists the apps of the machine. Each goes into /srv/shiny-server, the folder that Shiny
+# Server serves its apps from, as a folder of its own name: golemirt is then at
+# http://<machine>/golemirt/. Where the settings of Shiny Server name another folder
+# (site_dir), it offers to move what is in that one there and to change the settings. It
+# copies only what the app runs from (app.R, DESCRIPTION, NAMESPACE, R/, inst/, data/,
+# www/), without the files git ignores, such as .Renviron and its secrets. It first shows
+# which apps are new or changed there, and which of the R packages they need are missing
+# there or do not work: it checks them and all they need, as Shiny Server's user (shiny),
+# which runs the apps, loads them. It asks before copying, and before it installs or
+# reinstalls those packages. It also warns when a program that an app names in the
+# SystemRequirements of its DESCRIPTION, such as typst, is missing there. An app that has
+# not changed is not copied again. At the end it opens each app on the machine to see that
+# it starts.
 #   r_shiny_deploy_all.sh dimitrios@myhost.example.com -p 5000   every app, to that machine
 #   r_shiny_deploy_all.sh --only golemirt,golemcat pi@192.168.2.17   only these apps
 #   r_shiny_deploy_all.sh --check pi@192.168.2.17     only shows what it would copy
-#   r_shiny_deploy_all.sh --yes pi@192.168.2.17       copies (and installs) without asking
+#   r_shiny_deploy_all.sh --yes pi@192.168.2.17       copies (and moves and installs) without
+#                                                     asking
 #   r_shiny_deploy_all.sh --no-test pi@192.168.2.17   does not open the apps at the end
 #   r_shiny_deploy_all.sh --test pi@192.168.2.17      only opens each app there to see that
 #                                                     it starts: copies and installs nothing
@@ -23,11 +26,11 @@
 # The machine is written as after ssh (a line of ~/.ssh/machines.txt works), or as
 # user@host:port; the options come before it. setup/shiny_server_install.sh installs Shiny
 # Server there, and typst. It logs in four times (twice to look, to copy, to put the apps
-# in place), and once more to install packages, so use a key (setup/ssh_setup_keys.sh) to
-# type no password. The packages are installed as r_install_dependencies_all.sh does, with
-# the system packages (apt) they need. Needs ssh, scp, tar and git. The exit code is 1 if an
-# app could not be copied or does not start, or a package could not be installed or still
-# does not work.
+# in place), and once more each to move the apps and to install packages, so use a key
+# (setup/ssh_setup_keys.sh) to type no password. The packages are installed as
+# r_install_dependencies_all.sh does, with the system packages (apt) they need. Needs ssh,
+# scp, tar and git. The exit code is 1 if an app could not be copied or moved or does not
+# start, or a package could not be installed or still does not work.
 
 # the functions that several scripts share
 # shellcheck source-path=SCRIPTDIR
@@ -236,6 +239,8 @@ if [ $code -ne 0 ] || [ -z "$site" ]; then
 fi
 read -r server running <<< "$(value server)"
 url=$(value url); public=$(value public)
+# the folder that every machine serves its apps from, when this one serves another
+new_site=$(value move)
 
 # the machine is the title of what follows
 banner "${bold}${host}${reset}: Shiny Server $server ($running), apps in $site$([ "$(value writable)" = 1 ] || echo ", copied with sudo")"
@@ -302,7 +307,7 @@ if [ "$test" = only ]; then
 fi
 
 would=""; [ $check -eq 1 ] && would="would copy"
-if [ ${#to_copy[@]} -eq 0 ] && [ ${#problems[@]} -eq 0 ]; then
+if [ ${#to_copy[@]} -eq 0 ] && [ ${#problems[@]} -eq 0 ] && [ -z "$new_site" ]; then
   echo "${green}Nothing to copy: the apps there are the same as here${reset}"
   echo "${grey}(--test opens them to see that they start)${reset}"
   echo
@@ -327,6 +332,7 @@ if [ ${#to_copy[@]} -gt 0 ]; then
 fi
 
 if [ $check -eq 1 ]; then
+  [ -n "$new_site" ] && echo "It would move the apps there to $new_site, and serve them from it"
   [ ${#to_copy[@]} -gt 0 ] && echo "It would copy ${#to_copy[@]} app(s), $size packed"
   echo "Nothing was copied (--check)"
   echo
@@ -334,10 +340,15 @@ if [ $check -eq 1 ]; then
   totals apps ${#to_copy[@]} 0 $((${#apps[@]} - ${#to_copy[@]})) "$would"
   exit 0
 fi
-install=0
+install=0; move=0
 if [ $yes -eq 0 ]; then
   if [ ! -t 0 ]; then
     echo "Not a terminal, so nothing can be asked: add --yes to copy"; exit 1
+  fi
+  # without it the apps are copied to the folder that the machine serves now
+  if [ -n "$new_site" ] &&
+    yes_no "Move the apps there to $new_site, and serve them from it (sudo asks for the password there; open apps close)?"; then
+    move=1
   fi
   if [ ${#to_copy[@]} -gt 0 ] && ! yes_no "Copy ${#to_copy[@]} app(s), $size packed, to $host?"; then
     to_copy=(); bundle=-
@@ -346,14 +357,26 @@ if [ $yes -eq 0 ]; then
     yes_no "Install or reinstall ${#problems[@]} R package(s) there for all users (sudo asks for the password there)?"; then
     install=1
   fi
-  if [ ${#to_copy[@]} -eq 0 ] && [ $install -eq 0 ]; then
+  if [ ${#to_copy[@]} -eq 0 ] && [ $install -eq 0 ] && [ $move -eq 0 ]; then
     echo "Nothing was copied"; exit 0
   fi
 else
   [ ${#problems[@]} -gt 0 ] && install=1
+  [ -n "$new_site" ] && move=1
 fi
 
-# the packages first, so that the apps find them when they start. The part there gets the
+# the folder of the apps first: the part there copies to the one that the settings name
+if [ $move -eq 1 ]; then
+  run_there "$server_part" move
+  code=$?
+  if [ $code -eq 255 ]; then
+    echo "${red}ssh could not log in to ${machine_words[*]}, or lost the connection${reset}"; exit 1
+  fi
+  [ $code -eq 0 ] || exit 1
+  echo
+fi
+
+# then the packages, so that the apps find them when they start. The part there gets the
 # packages the apps need, as for the look: it checks them again itself and installs or
 # reinstalls those with a problem
 packages_failed=0

@@ -1,33 +1,35 @@
 # .SYNOPSIS
 # Copies the Shiny apps of Documents\GitHub to a machine with Shiny Server, over ssh. An app is
 # a folder with app.R: the golem apps, which are R packages, and the launcher, a page that lists
-# the apps of the machine. Each goes into the folder Shiny Server serves its apps from (site_dir
-# in its settings), as a folder of its own name: golemirt is then at http://<machine>/golemirt/.
-# It copies only what the app runs from (app.R, DESCRIPTION, NAMESPACE, R/, inst/, data/, www/),
-# without the files git ignores, such as .Renviron and its secrets. It first shows which apps are
-# new or changed there, and which of the R packages they need are missing there or do not work:
-# it checks them and all they need, as Shiny Server's user (shiny), which runs the apps, loads
-# them. It asks before copying, and before it installs or reinstalls those packages. It also
-# warns when a program that an app names in the SystemRequirements of its DESCRIPTION, such as
-# typst, is missing there. An app that has not changed is not copied again. At the end it opens
-# each app on the machine to see that it starts.
+# the apps of the machine. Each goes into /srv/shiny-server, the folder that Shiny Server serves
+# its apps from, as a folder of its own name: golemirt is then at http://<machine>/golemirt/.
+# Where the settings of Shiny Server name another folder (site_dir), it offers to move what is in
+# that one there and to change the settings. It copies only what the app runs from (app.R,
+# DESCRIPTION, NAMESPACE, R/, inst/, data/, www/), without the files git ignores, such as the
+# secrets in .Renviron. It first shows which apps are new or changed there, and which of the
+# R packages they need are missing there or do not work: it checks them and all they need, as
+# Shiny Server's user (shiny), which runs the apps, loads them. It asks before copying, and before
+# it installs or reinstalls those packages. It also warns when a program that an app names in the
+# SystemRequirements of its DESCRIPTION, such as typst, is missing there. An app that has not
+# changed is not copied again. At the end it opens each app on the machine to see that it starts.
 #   r_shiny_deploy_all.ps1 'dimitrios@myhost.example.com -p 5000'   in quotes, as one argument
 #   r_shiny_deploy_all.ps1 -Only golemirt,golemcat pi@192.168.2.17   only these apps
 #   r_shiny_deploy_all.ps1 -Check pi@192.168.2.17     only shows what it would copy
-#   r_shiny_deploy_all.ps1 -Yes pi@192.168.2.17       copies (and installs) without asking
+#   r_shiny_deploy_all.ps1 -Yes pi@192.168.2.17       copies (and moves and installs) without
+#                                                     asking
 #   r_shiny_deploy_all.ps1 -NoTest pi@192.168.2.17    does not open the apps at the end
 #   r_shiny_deploy_all.ps1 -Test pi@192.168.2.17      only opens each app there to see that it
 #                                                     starts: copies and installs nothing
 # Another folder than Documents\GitHub: r_shiny_deploy_all.ps1 -Root ~\Projects pi@192.168.2.17
 # The machine is written as after ssh (as in ~\.ssh\machines.txt), or as user@host:port.
 # setup\shiny_server_install.ps1 installs Shiny Server there, and typst. It logs in four times
-# (twice to look, to copy, to put the apps in place), and once more to install packages, so use
-# a key (setup\ssh_setup_keys.ps1) to type no password. The packages are installed as
-# r_install_dependencies_all.ps1 does, with the system packages (apt) they need. Needs ssh, scp
-# and tar (all part of Windows 10 and 11) and git. The parts that run on the machine are
-# lib\shiny_deploy_server.sh and lib\r_dependencies_server.sh, the same as for
-# r_shiny_deploy_all.sh. The exit code is 1 if an app could not be copied or does not start, or
-# a package could not be installed or still does not work.
+# (twice to look, to copy, to put the apps in place), and once more each to move the apps and to
+# install packages, so use a key (setup\ssh_setup_keys.ps1) to type no password. The packages are
+# installed as r_install_dependencies_all.ps1 does, with the system packages (apt) they need.
+# Needs ssh, scp and tar (all part of Windows 10 and 11) and git. The parts that run on the
+# machine are lib\shiny_deploy_server.sh and lib\r_dependencies_server.sh, the same as for
+# r_shiny_deploy_all.sh. The exit code is 1 if an app could not be copied or moved or does not
+# start, or a package could not be installed or still does not work.
 
 param(
   [Parameter(Position = 0, ValueFromRemainingArguments = $true)]
@@ -289,6 +291,8 @@ if ($code -ne 0 -or -not $site) {
 }
 $server, $running = (Get-Value 'server') -split ' ', 2
 $url = Get-Value 'url'; $public = Get-Value 'public'
+# the folder that every machine serves its apps from, when this one serves another
+$newSite = Get-Value 'move'
 
 $sudoNote = ''
 if ((Get-Value 'writable') -ne '1') { $sudoNote = ', copied with sudo' }
@@ -370,7 +374,7 @@ if ($Test) {
 }
 
 $would = if ($Check) { 'would copy' } else { '' }
-if ($toCopy.Count -eq 0 -and $problems.Count -eq 0) {
+if ($toCopy.Count -eq 0 -and $problems.Count -eq 0 -and -not $newSite) {
   Write-Host 'Nothing to copy: the apps there are the same as here' -ForegroundColor Green
   Write-Host '(-Test opens them to see that they start)' -ForegroundColor DarkGray
   Write-Host ''
@@ -394,6 +398,7 @@ try {
   }
 
   if ($Check) {
+    if ($newSite) { Write-Host "It would move the apps there to $newSite, and serve them from it" }
     if ($toCopy.Count -gt 0) { Write-Host "It would copy $($toCopy.Count) app(s), $size packed" }
     Write-Host 'Nothing was copied (-Check)'
     Write-Host ''
@@ -401,10 +406,15 @@ try {
     Write-Totals 'apps' $toCopy.Count 0 ($apps.Count - $toCopy.Count) $would
     exit 0
   }
-  $install = 0
+  $install = 0; $move = $false
   if (-not $Yes) {
     if ([Console]::IsInputRedirected) {
       Write-Host 'Not a terminal, so nothing can be asked: add -Yes to copy'; exit 1
+    }
+    # without it the apps are copied to the folder that the machine serves now
+    if ($newSite -and
+      (Test-Yes "Move the apps there to $newSite, and serve them from it (sudo asks for the password there; open apps close)?")) {
+      $move = $true
     }
     if ($toCopy.Count -gt 0 -and -not (Test-Yes "Copy $($toCopy.Count) app(s), $size packed, to ${hostName}?")) {
       $toCopy = @(); $bundle = '-'
@@ -413,12 +423,24 @@ try {
       (Test-Yes "Install or reinstall $($problems.Count) R package(s) there for all users (sudo asks for the password there)?")) {
       $install = 1
     }
-    if ($toCopy.Count -eq 0 -and $install -eq 0) { Write-Host 'Nothing was copied'; exit 0 }
-  } elseif ($problems.Count -gt 0) {
-    $install = 1
+    if ($toCopy.Count -eq 0 -and $install -eq 0 -and -not $move) { Write-Host 'Nothing was copied'; exit 0 }
+  } else {
+    if ($problems.Count -gt 0) { $install = 1 }
+    if ($newSite) { $move = $true }
   }
 
-  # the packages first, so that the apps find them when they start. The part there gets the
+  # the folder of the apps first: the part there copies to the one that the settings name
+  if ($move) {
+    Invoke-RemoteScript $target $serverPart @('move')
+    $code = $LASTEXITCODE
+    if ($code -eq 255) {
+      Write-Host "ssh could not log in to $($Machine[0]), or lost the connection" -ForegroundColor Red; exit 1
+    }
+    if ($code -ne 0) { exit 1 }
+    Write-Host ''
+  }
+
+  # then the packages, so that the apps find them when they start. The part there gets the
   # packages the apps need, as for the look: it checks them again itself and installs or
   # reinstalls those with a problem
   $packagesFailed = $false

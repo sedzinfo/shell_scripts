@@ -2,12 +2,16 @@
 # The part of r/r_shiny_deploy_all.sh (and .ps1) that runs on the machine with Shiny Server.
 # They send this file there over ssh, packed into the command line, so that machine needs
 # no copy of it; it is not run by hand. Lists are written with commas, as the command line
-# of Windows changes words in quotes, and - is an empty list. Two steps:
+# of Windows changes words in quotes, and - is an empty list. Three steps:
 #   state APPS PROGRAMS   what the machine has, one fact a line: its name, Shiny Server,
-#                         the folder of the apps and whether you can write in it, the
-#                         addresses of the apps, the path of each of PROGRAMS as the apps
-#                         find it (- for none), and the fingerprint of each of APPS copied
-#                         there before
+#                         the folder of the apps and whether you can write in it, the folder
+#                         they belong in when it is another one (see move), the addresses of
+#                         the apps, the path of each of PROGRAMS as the apps find it (- for
+#                         none), and the fingerprint of each of APPS copied there before
+#   move                  makes /srv/shiny-server the folder of the apps: moves there what is
+#                         in the one that the settings name, names it in the settings
+#                         (site_dir) and starts Shiny Server again. When Shiny Server does
+#                         not answer then, everything goes back
 #   deploy BUNDLE TEST APPS [APP=FINGERPRINT ...]
 #                         puts each APP of BUNDLE (a .tar.gz with one folder per app) in the
 #                         folder of the apps, in place of the one there; and, when TEST is 1,
@@ -43,6 +47,9 @@ conf=/etc/shiny-server/shiny-server.conf
 setting() { awk -v key="$1" '$1 == key {sub(/;.*/, "", $2); print $2; exit}' "$conf" 2> /dev/null; }
 site=$(setting site_dir); site=${site:-/srv/shiny-server}
 port=$(setting listen); port=${port:-3838}
+# the folder that every machine serves its apps from, which is Shiny Server's own choice
+common=/srv/shiny-server
+in_common() { [ "$(readlink -f "$site")" = "$(readlink -f "$common")" ]; }
 log_dir=$(setting log_dir); log_dir=${log_dir:-/var/log/shiny-server}
 
 if [ "$step" = state ]; then
@@ -61,6 +68,7 @@ if [ "$step" = state ]; then
     "$(systemctl is-active shiny-server 2> /dev/null || echo unknown)"
   echo "site $site"
   echo "writable $([ -w "$site" ] && echo 1 || echo 0)"
+  in_common || echo "move $common"
   # where the apps are: the address on the tailnet when Tailscale is there, otherwise the
   # first one of the machine; without the port when a web server (Apache, nginx) in front
   # passes port 80 on to Shiny Server
@@ -91,6 +99,72 @@ if [ "$step" = state ]; then
       echo "app $app none"
     fi
   done
+  exit 0
+fi
+
+if [ "$step" = move ]; then
+  in_common && { echo "The apps are in $common already"; exit 0; }
+  echo
+  banner "${bold}Moving the apps from $site to $common${reset}"
+  refuse() { echo "${red}$1, so nothing was changed${reset}"; exit 1; }
+  # the settings can be a link to another file, and so can the folder be one to another folder
+  settings=$(readlink -f "$conf"); old=$(readlink -f "$site")
+  [ "$(grep -cE '^[[:space:]]*site_dir[[:space:]]' "$settings")" -eq 1 ] ||
+    refuse "$settings names more than one site_dir"
+  [ -r "$old" ] || refuse "You cannot see what is in $site"
+  # all there is moves, but the sample apps that came with Shiny Server
+  samples=$(dpkg -L shiny-server 2> /dev/null)
+  shopt -s nullglob dotglob
+  names=(); both=(); dead=()
+  for path in "$old"/*; do
+    grep -qxF -- "$path" <<< "$samples" && continue
+    name=${path##*/}; names+=("$name")
+    if [ -e "$common/$name" ] || [ -L "$common/$name" ]; then both+=("$name"); fi
+  done
+  [ ${#both[@]} -eq 0 ] || refuse "$site and $common both have ${both[*]}"
+  # links that lead nowhere, such as one to the welcome page of an older Shiny Server: the
+  # list of the apps, which Shiny Server shows at /, ends in an error because of one
+  for path in "$common"/*; do
+    if [ -L "$path" ] && [ ! -e "$path" ]; then dead+=("$path"); fi
+  done
+  # sudo asks for the password here, once, where it needs one
+  sudo true || refuse "sudo did not run"
+  sudo mkdir -p "$common" || refuse "$common could not be made"
+
+  # names a folder as site_dir in the settings; the rest of the line stays as it is
+  set_site() { sudo sed -i -E "s|^([[:space:]]*site_dir[[:space:]]+)[^;[:space:]]+|\1$1|" "$settings"; }
+  # whether Shiny Server starts again and answers, which it does not with settings it refuses
+  starts_again() {
+    sudo systemctl restart shiny-server || return 1
+    for _ in $(seq 30); do
+      (exec 3<> "/dev/tcp/127.0.0.1/$port") 2> /dev/null && return 0
+      sleep 1
+    done
+    return 1
+  }
+  moved=()
+  undo() {
+    echo "${red}$1, so everything goes back to $site${reset}"
+    for name in "${moved[@]}"; do
+      sudo mv -T "$common/$name" "$old/$name" || echo "${red}  $name is still in $common${reset}"
+    done
+    set_site "$site"
+    starts_again || echo "${red}Shiny Server does not answer: journalctl -u shiny-server says why${reset}"
+    exit 1
+  }
+  for name in "${names[@]}"; do
+    sudo mv -T "$old/$name" "$common/$name" || undo "$name could not be moved"
+    echo "  moved    $name"; moved+=("$name")
+  done
+  set_site "$common" || undo "$settings could not be changed"
+  starts_again || undo "Shiny Server does not answer with the new folder"
+  for path in "${dead[@]}"; do
+    target=$(readlink "$path")
+    sudo rm "$path" && echo "  removed  ${path##*/}, a link to $target, which is not there"
+  done
+  # where you could copy apps without sudo, you still can
+  if [ -w "$old" ] && [ ! -w "$common" ]; then sudo chown "$(id -un)" "$common"; fi
+  echo "${green}Shiny Server serves $common now${reset} (site_dir in $settings)"
   exit 0
 fi
 
