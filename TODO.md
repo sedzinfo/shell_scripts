@@ -171,6 +171,10 @@ are in the README section Checks. Set `SHELL_SCRIPTS_NO_PAUSE=1` (in PowerShell
   serves `/opt/shiny-server/samples/sample-apps`: run the deploy to it from a terminal and
   answer yes to the move, the first one for real (so far only on stand-ins, without a real
   sudo). Z390M, MS7760 (192.168.2.14) and the Pi 5 serve the right folder already.
+- **`http://<machine>/` opens the launcher** instead of Shiny Server's welcome page (2026-12-30),
+  so far only on stand-ins. MS7760, Z390M and the Pi 5 still have the welcome page: run the deploy
+  to each from a terminal and answer yes. On Z390M fix its library first (below), as the launcher
+  does not start there.
 - Since 2026-12-19 it installs missing packages through `lib/r_dependencies_server.sh`, as
   `r_install_dependencies_all` does. Not run for real yet: a deploy that installs a package.
 - **No app starts on Z390M** (Shiny Server 1.5.26, R 4.6.2): the logs the deploy showed on

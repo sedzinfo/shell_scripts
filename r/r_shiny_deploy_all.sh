@@ -12,13 +12,13 @@
 # which runs the apps, loads them. It asks before copying, and before it installs or
 # reinstalls those packages. It also warns when a program that an app names in the
 # SystemRequirements of its DESCRIPTION, such as typst, is missing there. An app that has
-# not changed is not copied again. At the end it opens each app on the machine to see that
-# it starts.
+# not changed is not copied again. Where http://<machine>/ still shows the welcome page of
+# Shiny Server, it offers to list the apps there, with the launcher. At the end it opens each
+# app on the machine to see that it starts.
 #   r_shiny_deploy_all.sh dimitrios@myhost.example.com -p 5000   every app, to that machine
 #   r_shiny_deploy_all.sh --only golemirt,golemcat pi@192.168.2.17   only these apps
 #   r_shiny_deploy_all.sh --check pi@192.168.2.17     only shows what it would copy
-#   r_shiny_deploy_all.sh --yes pi@192.168.2.17       copies (and moves and installs) without
-#                                                     asking
+#   r_shiny_deploy_all.sh --yes pi@192.168.2.17       answers yes to all it would ask
 #   r_shiny_deploy_all.sh --no-test pi@192.168.2.17   does not open the apps at the end
 #   r_shiny_deploy_all.sh --test pi@192.168.2.17      only opens each app there to see that
 #                                                     it starts: copies and installs nothing
@@ -30,7 +30,8 @@
 # (setup/ssh_setup_keys.sh) to type no password. The packages are installed as
 # r_install_dependencies_all.sh does, with the system packages (apt) they need. Needs ssh,
 # scp, tar and git. The exit code is 1 if an app could not be copied or moved or does not
-# start, or a package could not be installed or still does not work.
+# start, the welcome page could not be replaced, or a package could not be installed or still
+# does not work.
 
 # the functions that several scripts share
 # shellcheck source-path=SCRIPTDIR
@@ -241,6 +242,8 @@ read -r server running <<< "$(value server)"
 url=$(value url); public=$(value public)
 # the folder that every machine serves its apps from, when this one serves another
 new_site=$(value move)
+# whether the first page of a folder there is the welcome page of Shiny Server
+welcomes() { grep -qxF "welcome $1" <<< "$state"; }
 
 # the machine is the title of what follows
 banner "${bold}${host}${reset}: Shiny Server $server ($running), apps in $site$([ "$(value writable)" = 1 ] || echo ", copied with sudo")"
@@ -297,7 +300,7 @@ fi
 # --test: only opens each app there, with nothing copied or installed. The part there ends
 # with the summary
 if [ "$test" = only ]; then
-  run_there "$server_part" deploy - only "$apps_list"
+  run_there "$server_part" deploy - only 0 "$apps_list"
   code=$?
   if [ $code -eq 255 ]; then
     echo "${red}ssh could not log in to ${machine_words[*]}, or lost the connection${reset}"; exit 1
@@ -307,7 +310,7 @@ if [ "$test" = only ]; then
 fi
 
 would=""; [ $check -eq 1 ] && would="would copy"
-if [ ${#to_copy[@]} -eq 0 ] && [ ${#problems[@]} -eq 0 ] && [ -z "$new_site" ]; then
+if [ ${#to_copy[@]} -eq 0 ] && [ ${#problems[@]} -eq 0 ] && [ -z "$new_site" ] && ! welcomes "$site"; then
   echo "${green}Nothing to copy: the apps there are the same as here${reset}"
   echo "${grey}(--test opens them to see that they start)${reset}"
   echo
@@ -334,13 +337,14 @@ fi
 if [ $check -eq 1 ]; then
   [ -n "$new_site" ] && echo "It would move the apps there to $new_site, and serve them from it"
   [ ${#to_copy[@]} -gt 0 ] && echo "It would copy ${#to_copy[@]} app(s), $size packed"
+  welcomes "${new_site:-$site}" && echo "It would list the apps at $url, in place of Shiny Server's welcome page"
   echo "Nothing was copied (--check)"
   echo
   banner "${bold}Summary${reset}"
   totals apps ${#to_copy[@]} 0 $((${#apps[@]} - ${#to_copy[@]})) "$would"
   exit 0
 fi
-install=0; move=0
+install=0; move=0; first=0
 if [ $yes -eq 0 ]; then
   if [ ! -t 0 ]; then
     echo "Not a terminal, so nothing can be asked: add --yes to copy"; exit 1
@@ -353,16 +357,22 @@ if [ $yes -eq 0 ]; then
   if [ ${#to_copy[@]} -gt 0 ] && ! yes_no "Copy ${#to_copy[@]} app(s), $size packed, to $host?"; then
     to_copy=(); bundle=-
   fi
+  # the first page of the folder that the machine will serve
+  served=$site; [ $move -eq 1 ] && served=$new_site
+  if welcomes "$served" && yes_no "List the apps at $url, in place of Shiny Server's welcome page?"; then
+    first=1
+  fi
   if [ ${#problems[@]} -gt 0 ] &&
     yes_no "Install or reinstall ${#problems[@]} R package(s) there for all users (sudo asks for the password there)?"; then
     install=1
   fi
-  if [ ${#to_copy[@]} -eq 0 ] && [ $install -eq 0 ] && [ $move -eq 0 ]; then
+  if [ ${#to_copy[@]} -eq 0 ] && [ $install -eq 0 ] && [ $move -eq 0 ] && [ $first -eq 0 ]; then
     echo "Nothing was copied"; exit 0
   fi
 else
   [ ${#problems[@]} -gt 0 ] && install=1
   [ -n "$new_site" ] && move=1
+  welcomes "${new_site:-$site}" && first=1
 fi
 
 # the folder of the apps first: the part there copies to the one that the settings name
@@ -403,7 +413,7 @@ fi
 # in place there. The part there ends with the summary
 pairs=()
 for app in "${to_copy[@]}"; do pairs+=("$app=${hash[$app]}"); done
-run_there "$server_part" deploy "$remote_bundle" "$test" "$apps_list" "${pairs[@]}"
+run_there "$server_part" deploy "$remote_bundle" "$test" "$first" "$apps_list" "${pairs[@]}"
 code=$?
 if [ $code -eq 255 ]; then
   echo "${red}ssh could not log in to ${machine_words[*]}, or lost the connection${reset}"; exit 1

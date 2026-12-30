@@ -2240,7 +2240,7 @@ Pictures in ~/shots
 r_shiny_deploy_all.sh dimitrios@myhost.example.com -p 5000      # every app, to that machine
 r_shiny_deploy_all.sh --only golemirt,golemcat pi@192.168.2.17  # only these apps
 r_shiny_deploy_all.sh --check pi@192.168.2.17     # only shows what it would copy
-r_shiny_deploy_all.sh --yes pi@192.168.2.17       # copies (and moves and installs) without asking
+r_shiny_deploy_all.sh --yes pi@192.168.2.17       # answers yes to all it would ask
 r_shiny_deploy_all.sh --no-test pi@192.168.2.17   # does not open the apps at the end
 r_shiny_deploy_all.sh --test pi@192.168.2.17      # only opens the apps: copies and installs nothing
 ROOT=~/Projects r_shiny_deploy_all.sh pi@192.168.2.17
@@ -2295,6 +2295,11 @@ Install or reinstall 2 R package(s) there for all users (sudo asks for the passw
   machine as a card, on a page with the look of https://sedzinfo.github.io/. It is copied as
   the other apps are, to `http://<machine>/launcher/`, and it looks for the apps at each visit,
   so a new app shows up there without copying the launcher again.
+- **The first page**: a new Shiny Server shows a welcome page at `http://<machine>/`, which hides
+  the apps. Where that page is still there, the script offers to list the apps at that address: an
+  `index.html` in the folder of the apps opens the launcher. Where the launcher is not there, the
+  welcome page only goes away, and Shiny Server lists the folders of the apps itself. A first page
+  of your own stays as it is.
 - **Only what changed**: an app's fingerprint (the SHA-256 of its files) is kept there in
   `.deploy_hash`, and an app that has not changed is not copied again. A new copy takes the
   place of the old folder at once, and Shiny Server starts the new app for new visitors.
@@ -2334,7 +2339,8 @@ with a key (`setup/ssh_setup_keys.sh`) no password is typed for ssh. The parts t
 [`lib/shiny_deploy_server.sh`](lib/shiny_deploy_server.sh) and, for the packages,
 [`lib/r_dependencies_server.sh`](lib/r_dependencies_server.sh), are sent there over ssh, so the
 machine needs no copy of them. The exit code is 1 if an app could not be copied or moved or does
-not start, or a package could not be installed or still does not work.
+not start, the welcome page could not be replaced, or a package could not be installed or still
+does not work.
 
 ## r_universe_all.sh
 

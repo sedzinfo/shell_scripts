@@ -11,12 +11,13 @@
 # Shiny Server's user (shiny), which runs the apps, loads them. It asks before copying, and before
 # it installs or reinstalls those packages. It also warns when a program that an app names in the
 # SystemRequirements of its DESCRIPTION, such as typst, is missing there. An app that has not
-# changed is not copied again. At the end it opens each app on the machine to see that it starts.
+# changed is not copied again. Where http://<machine>/ still shows the welcome page of Shiny
+# Server, it offers to list the apps there, with the launcher. At the end it opens each app on the
+# machine to see that it starts.
 #   r_shiny_deploy_all.ps1 'dimitrios@myhost.example.com -p 5000'   in quotes, as one argument
 #   r_shiny_deploy_all.ps1 -Only golemirt,golemcat pi@192.168.2.17   only these apps
 #   r_shiny_deploy_all.ps1 -Check pi@192.168.2.17     only shows what it would copy
-#   r_shiny_deploy_all.ps1 -Yes pi@192.168.2.17       copies (and moves and installs) without
-#                                                     asking
+#   r_shiny_deploy_all.ps1 -Yes pi@192.168.2.17       answers yes to all it would ask
 #   r_shiny_deploy_all.ps1 -NoTest pi@192.168.2.17    does not open the apps at the end
 #   r_shiny_deploy_all.ps1 -Test pi@192.168.2.17      only opens each app there to see that it
 #                                                     starts: copies and installs nothing
@@ -29,7 +30,8 @@
 # Needs ssh, scp and tar (all part of Windows 10 and 11) and git. The parts that run on the
 # machine are lib\shiny_deploy_server.sh and lib\r_dependencies_server.sh, the same as for
 # r_shiny_deploy_all.sh. The exit code is 1 if an app could not be copied or moved or does not
-# start, or a package could not be installed or still does not work.
+# start, the welcome page could not be replaced, or a package could not be installed or still does
+# not work.
 
 param(
   [Parameter(Position = 0, ValueFromRemainingArguments = $true)]
@@ -293,6 +295,10 @@ $server, $running = (Get-Value 'server') -split ' ', 2
 $url = Get-Value 'url'; $public = Get-Value 'public'
 # the folder that every machine serves its apps from, when this one serves another
 $newSite = Get-Value 'move'
+# the folder it serves once the apps have moved, and whether the first page of a folder there is
+# the welcome page of Shiny Server
+$willServe = if ($newSite) { $newSite } else { $site }
+function Test-Welcome([string]$folder) { return $state -ccontains "welcome $folder" }
 
 $sudoNote = ''
 if ((Get-Value 'writable') -ne '1') { $sudoNote = ', copied with sudo' }
@@ -364,7 +370,7 @@ if ($noPrograms.Count -gt 0) {
 # -Test: only opens each app there, with nothing copied or installed. The part there ends with
 # the summary
 if ($Test) {
-  Invoke-RemoteScript $target $serverPart @('deploy', '-', 'only', $appsList)
+  Invoke-RemoteScript $target $serverPart @('deploy', '-', 'only', 0, $appsList)
   $code = $LASTEXITCODE
   if ($code -eq 255) {
     Write-Host "ssh could not log in to $($Machine[0]), or lost the connection" -ForegroundColor Red; exit 1
@@ -374,7 +380,7 @@ if ($Test) {
 }
 
 $would = if ($Check) { 'would copy' } else { '' }
-if ($toCopy.Count -eq 0 -and $problems.Count -eq 0 -and -not $newSite) {
+if ($toCopy.Count -eq 0 -and $problems.Count -eq 0 -and -not $newSite -and -not (Test-Welcome $site)) {
   Write-Host 'Nothing to copy: the apps there are the same as here' -ForegroundColor Green
   Write-Host '(-Test opens them to see that they start)' -ForegroundColor DarkGray
   Write-Host ''
@@ -400,13 +406,14 @@ try {
   if ($Check) {
     if ($newSite) { Write-Host "It would move the apps there to $newSite, and serve them from it" }
     if ($toCopy.Count -gt 0) { Write-Host "It would copy $($toCopy.Count) app(s), $size packed" }
+    if (Test-Welcome $willServe) { Write-Host "It would list the apps at $url, in place of Shiny Server's welcome page" }
     Write-Host 'Nothing was copied (-Check)'
     Write-Host ''
     Write-Banner 'Summary'
     Write-Totals 'apps' $toCopy.Count 0 ($apps.Count - $toCopy.Count) $would
     exit 0
   }
-  $install = 0; $move = $false
+  $install = 0; $move = $false; $first = 0
   if (-not $Yes) {
     if ([Console]::IsInputRedirected) {
       Write-Host 'Not a terminal, so nothing can be asked: add -Yes to copy'; exit 1
@@ -419,14 +426,20 @@ try {
     if ($toCopy.Count -gt 0 -and -not (Test-Yes "Copy $($toCopy.Count) app(s), $size packed, to ${hostName}?")) {
       $toCopy = @(); $bundle = '-'
     }
+    # the first page of the folder that the machine will serve
+    if (-not $move) { $willServe = $site }
+    if ((Test-Welcome $willServe) -and (Test-Yes "List the apps at $url, in place of Shiny Server's welcome page?")) {
+      $first = 1
+    }
     if ($problems.Count -gt 0 -and
       (Test-Yes "Install or reinstall $($problems.Count) R package(s) there for all users (sudo asks for the password there)?")) {
       $install = 1
     }
-    if ($toCopy.Count -eq 0 -and $install -eq 0 -and -not $move) { Write-Host 'Nothing was copied'; exit 0 }
+    if ($toCopy.Count -eq 0 -and $install -eq 0 -and -not $move -and $first -eq 0) { Write-Host 'Nothing was copied'; exit 0 }
   } else {
     if ($problems.Count -gt 0) { $install = 1 }
     if ($newSite) { $move = $true }
+    if (Test-Welcome $willServe) { $first = 1 }
   }
 
   # the folder of the apps first: the part there copies to the one that the settings name
@@ -472,7 +485,7 @@ try {
   $pairs = @(foreach ($app in $toCopy) { "$app=$($hash[$app])" })
   $testMode = 1
   if ($NoTest) { $testMode = 0 }
-  Invoke-RemoteScript $target $serverPart (@('deploy', $remoteBundle, $testMode, $appsList) + $pairs)
+  Invoke-RemoteScript $target $serverPart (@('deploy', $remoteBundle, $testMode, $first, $appsList) + $pairs)
   $code = $LASTEXITCODE
   if ($code -eq 255) {
     Write-Host "ssh could not log in to $($Machine[0]), or lost the connection" -ForegroundColor Red; exit 1

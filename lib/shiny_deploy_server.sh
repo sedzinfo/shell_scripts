@@ -5,18 +5,22 @@
 # of Windows changes words in quotes, and - is an empty list. Three steps:
 #   state APPS PROGRAMS   what the machine has, one fact a line: its name, Shiny Server,
 #                         the folder of the apps and whether you can write in it, the folder
-#                         they belong in when it is another one (see move), the addresses of
-#                         the apps, the path of each of PROGRAMS as the apps find it (- for
-#                         none), and the fingerprint of each of APPS copied there before
+#                         they belong in when it is another one (see move), which of these
+#                         folders has the welcome page of Shiny Server as its first page, the
+#                         addresses of the apps, the path of each of PROGRAMS as the apps
+#                         find it (- for none), and the fingerprint of each of APPS copied
+#                         there before
 #   move                  makes /srv/shiny-server the folder of the apps: moves there what is
 #                         in the one that the settings name, names it in the settings
 #                         (site_dir) and starts Shiny Server again. When Shiny Server does
 #                         not answer then, everything goes back
-#   deploy BUNDLE TEST APPS [APP=FINGERPRINT ...]
-#                         puts each APP of BUNDLE (a .tar.gz with one folder per app) in the
-#                         folder of the apps, in place of the one there; and, when TEST is 1,
-#                         opens each of APPS once to see that it starts. When TEST is only,
-#                         BUNDLE is - and nothing is copied: it only opens each of APPS there
+#   deploy BUNDLE TEST FIRST APPS [APP=FINGERPRINT ...]
+#                         puts each APP of BUNDLE (a .tar.gz with one folder per app, or - for
+#                         none) in the folder of the apps, in place of the one there; when
+#                         FIRST is 1, makes the launcher the first page, in place of the
+#                         welcome page of Shiny Server; and, when TEST is 1, opens each of
+#                         APPS once to see that it starts. When TEST is only, BUNDLE is - and
+#                         FIRST is 0: it only opens each of APPS there
 # The R packages the apps need are checked by lib/r_dependencies_server.sh --list. The exit
 # code is 1 if something failed.
 
@@ -50,6 +54,9 @@ port=$(setting listen); port=${port:-3838}
 # the folder that every machine serves its apps from, which is Shiny Server's own choice
 common=/srv/shiny-server
 in_common() { [ "$(readlink -f "$site")" = "$(readlink -f "$common")" ]; }
+# whether the first page of a folder is the welcome page that came with Shiny Server, which
+# hides the apps: without a first page, Shiny Server lists them
+welcomes() { grep -qs '<title>Welcome to Shiny Server' "$1/index.html"; }
 log_dir=$(setting log_dir); log_dir=${log_dir:-/var/log/shiny-server}
 
 if [ "$step" = state ]; then
@@ -68,7 +75,11 @@ if [ "$step" = state ]; then
     "$(systemctl is-active shiny-server 2> /dev/null || echo unknown)"
   echo "site $site"
   echo "writable $([ -w "$site" ] && echo 1 || echo 0)"
-  in_common || echo "move $common"
+  welcomes "$site" && echo "welcome $site"
+  if ! in_common; then
+    echo "move $common"
+    welcomes "$common" && echo "welcome $common"
+  fi
   # where the apps are: the address on the tailnet when Tailscale is there, otherwise the
   # first one of the machine; without the port when a web server (Apache, nginx) in front
   # passes port 80 on to Shiny Server
@@ -172,8 +183,8 @@ if [ "$step" != deploy ]; then
   echo "Unknown step: $step"; exit 1
 fi
 
-bundle=$1; test=$2; apps=$3
-shift 3
+bundle=$1; test=$2; first=$3; apps=$4
+shift 4
 case "$test" in
   0|1|only) ;;
   *) echo "Unknown TEST: $test (0, 1 or only)"; [ "$bundle" = - ] || rm -f "$bundle"; exit 1 ;;
@@ -185,10 +196,14 @@ copied=(); bad=(); started=()
 
 # sudo where you cannot write in the folder of the apps (/srv/shiny-server belongs to root)
 run=()
-if [ "$bundle" != - ] && [ ! -w "$site" ]; then
+if { [ "$bundle" != - ] || [ "$first" = 1 ]; } && [ ! -w "$site" ]; then
   run=(sudo)
   # sudo asks for the password here, once, where it needs one
-  sudo true || { echo "${red}sudo did not run, so nothing was copied${reset}"; rm -f "$bundle"; exit 1; }
+  if ! sudo true; then
+    echo "${red}sudo did not run, so nothing was changed${reset}"
+    [ "$bundle" = - ] || rm -f "$bundle"
+    exit 1
+  fi
 fi
 staging=""
 cleanup() {
@@ -229,6 +244,29 @@ if [ "$bundle" != - ]; then
       [ -e "$staging/$app.old" ] && "${run[@]}" mv "$staging/$app.old" "$site/$app"
     fi
   done
+fi
+
+# the launcher as the first page: a page that opens it, at whatever address the machine is
+# reached. Where the launcher is not there, no page, and Shiny Server lists the apps. The
+# welcome page itself stays in the folder of Shiny Server: what goes is a link to it, so the
+# new page takes the place of the link and is not written through it
+if [ "$first" = 1 ] && welcomes "$site"; then
+  if [ -f "$site/launcher/app.R" ]; then
+    page="$site/.index.html.$$"; now="opens the launcher"
+    printf '%s\n' '<!DOCTYPE html>' '<html lang="en">' '<meta charset="utf-8">' \
+      '<title>Applications</title>' '<meta http-equiv="refresh" content="0; url=launcher/">' \
+      '<p><a href="launcher/">Applications</a></p>' '</html>' | "${run[@]}" tee "$page" > /dev/null &&
+      "${run[@]}" chmod 644 "$page" && "${run[@]}" mv -fT "$page" "$site/index.html"
+    "${run[@]}" rm -f "$page"
+  else
+    now="lists the apps"
+    "${run[@]}" rm "$site/index.html"
+  fi
+  if welcomes "$site"; then
+    failed "The first page is still the welcome page of Shiny Server ($site/index.html)"
+  else
+    echo "The first page $now now, in place of Shiny Server's welcome page"
+  fi
 fi
 
 if [ "$test" != 0 ] && [ "$apps" != - ] && ! command -v curl > /dev/null; then
