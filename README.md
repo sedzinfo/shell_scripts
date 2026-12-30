@@ -15,8 +15,8 @@ git repositories (`git_*.sh`) are in [`git/`](git), those for R packages and Shi
 (`r_*.sh`) in [`r/`](r), those for PDF files (`pdf_*.sh`) in [`pdf/`](pdf),
 and those that watch the machine and the network
 (`hw_traffic.sh`, `hw_watch.sh`, `hw_disks.sh`, `speed_disk.sh`, `speed_lan.sh`,
-`lan_devices.sh`, `ssh_health_all.sh`, `ddns_check.sh`) in [`monitor/`](monitor); the rest
-stay in this folder. A new script in `git/` starts with `git_`, one in `r/` with `r_` and one
+`lan_devices.sh`, `ssh_health_all.sh`, `ddns_check.sh`, `ddns_history.sh`) in
+[`monitor/`](monitor); the rest stay in this folder. A new script in `git/` starts with `git_`, one in `r/` with `r_` and one
 in `pdf/` with `pdf_`: all these
 folders are on the PATH together, so two scripts with the same name would clash, and the
 shell would silently run the first one it finds. `path_add.sh` puts this folder, `git/`,
@@ -124,6 +124,7 @@ section below, which shows how to use it. Every script also explains itself:
 | [`lan_devices`](#lan_devicessh) | The devices on the local network: address, maker and name | yes |
 | [`ssh_health_all`](#ssh_health_allsh) | The health of every machine of `~/.ssh/machines.txt` in one table: reachable, load, RAM, disks, reboot, updates, failed services, services that keep restarting, a start that never finished, temperature, Raspberry Pi power, clock, Shiny Server, Apache | yes |
 | [`ddns_check`](#ddns_checksh) | Checks that dynamic DNS names point at the right public IP address, and that the forwarded ports answer from outside | yes |
+| [`ddns_history`](#ddns_historysh) | How many times a machine lost its internet connection and how many times its public IP address changed, from its FreeDNS log | yes |
 
 **[`pdf/`](pdf): PDF files**
 
@@ -324,6 +325,69 @@ says *not checked* and is no problem); on Windows with `Resolve-DnsName`. `curl`
 and `ssh` for `--from` and the list. It only reports and never changes anything. The exit code is
 1 when a name does not resolve, points elsewhere, a port does not answer, or the public address
 is unknown, and also for a wrong option or name.
+
+## ddns_history.sh
+
+```bash
+ddns_history.sh                                  # every machine of ~/.ssh/machines.txt
+ddns_history.sh myhost.example.com:5000          # this machine (or several)
+ddns_history.sh 'me@myhost.example.com -p 5000'  # a login as you type it after ssh, in quotes
+ddns_history.sh --days 2                         # only the last 2 days
+ddns_history.sh --log '~/freedns.log'            # another log (default /tmp/freedns_*.log)
+ddns_history.sh --list ~/servers.txt             # another list of machines
+```
+
+Shows how many times a machine lost its internet connection, and how many times its public IP
+address changed. It logs in over ssh and reads the log of the cron job that keeps the machine's
+FreeDNS name up to date. Every few minutes that job asks FreeDNS, which answers with the address
+it was asked from; a check that could not reach FreeDNS is a disconnection. Checks that fail one
+after the other are one disconnection.
+
+```text
+################################################################################
+me@myhost.example.com:5000
+  14 checks, one every 5 min, from 2026-12-30 10:37 to 2026-12-30 11:42 (/tmp/freedns_myhost_example_com.log)
+
+  day          checks   disconnections   IP changes
+  2026-12-30       14                2            3
+
+  disconnected at    back at            for about
+  2026-12-30 10:47   2026-12-30 11:02   15m
+  2026-12-30 11:22   2026-12-30 11:27   5m
+
+  public address   first seen         last seen          checks
+  203.0.113.7      2026-12-30 10:37   2026-12-30 11:42        5
+  198.51.100.4     2026-12-30 11:02   2026-12-30 11:17        3
+  192.0.2.15       2026-12-30 11:27   2026-12-30 11:32        2
+  1 of the 3 IP changes went back to an address it had before
+################################################################################
+Summary
+  machine                      disconnections   time offline   IP changes   addresses   last address
+  me@myhost.example.com:5000                2            20m            3           3   203.0.113.7
+```
+
+What to know when you read it:
+
+- The checks are minutes apart. A shorter disconnection shows only when a check falls in it, or
+  as an IP change, and the times are as exact as the checks.
+- It is what that machine saw. When two machines of one network do not agree, the trouble is in
+  the network or the machine, not in the internet line.
+- Many changes back to an address it had before mean that the machine reaches the internet
+  through two addresses in turns.
+- A log in `/tmp`, where the cron line of FreeDNS puts it, starts again when the machine does. To
+  keep it, write it somewhere else in the crontab and give that file with `--log`.
+- Two things are shown but not counted as disconnections: a time without checks, as when the
+  machine was off, and a check that reached FreeDNS but got no answer. It also says when the log
+  is no longer written.
+
+The log is the one of the cron line with `wget` that freedns.afraid.org gives for a name. The
+machines are those of `~/.ssh/machines.txt` (the format of
+[`ssh_setup_keys.sh`](#ssh_setup_keyssh)), named by host, `host:port`, `user@host` or
+`user@host:port`, or any login in quotes; the list is optional when machines are named. They are
+read 8 at a time, and the logins must not ask for a password. It only reads. The log has the key
+of the DNS name in it, so the machine counts by itself
+([`lib/ddns_history_server.sh`](lib/ddns_history_server.sh)) and sends only the results. The exit
+code is 1 when a machine cannot be reached or has no such log, and for a wrong option or name.
 
 ## git_actions_all.sh
 
@@ -2918,7 +2982,7 @@ What is different on Windows:
   `-AsCran`, `-Manual`, `-NoExamples`, `-To`, `-Skip`, `-Only`, `-List`, `-Size`, `-History`, `-Yes`, `-Time`, `-ReadOnly`,
   `-DeleteMerged`, `-ChangedOnly`, `-Text`, `-Labels`, `-Exact`, `-Word`, `-Count`,
   `-Missing`, `-Dark`, `-RunApp`,
-  `-Universe`, `-Quality`, `-Folder`, `-From`, `-Ports`, `-Timeout`, `-Tolerance`, `-Formulas`,
+  `-Universe`, `-Quality`, `-Folder`, `-From`, `-Ports`, `-Timeout`, `-Days`, `-Log`, `-Tolerance`, `-Formulas`,
   `-Limit`, `-NoReport`,
   `-Key`, `-Parallel`, `-Script`, `-Clean`, `-Accept`, `-NoApps`, `-Problems`, `-NoTest`, `-Test`, `-Apps`,
   `-Name` and `-HttpsPort` for `shiny_server_https.ps1`, `-Root` for `r_manifest_update_all.ps1`, `r_shiny_deploy_all.ps1` and `r_install_dependencies_all.ps1` (or `$env:ROOT`), and `-Site` for

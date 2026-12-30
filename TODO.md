@@ -120,6 +120,16 @@ are in the README section Checks. Set `SHELL_SCRIPTS_NO_PAUSE=1` (in PowerShell
 - A name server that does not answer counts as a problem. Decide whether that is too strict
   for cron (a server down for a minute), and whether cron should run it.
 
+## ddns_history
+
+- Added 2026-12-30. It ran only with test logs and a stand-in for ssh (bash, PowerShell 5.1 and
+  7), not yet on a real machine, nor with mawk, the awk of Z390M.
+- `monitor/ddns_history.sh` must be executable in git, or the `lint` workflow fails. GitHub
+  Desktop drops that, so commit it once from PowerShell, in this folder:
+  `git add monitor/ddns_history.sh; git update-index --chmod=+x monitor/ddns_history.sh; git commit -m "Add ddns_history" -- monitor/ddns_history.sh`
+- The FreeDNS logs of gigabyte and Z390M are in `/tmp`, so each restart deletes them. Decide
+  whether their crontabs should write them somewhere else (then `--log` names the file).
+
 ## r_universe_all
 
 - A package counts as using Git LFS when a `.gitattributes` sends a file of it to the `lfs`
