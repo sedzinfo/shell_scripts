@@ -1,8 +1,8 @@
-# Checks the scripts: the .sh files with ShellCheck, and that those outside lib/ and .github/
-# are executable in git; the .ps1 files with PSScriptAnalyzer (its settings are in
-# PSScriptAnalyzerSettings.psd1), and that they are plain ASCII and that Windows PowerShell 5.1
-# can read them; and the rules of the repository, with check_scripts.sh. Of ShellCheck and
-# PSScriptAnalyzer only warnings and errors fail; style notes do not.
+# Checks the scripts: the .sh files with ShellCheck, that Python can read the .py files, and that
+# those outside lib/ and .github/ are executable in git; the .ps1 files with PSScriptAnalyzer
+# (its settings are in PSScriptAnalyzerSettings.psd1), and that they are plain ASCII and that
+# Windows PowerShell 5.1 can read them; and the rules of the repository, with check_scripts.sh.
+# Of ShellCheck and PSScriptAnalyzer only warnings and errors fail; style notes do not.
 
 name: lint
 
@@ -11,6 +11,7 @@ on:
     paths:
       - "**.sh"
       - "**.ps1"
+      - "**.py"
       - ".shellcheckrc"
       - "PSScriptAnalyzerSettings.psd1"
       - ".github/workflows/lint.yml"
@@ -20,6 +21,7 @@ on:
     paths:
       - "**.sh"
       - "**.ps1"
+      - "**.py"
       - ".shellcheckrc"
       - "PSScriptAnalyzerSettings.psd1"
       - ".github/workflows/lint.yml"
@@ -41,9 +43,12 @@ jobs:
           shellcheck --version
           git ls-files -z '*.sh' | xargs -0 shellcheck -x --severity=warning
 
-      - name: The .sh files are executable
+      - name: Python reads every .py
+        run: git ls-files -z '*.py' | xargs -0 -r python3 -m py_compile
+
+      - name: The .sh and .py files are executable
         run: |
-          missing=$(git ls-files -s '*.sh' ':!lib/' ':!.github/' | grep '^100644' | cut -f2)
+          missing=$(git ls-files -s '*.sh' '*.py' ':!lib/' ':!.github/' | grep '^100644' | cut -f2)
           if [ -n "$missing" ]; then
             echo "These scripts are not executable in git, so on Linux they do not run by name:"
             echo "$missing" | sed 's/^/  /'

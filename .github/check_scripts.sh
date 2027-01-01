@@ -1,19 +1,21 @@
 #!/usr/bin/env bash
 # Checks that the scripts of this repository follow its own rules, by reading them: none is
-# run. The scripts are the .sh and .ps1 files outside lib/ and .github/: those that git tracks,
-# and new ones that it does not ignore. The rules:
+# run. The scripts are the .sh, .ps1 and .py files outside lib/ and .github/: those that git
+# tracks, and new ones that it does not ignore. The rules:
 # - twins: a .sh has a .ps1 of the same name next to it, unless its row in the README says it
-#   has none (Windows column "no" or "with ..."), and a .ps1 has its .sh
+#   has none (Windows column "no" or "with ..."), and a .ps1 has its .sh; a .py runs on both
+#   systems, so it has neither
 # - README row: each script has one row, in the table of its folder, and its Windows column
 #   agrees with the files
-# - README section: each script has one "## name.sh" section, which its row links to, and every
-#   link of the README to a heading (#name) finds one
+# - README section: each script has one "## name.sh" section ("## name.py" for a .py), which its
+#   row links to, and every link of the README to a heading (#name) finds one
 # - README intro: the lists at the top (the scripts without a .ps1, those in setup/ and those in
 #   monitor/) name exactly those scripts
 # - help: a .sh starts with #!, its header (line 2 to the first blank line, which --help prints)
 #   is comments with text, and it has a -h|--help case; a .ps1 starts with comment help that has
 #   .SYNOPSIS, no line of it starts with a dot and a word that is no help keyword (".xlsx
-#   report" turns the help off), and a function right after it has two blank lines before it
+#   report" turns the help off), and a function right after it has two blank lines before it; a
+#   .py starts with #! and a docstring, and hands it to argparse, so that --help prints it
 # - names: the scripts in git/, r/ and pdf/ start with git_, r_ and pdf_, and only
 #   they do; no two scripts share a name; setup/path_add puts every folder with scripts on the
 #   PATH, but setup/
@@ -45,15 +47,15 @@ scripts=()
 while IFS= read -r f; do
   case $f in lib/* | .github/*) continue ;; esac
   if [ -f "$f" ]; then scripts+=("$f"); fi
-done < <(git -c core.quotepath=off ls-files --cached --others --exclude-standard -- '*.sh' '*.ps1' |
+done < <(git -c core.quotepath=off ls-files --cached --others --exclude-standard -- '*.sh' '*.ps1' '*.py' |
   tr -d '\r' | LC_ALL=C sort -u)
 if [ "${#scripts[@]}" -eq 0 ]; then
   echo "No scripts found in $(pwd)"
   exit 2
 fi
 
-# has_sh and has_ps1 by folder/name; dirs_of: the folders with a script of that name
-declare -A has_sh=() has_ps1=() dirs_of=()
+# has_sh, has_ps1 and has_py by folder/name; dirs_of: the folders with a script of that name
+declare -A has_sh=() has_ps1=() has_py=() dirs_of=()
 for f in "${scripts[@]}"; do
   dir=.
   case $f in */*) dir=${f%/*} ;; esac
@@ -63,13 +65,17 @@ for f in "${scripts[@]}"; do
     problem "$f" names "no name before the extension"
     continue
   fi
-  if [[ $file == *.sh ]]; then has_sh[$dir/$name]=1; else has_ps1[$dir/$name]=1; fi
+  case $file in
+    *.sh) has_sh[$dir/$name]=1 ;;
+    *.ps1) has_ps1[$dir/$name]=1 ;;
+    *.py) has_py[$dir/$name]=1 ;;
+  esac
   case " ${dirs_of[$name]:-} " in
     *" $dir "*) ;;
     *) dirs_of[$name]="${dirs_of[$name]:-} $dir" ;;
   esac
 done
-mapfile -t keys < <(printf '%s\n' "${!has_sh[@]}" "${!has_ps1[@]}" | LC_ALL=C sort -u)
+mapfile -t keys < <(printf '%s\n' "${!has_sh[@]}" "${!has_ps1[@]}" "${!has_py[@]}" | sed '/^$/d' | LC_ALL=C sort -u)
 
 ################################################################################
 # Help: what --help (sed from line 2 to the first blank line) and -? (Get-Help) would show
@@ -94,7 +100,8 @@ function keyword(text,    word) {
 }
 function start() {
   file = FILENAME
-  sh = (file ~ /\.sh$/)
+  sh = (file ~ /\.sh$/); py = (file ~ /\.py$/)
+  docstring = 0; argparse = 0
   in_header = 1; header_lines = 0; header_text = 0; header_code = 0; help_case = 0
   lead = 1; in_block = 0; block_open = 0; blocks = 0; blanks = 0
   help_block = 0; bad = ""; bad_line = 0; code = ""
@@ -119,6 +126,11 @@ function close_block() {
   else if (bad == "") { bad = block_bad; bad_line = block_bad_line }
 }
 function finish() {
+  if (py) {
+    if (!docstring) report("line 2 starts no docstring with text, which --help prints")
+    if (!argparse) report("no description=__doc__ for argparse, so --help does not print the docstring")
+    return
+  }
   if (sh) {
     if (header_lines == 0) report("line 2 is blank, and --help prints the header from line 2 to the first blank line")
     else if (header_code) report("line " header_code " is code, yet --help prints it: the header runs from line 2 to the first blank line")
@@ -141,6 +153,13 @@ FNR == 1 {
   start()
 }
 { sub(/\r$/, "") }
+py {
+  if (FNR == 1 && $0 !~ /^#!/) report("line 1 is not a #! line, so it does not run by name on Linux")
+  if (FNR == 2 && $0 ~ /^"""/) docstring = ($0 ~ /^"""[ \t]*[^ \t"]/) ? 1 : 2
+  if (FNR == 3 && docstring == 2 && $0 !~ /[^ \t"]/) docstring = 0
+  if (index($0, "description=__doc__")) argparse = 1
+  next
+}
 sh {
   if (FNR == 1) {
     if ($0 !~ /^#!/) report("line 1 is not a #! line, and --help prints the header from line 2")
@@ -216,10 +235,10 @@ function links(text,    target) {
     text = substr(text, RSTART + RLENGTH)
   }
 }
-# The `name.sh` in text, separated by spaces
+# The `name.sh` and `name.py` in text, separated by spaces
 function names(text,    out) {
   out = ""
-  while (match(text, /`[A-Za-z0-9_.-]+\.sh`/)) {
+  while (match(text, /`[A-Za-z0-9_.-]+\.(sh|py)`/)) {
     out = out " " substr(text, RSTART + 1, RLENGTH - 2)
     text = substr(text, RSTART + RLENGTH)
   }
@@ -316,12 +335,11 @@ while IFS=$'\t' read -r kind line a b c d; do
   case $kind in
     heading)  # a: level, b: text, c: anchor
       slugs[$c]=1
-      if [ "$a" = 2 ] && [[ $b == *.sh ]]; then
-        n=${b%.sh}
-        sec_count[$n]=$((${sec_count[$n]:-0} + 1))
-        if [ -z "${sec_slug[$n]:-}" ]; then
-          sec_slug[$n]=$c
-          sec_line[$n]=$line
+      if [ "$a" = 2 ] && [[ $b == *.sh || $b == *.py ]]; then  # by name.sh or name.py
+        sec_count[$b]=$((${sec_count[$b]:-0} + 1))
+        if [ -z "${sec_slug[$b]:-}" ]; then
+          sec_slug[$b]=$c
+          sec_line[$b]=$line
         fi
       fi
       ;;
@@ -353,10 +371,13 @@ for key in "${keys[@]}"; do
   shown=${key#./}
   sh=${has_sh[$key]:-}
   ps1=${has_ps1[$key]:-}
-  if [ -n "$sh" ]; then main=$shown.sh; else main=$shown.ps1; fi
+  py=${has_py[$key]:-}
+  section=$name.sh
+  if [ -n "$sh" ]; then main=$shown.sh; elif [ -n "$ps1" ]; then main=$shown.ps1; else main=$shown.py section=$name.py; fi
   if [ "$dir" = . ]; then where="this folder"; else where="$dir/"; fi
 
-  if [ -z "$sh" ]; then problem "$shown.ps1" twins "no $name.sh next to it"; fi
+  if [ -n "$ps1" ] && [ -z "$sh" ]; then problem "$shown.ps1" twins "no $name.sh next to it"; fi
+  if [ -n "$py" ] && [ -n "$sh$ps1" ]; then problem "$shown.py" twins "a .py runs on Linux and on Windows, yet a .sh or a .ps1 of the same name is next to it"; fi
 
   rows=${row_count[$name]:-0}
   win=${row_win[$name]:-}
@@ -380,14 +401,14 @@ for key in "${keys[@]}"; do
     esac
   fi
 
-  sections=${sec_count[$name]:-0}
+  sections=${sec_count[$section]:-0}
   if [ "$sections" -eq 0 ]; then
-    problem "$main" "README section" "no \"## $name.sh\" section"
+    problem "$main" "README section" "no \"## $section\" section"
   elif [ "$sections" -gt 1 ]; then
-    problem "$main" "README section" "$sections \"## $name.sh\" sections"
+    problem "$main" "README section" "$sections \"## $section\" sections"
   fi
-  if [ "$rows" -gt 0 ] && [ "$sections" -gt 0 ] && [ "${row_anchor[$name]}" != "${sec_slug[$name]}" ]; then
-    problem "$main" "README row" "line ${row_line[$name]} links to #${row_anchor[$name]}, but the section is #${sec_slug[$name]}"
+  if [ "$rows" -gt 0 ] && [ "$sections" -gt 0 ] && [ "${row_anchor[$name]}" != "${sec_slug[$section]}" ]; then
+    problem "$main" "README row" "line ${row_line[$name]} links to #${row_anchor[$name]}, but the section is #${sec_slug[$section]}"
   fi
 
   # The README: "A new script in git/ starts with git_, one in r/ with r_ and one in pdf/
@@ -422,15 +443,15 @@ if [ "${#row_count[@]}" -gt 0 ]; then
   mapfile -t row_names < <(printf '%s\n' "${!row_count[@]}" | LC_ALL=C sort)
   for name in "${row_names[@]}"; do
     if [ -z "${dirs_of[$name]:-}" ]; then
-      problem "README.md:${row_line[$name]}" "README row" "names $name, but there is no $name.sh or $name.ps1"
+      problem "README.md:${row_line[$name]}" "README row" "names $name, but there is no $name.sh, $name.ps1 or $name.py"
     fi
   done
 fi
 if [ "${#sec_count[@]}" -gt 0 ]; then
   mapfile -t section_names < <(printf '%s\n' "${!sec_count[@]}" | LC_ALL=C sort)
-  for name in "${section_names[@]}"; do
-    if [ -z "${dirs_of[$name]:-}" ]; then
-      problem "README.md:${sec_line[$name]}" "README section" "\"## $name.sh\" is about a script that does not exist"
+  for section in "${section_names[@]}"; do
+    if [ -z "${dirs_of[${section%.*}]:-}" ]; then
+      problem "README.md:${sec_line[$section]}" "README section" "\"## $section\" is about a script that does not exist"
     fi
   done
 fi
@@ -458,16 +479,18 @@ for entry in "${intro_lists[@]}"; do
     for n in "${listed_names[@]}"; do in_list[$n]=1; done
   fi
   for key in "${keys[@]}"; do
-    [ -n "${has_sh[$key]:-}" ] || continue
+    ext="sh"
+    if [ -z "${has_sh[$key]:-}" ]; then ext="py"; fi
+    [ -n "${has_sh[$key]:-}${has_py[$key]:-}" ] || continue
     case $list in
-      linux) [ -z "${has_ps1[$key]:-}" ] || continue ;;
+      linux) [ "$ext" = sh ] && [ -z "${has_ps1[$key]:-}" ] || continue ;;
       *) [ "${key%/*}" = "$list" ] || continue ;;
     esac
-    n=${key##*/}.sh
+    n=${key##*/}.$ext
     if [ -n "${in_list[$n]:-}" ]; then
       unset "in_list[$n]"
     else
-      problem "${key#./}.sh" "README intro" "not in the list of $what (README.md:$line)"
+      problem "${key#./}.$ext" "README intro" "not in the list of $what (README.md:$line)"
     fi
   done
   for n in "${!in_list[@]}"; do
@@ -523,4 +546,4 @@ if [ "$count" -gt 0 ]; then
   if [ "$count" -eq 1 ]; then echo "1 problem"; else echo "$count problems"; fi
   exit 1
 fi
-echo "The ${#scripts[@]} scripts follow the rules: ${#has_sh[@]} .sh and ${#has_ps1[@]} .ps1"
+echo "The ${#scripts[@]} scripts follow the rules: ${#has_sh[@]} .sh, ${#has_ps1[@]} .ps1 and ${#has_py[@]} .py"

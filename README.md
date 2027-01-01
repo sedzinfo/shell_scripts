@@ -5,7 +5,8 @@ The git scripts work on `~/GitHub` by default; if that folder does not exist, th
 (Tab completes paths, `~` works, an empty answer quits). Each one except `hw_traffic.sh`,
 `machine_new.sh`, `tmux_setup.sh`, `tmux_update_plugins.sh`, `history_dedup.sh`,
 `apt_upgrade_daily.sh` and `app_archive_install.sh` also comes as a PowerShell script for
-Windows (`.ps1`); see [Windows](#windows).
+Windows (`.ps1`); see [Windows](#windows). One is a Python script, `lan_watch.py`, which runs on
+both as it is.
 
 The scripts that are run once, to set up a computer or to leave it, are in [`setup/`](setup):
 `machine_new.sh`, `machine_leave.sh`, `ssh_setup_keys.sh`, `path_add.sh`,
@@ -15,7 +16,7 @@ git repositories (`git_*.sh`) are in [`git/`](git), those for R packages and Shi
 (`r_*.sh`) in [`r/`](r), those for PDF files (`pdf_*.sh`) in [`pdf/`](pdf),
 and those that watch the machine and the network
 (`hw_traffic.sh`, `hw_watch.sh`, `hw_disks.sh`, `speed_disk.sh`, `speed_lan.sh`,
-`lan_devices.sh`, `ssh_health_all.sh`, `ddns_check.sh`, `ddns_history.sh`) in
+`lan_devices.sh`, `lan_watch.py`, `ssh_health_all.sh`, `ddns_check.sh`, `ddns_history.sh`) in
 [`monitor/`](monitor); the rest stay in this folder. A new script in `git/` starts with `git_`, one in `r/` with `r_` and one
 in `pdf/` with `pdf_`: all these
 folders are on the PATH together, so two scripts with the same name would clash, and the
@@ -122,6 +123,7 @@ section below, which shows how to use it. Every script also explains itself:
 | [`speed_disk`](#speed_disksh) | Reading and writing speed of every drive, as CrystalDiskMark measures it | yes |
 | [`speed_lan`](#speed_lansh) | Network speed to another machine, with iperf3 | yes |
 | [`lan_devices`](#lan_devicessh) | The devices on the local network: address, maker and name | yes |
+| [`lan_watch`](#lan_watchpy) | Warns when a new device joins the local network | yes |
 | [`ssh_health_all`](#ssh_health_allsh) | The health of every machine of `~/.ssh/machines.txt` in one table: reachable, load, RAM, disks, reboot, updates, failed services, services that keep restarting, a start that never finished, temperature, Raspberry Pi power, clock, Shiny Server, Apache | yes |
 | [`ddns_check`](#ddns_checksh) | Checks that dynamic DNS names point at the right public IP address, and that the forwarded ports answer from outside | yes |
 | [`ddns_history`](#ddns_historysh) | How many times a machine lost its internet connection and how many times its public IP address changed, from its FreeDNS log | yes |
@@ -1089,6 +1091,53 @@ is asked for again at each of the next five scans, as an answer can get lost (mo
 over Wi-Fi); a device that goes and comes back is asked afresh. It runs itself with
 sudo (it asks for the password), as arp-scan needs root, and offers to install
 `arp-scan` and `avahi-utils` when they are missing.
+
+## lan_watch.py
+
+```bash
+lan_watch.py                            # watch in this window; Ctrl+C to stop
+lan_watch.py --autostart                # watch in the background, now and after every login
+lan_watch.py --no-autostart             # stop that
+lan_watch.py --every 30                 # look every 30 seconds instead of 60
+lan_watch.py --network 192.168.2.0/24   # this network instead of the one it finds itself
+```
+
+On Windows, in PowerShell:
+
+```powershell
+python "$HOME\Documents\GitHub\shell_scripts\monitor\lan_watch.py" --autostart
+```
+
+Warns when a new device joins the local network. It is one Python script for Linux and Windows,
+and needs only Python 3.8 or later: no packages, no sudo and no administrator.
+
+The first time it trusts every device that is on the network: it looks for them for a minute,
+shows them and writes them to a list. From then on it looks every minute. When a device that is
+not in the list is there, a warning stays on the screen, with its name, maker, IP address and
+MAC address, until you answer it:
+
+- *OK* (on Linux *Trust it*) adds the device to the list.
+- *Cancel* (on Linux *Do not trust it*) does not, and you are warned again when the device comes
+  back after 10 minutes or more.
+
+The list is `trusted.txt`, a text file with a line for each device. Add the MAC address of a
+device, and you are not warned about it any more; take a line out, and you are warned about that
+device; delete the file, and it trusts what is on the network then. The warnings are also in
+`log.txt`. Both are in `~/.config/lan_watch`, or `%LOCALAPPDATA%\lan_watch` on Windows.
+
+On Linux the warning is a window of `zenity`, or a notification (`notify-send`) without it. Where
+there is no desktop, as on a server, it is only in the log.
+
+A device of yours can look new:
+
+- It was off or away the first time. Trust it once.
+- A phone uses a private MAC address, which it can change.
+- A computer on cable and Wi-Fi has two network cards, and the second one can show up later. The
+  warning says so when a device of the list had the same IP address.
+
+It sees only the network that the computer is on, not a guest Wi-Fi, for example, and only while
+the computer is on. A device is known by its MAC address, which can be copied: it tells you about
+new devices, but does not keep them out.
 
 ## machine_leave.sh
 
@@ -3153,24 +3202,24 @@ What is different on Windows:
 ## Checks
 
 On every push that changes a script, the workflow [`lint`](.github/workflows/lint.yml) checks
-them on GitHub: ShellCheck reads the `.sh` files, and those outside `lib/` and `.github/`
-must be executable in git, so that they run by name on Linux; the `.ps1` files must be plain
-ASCII, be read by Windows PowerShell 5.1, and pass PSScriptAnalyzer with the settings in
-[`PSScriptAnalyzerSettings.psd1`](PSScriptAnalyzerSettings.psd1), which also say which of its
+them on GitHub: ShellCheck reads the `.sh` files and Python the `.py` files, and those outside
+`lib/` and `.github/` must be executable in git, so that they run by name on Linux; the `.ps1`
+files must be plain ASCII, be read by Windows PowerShell 5.1, and pass PSScriptAnalyzer with the
+settings in [`PSScriptAnalyzerSettings.psd1`](PSScriptAnalyzerSettings.psd1), which also say which of its
 rules are left out and why. Warnings and errors fail the run; style notes do not. The same
 checks on a computer, in this folder:
 
 ```bash
 shellcheck -x --severity=warning $(git ls-files '*.sh')
-git ls-files -s '*.sh' ':!lib/' ':!.github/' | grep '^100644'    # the scripts that are not executable
+git ls-files -s '*.sh' '*.py' ':!lib/' ':!.github/' | grep '^100644'    # the scripts that are not executable
 ```
 
 ```powershell
 Invoke-ScriptAnalyzer -Path . -Recurse -Settings ./PSScriptAnalyzerSettings.psd1
-git ls-files -s '*.sh' ':!lib/' ':!.github/' | Select-String '^100644'    # the scripts that are not executable
+git ls-files -s '*.sh' '*.py' ':!lib/' ':!.github/' | Select-String '^100644'    # the scripts that are not executable
 ```
 
-On Windows, git adds a new `.sh` as not executable. The hook
+On Windows, git adds a new `.sh` or `.py` as not executable. The hook
 [`pre-commit`](.githooks/pre-commit) makes it executable at each commit, from GitHub Desktop
 too. Each clone needs it turned on once, in this folder:
 `git config core.hooksPath .githooks`.
@@ -3178,9 +3227,9 @@ too. Each clone needs it turned on once, in this folder:
 When a script or this README changes, the workflow also runs
 [`check_scripts.sh`](.github/check_scripts.sh), which reads the scripts and this README,
 without running any of them, and checks the rules they follow: a `.sh` has a `.ps1` next to
-it, unless its row says it has none, and a `.ps1` has its `.sh`; each script has one row, in
-the table of its folder, and one section, which the row links to; `--help` and `-?` show its
-help; the scripts in `git/`, `r/` and `pdf/` start with their prefix, and no two
+it, unless its row says it has none, and a `.ps1` has its `.sh`; a `.py` runs on both and has
+neither; each script has one row, in the table of its folder, and one section, which the row
+links to; `--help` and `-?` show its help; the scripts in `git/`, `r/` and `pdf/` start with their prefix, and no two
 scripts share a name. The links to headings and the lists at the top of this README must also
 be right, and `path_add` must put every folder with scripts on the PATH, except `setup/`. On a
 computer, in this folder: `bash .github/check_scripts.sh`.
@@ -3200,7 +3249,7 @@ On Windows, in PowerShell:
 
 ```powershell
 git clone https://github.com/sedzinfo/shell_scripts.git "$HOME\Documents\GitHub\shell_scripts"
-git -C "$HOME\Documents\GitHub\shell_scripts" config core.hooksPath .githooks  # new .sh files executable in git
+git -C "$HOME\Documents\GitHub\shell_scripts" config core.hooksPath .githooks  # new scripts executable in git
 & "$HOME\Documents\GitHub\shell_scripts\setup\path_add.ps1"  # run them by name from any folder
 & "$HOME\Documents\GitHub\shell_scripts\git\git_clone_all.ps1"  # download everything
 git_pull_all.ps1                                                  # later (new window): keep it up to date

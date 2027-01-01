@@ -127,6 +127,11 @@ are in the README section Checks. Set `SHELL_SCRIPTS_NO_PAUSE=1` (in PowerShell
 - The FreeDNS logs of gigabyte and Z390M are in `/tmp`, so each restart deletes them. Decide
   whether their crontabs should write them somewhere else (then `--log` names the file).
 
+## lan_watch
+
+- Not tried yet: its start after a real login, on Windows and on Linux (only the command that
+  runs then was, by hand), and Mint or Ubuntu (it ran on Windows 11 and Raspberry Pi OS).
+
 ## r_universe_all
 
 - A package counts as using Git LFS when a `.gitattributes` sends a file of it to the `lfs`
